@@ -234,53 +234,36 @@
         }));
         if (pts.some((p) => p.time == null || p.price == null)) continue;
 
-        let lineStyle = "solid";
-        if (props.linestyle === 1) lineStyle = "dot";
-        else if (props.linestyle === 2) lineStyle = "dash";
-
-        let fillOpacity = state.config.fillOpacity;
-        if (props.fillBackground === false) fillOpacity = 0;
-        else if (typeof props.transparency === "number") fillOpacity = Math.max(0, Math.min(1, 1 - props.transparency / 100));
-
+        const mapped = tvPropsToOverlayProps(props, tool) || {};
         let rrRatio = state.config.rrRatio;
         if ((tool === "long" || tool === "short") && typeof props.profitLevel === "number" && typeof props.stopLevel === "number" && props.stopLevel > 0) {
           rrRatio = Math.max(0.1, Number((props.profitLevel / props.stopLevel).toFixed(2)));
         }
 
-        let fibLevels = undefined;
-        if (tool === "fibo") {
-          const lvls = [];
-          for (let i = 1; i <= 24; i++) {
-            const lv = props[`level${i}`];
-            if (lv && lv.visible && typeof lv.coeff === "number") lvls.push(lv.coeff);
-          }
-          if (lvls.length) fibLevels = lvls.sort((x, y) => x - y);
-        }
-
-        shapes.push({
+        const baseShape = {
           id: Date.now() + Math.random(),
           tvNativeId: item.id,
           tool,
-          color: props.linecolor || props.color || props.borderColor || state.config.color,
-          fillColor: props.backgroundColor || props.fillColor || props.linecolor || state.config.fillColor,
-          fillOpacity,
-          lineStyle,
-          lineWidth: props.linewidth || state.config.lineWidth,
+          color: state.config.color,
+          fillColor: props.linecolor || props.color || state.config.fillColor,
+          fillOpacity: state.config.fillOpacity,
+          lineStyle: "solid",
+          lineWidth: state.config.lineWidth,
           extendLeft: !!props.extendLeft,
           extendRight: !!props.extendRight,
-          showMidline: props.showMidline !== false,
+          showMidline: props.showMidline !== false && props.middleLine !== false,
           showMidpoint: !!props.showMiddlePoint,
           leftEnd: props.leftEnd === 1 ? "arrow" : "normal",
           rightEnd: props.rightEnd === 1 ? "arrow" : "normal",
           text: props.text || "",
-          textColor: props.textcolor || "#d1d4dc",
-          fontSize: props.fontsize || 14,
+          textColor: "#d1d4dc",
+          fontSize: 14,
           boldText: !!props.bold,
           italicText: !!props.italic,
           rrRatio,
-          fibLevels,
           pts,
-        });
+        };
+        shapes.push(Object.assign(baseShape, mapped));
         imported++;
         if (removeOriginals) toRemove.push(item.id);
       } catch {}
@@ -295,6 +278,9 @@
       saveDb();
       refreshStatus();
       refreshPropBar();
+      if (typeof window.tvDrawLog === "function") {
+        window.tvDrawLog(`Imported ${imported} drawing(s) from TradingView`);
+      }
     }
     return { imported, skipped };
   }

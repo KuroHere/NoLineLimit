@@ -959,27 +959,45 @@
   function openInlineShapeTextEditor(shape, clientX, clientY) {
     if (!shape) return;
     const preSnap = JSON.stringify(getShapes());
+    const fontFamily = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+    const fSize = shape.fontSize || 14;
+    const fWeight = shape.boldText ? "700" : "400";
+    const fStyle = shape.italicText ? "italic" : "normal";
     const inp = document.createElement("input");
     inp.type = "text";
-    inp.placeholder = "Add text & press Enter...";
+    inp.placeholder = "Text...";
     inp.value = shape.text || "";
     Object.assign(inp.style, {
       position: "fixed",
-      left: `${Math.max(8, Math.min(clientX - 90, window.innerWidth - 240))}px`,
-      top: `${Math.max(8, Math.min(clientY - 16, window.innerHeight - 44))}px`,
+      left: `${Math.max(40, Math.min(clientX, window.innerWidth - 40))}px`,
+      top: `${Math.max(24, Math.min(clientY, window.innerHeight - 24))}px`,
+      transform: "translate(-50%, -50%)",
       zIndex: "100030",
-      background: "#1f1f1f",
+      background: "rgba(19, 23, 34, 0.55)",
       color: shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc",
-      border: "1px solid #2962ff",
-      borderRadius: "6px",
-      padding: "5px 10px",
-      fontSize: `${shape.fontSize || 14}px`,
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif",
+      border: "1px dashed rgba(41, 98, 255, 0.8)",
+      borderRadius: "3px",
+      padding: "2px 6px",
+      fontSize: `${fSize}px`,
+      fontWeight: fWeight,
+      fontStyle: fStyle,
+      fontFamily,
+      textAlign: shape.textAlign || "center",
       outline: "none",
-      minWidth: "200px",
-      boxShadow: "0 6px 20px rgba(0,0,0,0.6)",
+      width: "64px",
     });
+    const measureCtx = document.createElement("canvas").getContext("2d");
+    const fitWidth = () => {
+      const txt = inp.value || inp.placeholder;
+      if (measureCtx) {
+        measureCtx.font = `${fStyle} ${fWeight} ${fSize}px ${fontFamily}`;
+        const w = Math.ceil(measureCtx.measureText(txt).width) + 18;
+        inp.style.width = `${Math.max(54, Math.min(360, w))}px`;
+      }
+    };
+    inp.addEventListener("input", fitWidth);
     document.body.appendChild(inp);
+    fitWidth();
     setTimeout(() => { inp.focus(); inp.select(); }, 0);
     let done = false;
     const commit = (save) => {
