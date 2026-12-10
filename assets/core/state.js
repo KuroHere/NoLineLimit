@@ -478,7 +478,8 @@
 
     function isTplUrl(url) {
       const l = String(url || "").toLowerCase();
-      return l.includes("drawing-template") || l.includes("drawing_template");
+      if (l.endsWith(".js") || l.endsWith(".css") || l.endsWith(".svg") || l.endsWith(".png") || l.endsWith(".woff2")) return false;
+      return l.includes("template") || l.includes("drawing") || l.includes("charts-storage");
     }
 
     function detectTvUserId() {
@@ -525,9 +526,11 @@
         });
     };
 
+    const seenNetUrls = new Set();
     if (origFetch) {
       window.fetch = function (input, init) {
         const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
+        const method = (init && init.method) || (typeof Request !== "undefined" && input instanceof Request && input.method) || "GET";
         captureStorageParams(reqUrl);
         const auth =
           extractAuthFromHeaders(init && init.headers) ||
@@ -535,10 +538,14 @@
         if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
         if (isTplUrl(reqUrl)) {
-          nllLog(`Captured TV fetch: ${reqUrl.slice(0, 140)}`);
+          const shortUrl = reqUrl.slice(0, 160);
+          if (!seenNetUrls.has(shortUrl)) {
+            seenNetUrls.add(shortUrl);
+            nllLog(`TV fetch (${method}): ${shortUrl}`);
+          }
           p.then((resp) => {
             if (!resp || !resp.ok) {
-              nllLog(`TV template fetch HTTP ${resp ? resp.status : "err"}`);
+              nllLog(`TV fetch HTTP ${resp ? resp.status : "err"} (${shortUrl})`);
               return;
             }
             resp.clone().json().then((data) => handleTemplatePayload(reqUrl, data)).catch(() => {});
@@ -552,6 +559,7 @@
     const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
     const origSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      this.__nllMethod = String(method || "GET").toUpperCase();
       this.__nllUrl = typeof url === "string" ? url : "";
       captureStorageParams(this.__nllUrl);
       return origOpen.apply(this, [method, url, ...rest]);
@@ -562,44 +570,129 @@
     };
     XMLHttpRequest.prototype.send = function (...args) {
       if (this.__nllUrl && isTplUrl(this.__nllUrl)) {
-        nllLog(`Captured TV XHR: ${this.__nllUrl.slice(0, 140)}`);
+        const shortUrl = this.__nllUrl.slice(0, 160);
+        if (!seenNetUrls.has(shortUrl)) {
+          seenNetUrls.add(shortUrl);
+          nllLog(`TV XHR (${this.__nllMethod || "GET"}): ${shortUrl}`);
+        }
         this.addEventListener("load", function () {
           try {
             if (this.status >= 200 && this.status < 300 && this.responseText) {
               handleTemplatePayload(this.__nllUrl, JSON.parse(this.responseText));
             } else {
-              nllLog(`TV template XHR HTTP ${this.status}`);
+              nllLog(`TV XHR HTTP ${this.status} (${shortUrl})`);
             }
           } catch {}
         });
       }
       return origSend.apply(this, args);
     };
+
+    async function scanIndexedDbForTemplates() {
+      if (!window.indexedDB || typeof indexedDB.databases !== "function") {
+        nllLog("IDB: databases() unavailable");
+        return;
+      }
+      try {
+        const dbs = await indexedDB.databases();
+        const dbNames = dbs.map((d) => d && d.name).filter(Boolean);
+        nllLog(`IDB dbs: ${dbNames.join(", ") || "none"}`);
+        for (const name of dbNames) {
+          await new Promise((resolve) => {
+            try {
+              const req = indexedDB.open(name);
+              req.onerror = () => resolve();
+              req.onsuccess = () => {
+                const db = req.result;
+                const stores = Array.from(db.objectStoreNames || []);
+                if (stores.length) nllLog(`IDB[${name}] stores: ${stores.join(", ")}`);
+                let pending = stores.length;
+                if (!pending) {
+                  db.close();
+                  resolve();
+                  return;
+                }
+                for (const sName of stores) {
+                  try {
+                    const tx = db.transaction(sName, "readonly");
+                    const store = tx.objectStore(sName);
+                    const allReq = store.getAll();
+                    allReq.onsuccess = () => {
+                      const vals = allReq.result || [];
+                      let hits = 0;
+                      for (const v of vals) {
+                        if (!v || typeof v !== "object") continue;
+                        const s = JSON.stringify(v);
+                        if (s.includes("LineTool") || s.includes("linecolor") || s.includes("drawingTemplate") || s.includes("FVG") || s.includes("CISD")) {
+                          if (hits < 3) nllLog(`IDB match [${name}/${sName}]: ${s.slice(0, 200)}`);
+                          hits++;
+                        }
+                      }
+                      if (hits > 3) nllLog(`IDB[${name}/${sName}] total matches: ${hits}`);
+                      if (--pending === 0) {
+                        db.close();
+                        resolve();
+                      }
+                    };
+                    allReq.onerror = () => {
+                      if (--pending === 0) {
+                        db.close();
+                        resolve();
+                      }
+                    };
+                  } catch {
+                    if (--pending === 0) {
+                      db.close();
+                      resolve();
+                    }
+                  }
+                }
+              };
+            } catch {
+              resolve();
+            }
+          });
+        }
+      } catch (e) {
+        nllLog(`IDB scan err: ${e && e.message ? e.message : e}`);
+      }
+    }
+
+    function inspectTvApiTemplates() {
+      try {
+        const api = window.TradingViewApi;
+        if (!api) {
+          nllLog("TVApi: not found");
+          return;
+        }
+        const apiKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(api) || {})
+          .concat(Object.keys(api))
+          .filter((k) => /templ|draw|tool|stor/i.test(k));
+        nllLog(`TVApi keys: ${apiKeys.join(", ") || "none"}`);
+        const ch = api.activeChart && api.activeChart();
+        if (ch) {
+          const chKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(ch) || {})
+            .concat(Object.keys(ch))
+            .filter((k) => /templ|draw|shape|tool|stor/i.test(k));
+          nllLog(`TVChart keys: ${chKeys.join(", ") || "none"}`);
+        }
+      } catch {}
+    }
+
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
+        scanIndexedDbForTemplates();
+        inspectTvApiTemplates();
         try {
-          const lsKeys = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i) || "";
-            if (k.toLowerCase().includes("template") || k.toLowerCase().includes("drawing")) lsKeys.push(k);
-          }
-          if (lsKeys.length) nllLog(`LS template keys: ${lsKeys.slice(0, 12).join(", ")}`);
           const resUrls = performance
             .getEntriesByType("resource")
             .map((r) => r.name)
-            .filter((u) => u.toLowerCase().includes("template"));
-          if (resUrls.length) nllLog(`Perf template URLs: ${resUrls.slice(0, 6).join(" | ")}`);
+            .filter((u) => {
+              const l = u.toLowerCase();
+              return (l.includes("template") || l.includes("charts-storage")) && !l.endsWith(".js") && !l.endsWith(".css");
+            });
+          if (resUrls.length) nllLog(`Perf urls: ${resUrls.slice(0, 6).join(" | ")}`);
         } catch {}
-        const autoTools = ["trend", "box", "fibo", "gannbox", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
-        let idx = 0;
-        const step = () => {
-          if (idx >= autoTools.length) return;
-          const tid = autoTools[idx++];
-          window.__nllSyncCloudTemplates(tid).finally(() => {
-            setTimeout(step, 180);
-          });
-        };
-        step();
       }, 2500);
     }
   })();
