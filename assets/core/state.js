@@ -314,25 +314,30 @@
 
     function parseTemplateUrl(reqUrl) {
       const u = new URL(reqUrl, location.origin);
-      const pathIdx = u.pathname.indexOf("/drawing-templates/");
-      if (pathIdx !== -1) {
-        const prefix = u.pathname.slice(0, pathIdx + "/drawing-templates/".length);
-        const rest = u.pathname.slice(pathIdx + "/drawing-templates/".length);
+      const pluralIdx = u.pathname.indexOf("/drawing-templates/");
+      const singularIdx = u.pathname.indexOf("/drawing-template/");
+      const marker = pluralIdx !== -1 ? "/drawing-templates/" : singularIdx !== -1 ? "/drawing-template/" : "";
+      const idx = pluralIdx !== -1 ? pluralIdx : singularIdx;
+      if (idx !== -1) {
+        const prefix = u.pathname.slice(0, idx + marker.length);
+        const rest = u.pathname.slice(idx + marker.length);
         const parts = rest.split("/").filter(Boolean);
         return {
           u,
           isPath: true,
-          baseOrigin: `${u.origin}${prefix}`,
+          baseOrigin: `${u.origin}/drawing-templates/`,
+          itemOrigin: `${u.origin}/drawing-template/`,
           tvTool: decodeURIComponent(parts[0] || ""),
-          tplName: decodeURIComponent(parts[1] || u.searchParams.get("name") || ""),
+          tplName: decodeURIComponent(u.searchParams.get("templateName") || u.searchParams.get("name") || parts[1] || ""),
         };
       }
       return {
         u,
         isPath: false,
         baseOrigin: `${u.origin}${u.pathname}`,
+        itemOrigin: `${u.origin}${u.pathname}`,
         tvTool: u.searchParams.get("tool") || "",
-        tplName: u.searchParams.get("name") || "",
+        tplName: u.searchParams.get("templateName") || u.searchParams.get("name") || "",
       };
     }
 
@@ -384,12 +389,6 @@
           else if (Array.isArray(payload.templates)) payload = payload.templates;
           else if (Array.isArray(payload.items)) payload = payload.items;
         }
-        const shapeInfo = Array.isArray(payload)
-          ? `array[${payload.length}] sample=${JSON.stringify(payload.slice(0, 2)).slice(0, 120)}`
-          : payload && typeof payload === "object"
-            ? `obj(${Object.keys(payload).slice(0, 8).join(",")})`
-            : String(typeof payload);
-        nllLog(`TV template payload (${toolId}${tplName ? "/" + tplName : ""}): ${shapeInfo}`);
         if (tplName && payload && typeof payload === "object" && !Array.isArray(payload)) {
           let parsedContent = payload.content || payload.template || payload;
           if (typeof parsedContent === "string") {
@@ -412,49 +411,25 @@
             fetchedKeys.add(cacheKey);
             let itemUrlStr;
             if (isPath) {
-              itemUrlStr = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/?name=${encodeURIComponent(name)}`;
+              itemUrlStr = `${parsed.itemOrigin}${encodeURIComponent(tvTool)}/?templateName=${encodeURIComponent(name)}`;
             } else {
               const itemUrl = new URL(u.toString());
               itemUrl.searchParams.set("name", name);
               itemUrlStr = itemUrl.toString();
             }
             fetchJsonWithAuth(itemUrlStr)
-              .then(async (res) => {
-                if (res && res.ok && Array.isArray(res.data) && isPath) {
-                  const candidates = [
-                    `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/?templateName=${encodeURIComponent(name)}`,
-                    `${parsed.baseOrigin}?tool=${encodeURIComponent(tvTool)}&name=${encodeURIComponent(name)}`,
-                  ];
-                  for (const alt of candidates) {
-                    const altRes = await fetchJsonWithAuth(alt);
-                    if (altRes && altRes.ok && altRes.data && !Array.isArray(altRes.data)) {
-                      res = altRes;
-                      break;
-                    }
-                  }
-                }
+              .then((res) => {
                 if (!res || !res.ok || !res.data) {
                   nllLog(`Template item (${toolId}/${name}): HTTP ${res ? res.status : 0}`);
                   return;
                 }
                 const d = res.data;
-                if (Array.isArray(d)) {
-                  if (!fetchedKeys.has(`warn::${toolId}`)) {
-                    fetchedKeys.add(`warn::${toolId}`);
-                    nllLog(`Template item (${toolId}/${name}): got list instead of object`);
-                  }
-                  return;
-                }
-                nllLog(`TV item raw (${toolId}/${name}): ${JSON.stringify(d).slice(0, 200)}`);
                 const inner = d && d.data !== undefined ? d.data : d;
                 let c = inner && (inner.content || inner.template) ? (inner.content || inner.template) : inner;
                 if (typeof c === "string") {
                   try { c = JSON.parse(c); } catch {}
                 }
-                if (!c || (typeof c === "object" && !Object.keys(c).length)) {
-                  nllLog(`Template item (${toolId}/${name}) rawResp=${JSON.stringify(d).slice(0, 160)}`);
-                  return;
-                }
+                if (!c || (typeof c === "object" && !Object.keys(c).length)) return;
                 saveCloudTemplate(toolId, name, c);
               })
               .catch((err) => {
@@ -478,8 +453,7 @@
 
     function isTplUrl(url) {
       const l = String(url || "").toLowerCase();
-      if (l.endsWith(".js") || l.endsWith(".css") || l.endsWith(".svg") || l.endsWith(".png") || l.endsWith(".woff2")) return false;
-      return l.includes("template") || l.includes("drawing") || l.includes("charts-storage") || l.includes("saveload");
+      return l.includes("/drawing-template/") || l.includes("/drawing-templates/") || l.includes("drawing_templates");
     }
 
     function detectTvUserId() {
@@ -527,16 +501,6 @@
     };
 
     const seenNetUrls = new Set();
-    let traceAllUntil = 0;
-    document.addEventListener(
-      "click",
-      (e) => {
-        if (e.target && e.target.closest && e.target.closest('[data-name="menu-inner"], [role="menu"], [data-role="menuitem"]')) {
-          traceAllUntil = Date.now() + 3000;
-        }
-      },
-      true
-    );
     if (origFetch) {
       window.fetch = function (input, init) {
         const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
@@ -547,23 +511,18 @@
           (typeof Request !== "undefined" && input instanceof Request ? extractAuthFromHeaders(input.headers) : "");
         if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
-        if (isTplUrl(reqUrl) || Date.now() < traceAllUntil) {
+        if (isTplUrl(reqUrl)) {
           const shortUrl = reqUrl.slice(0, 160);
-          if (!seenNetUrls.has(shortUrl) || Date.now() < traceAllUntil) {
+          if (!seenNetUrls.has(shortUrl)) {
             seenNetUrls.add(shortUrl);
             nllLog(`TV fetch (${method}): ${shortUrl}`);
           }
           p.then((resp) => {
             if (!resp || !resp.ok) {
-              if (isTplUrl(reqUrl)) nllLog(`TV fetch HTTP ${resp ? resp.status : "err"} (${shortUrl})`);
+              nllLog(`TV fetch HTTP ${resp ? resp.status : "err"} (${shortUrl})`);
               return;
             }
-            resp.clone().json().then((data) => {
-              if (Date.now() < traceAllUntil && !isTplUrl(reqUrl)) {
-                nllLog(`TV menu resp (${shortUrl}): ${JSON.stringify(data).slice(0, 160)}`);
-              }
-              handleTemplatePayload(reqUrl, data);
-            }).catch(() => {});
+            resp.clone().json().then((data) => handleTemplatePayload(reqUrl, data)).catch(() => {});
           }).catch(() => {});
         }
         return p;
@@ -605,7 +564,16 @@
 
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
-        nllLog("Ready: click any TV template in TV menu to capture its load URL");
+        const autoTools = ["trend", "box", "fibo", "gannbox", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
+        let idx = 0;
+        const step = () => {
+          if (idx >= autoTools.length) return;
+          const tid = autoTools[idx++];
+          window.__nllSyncCloudTemplates(tid).finally(() => {
+            setTimeout(step, 160);
+          });
+        };
+        step();
       }, 2500);
     }
   })();
