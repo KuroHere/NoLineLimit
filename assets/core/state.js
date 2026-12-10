@@ -421,8 +421,17 @@
             fetchJsonWithAuth(itemUrlStr)
               .then(async (res) => {
                 if (res && res.ok && Array.isArray(res.data) && isPath) {
-                  const noSlashUrl = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/${encodeURIComponent(name)}`;
-                  res = await fetchJsonWithAuth(noSlashUrl);
+                  const candidates = [
+                    `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/?templateName=${encodeURIComponent(name)}`,
+                    `${parsed.baseOrigin}?tool=${encodeURIComponent(tvTool)}&name=${encodeURIComponent(name)}`,
+                  ];
+                  for (const alt of candidates) {
+                    const altRes = await fetchJsonWithAuth(alt);
+                    if (altRes && altRes.ok && altRes.data && !Array.isArray(altRes.data)) {
+                      res = altRes;
+                      break;
+                    }
+                  }
                 }
                 if (!res || !res.ok || !res.data) {
                   nllLog(`Template item (${toolId}/${name}): HTTP ${res ? res.status : 0}`);
@@ -430,7 +439,10 @@
                 }
                 const d = res.data;
                 if (Array.isArray(d)) {
-                  nllLog(`Template item (${toolId}/${name}): got list instead of object`);
+                  if (!fetchedKeys.has(`warn::${toolId}`)) {
+                    fetchedKeys.add(`warn::${toolId}`);
+                    nllLog(`Template item (${toolId}/${name}): got list instead of object`);
+                  }
                   return;
                 }
                 nllLog(`TV item raw (${toolId}/${name}): ${JSON.stringify(d).slice(0, 200)}`);
@@ -565,6 +577,19 @@
     };
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
+        try {
+          const lsKeys = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || "";
+            if (k.toLowerCase().includes("template") || k.toLowerCase().includes("drawing")) lsKeys.push(k);
+          }
+          if (lsKeys.length) nllLog(`LS template keys: ${lsKeys.slice(0, 12).join(", ")}`);
+          const resUrls = performance
+            .getEntriesByType("resource")
+            .map((r) => r.name)
+            .filter((u) => u.toLowerCase().includes("template"));
+          if (resUrls.length) nllLog(`Perf template URLs: ${resUrls.slice(0, 6).join(" | ")}`);
+        } catch {}
         const autoTools = ["trend", "box", "fibo", "gannbox", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
         let idx = 0;
         const step = () => {
