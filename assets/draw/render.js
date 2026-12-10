@@ -230,6 +230,25 @@
         let drawn = false;
         shape._regHandles = null;
         shape._regCorners = null;
+        shape._regEdges = null;
+        shape._regBounds = null;
+        if (isDrafting) {
+          const ch = ctx.canvas.height;
+          ctx.save();
+          ctx.strokeStyle = "rgba(120, 123, 134, 0.75)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(a.x, 0);
+          ctx.lineTo(a.x, ch);
+          ctx.moveTo(b.x, 0);
+          ctx.lineTo(b.x, ch);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          ctx.restore();
+          break;
+        }
         if (tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
           const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
           const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));

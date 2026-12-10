@@ -44,11 +44,10 @@
   }
 
   function hitTestPoint(shape, sx, sy) {
-    if (shape.tool === "regression" && shape._regEdges && shape._regBounds) {
-      const rb = shape._regBounds;
-      if (sy >= rb.minY - 12 && sy <= rb.maxY + 12) {
-        if (Math.abs(sx - shape._regEdges[0]) <= 12) return 0;
-        if (Math.abs(sx - shape._regEdges[1]) <= 12) return 1;
+    if (shape.tool === "regression" && shape._regHandles) {
+      for (let i = 0; i < shape._regHandles.length; i++) {
+        const hp = shape._regHandles[i];
+        if (Math.hypot(sx - hp.x, sy - hp.y) <= 12) return i;
       }
       return -1;
     }
