@@ -83,6 +83,7 @@ struct SharedState {
     cdp_reachable: bool,
     connected_count: usize,
     logs: Vec<String>,
+    launching: bool,
     egui_ctx: Option<egui::Context>,
 }
 
@@ -285,7 +286,13 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
         let exe_opt = find_tradingview_exe();
         if restart {
             let _ = hidden_cmd("taskkill").args(["/IM", "TradingView.exe", "/F"]).output();
-            std::thread::sleep(Duration::from_millis(650));
+            for _ in 0..30 {
+                if !is_tradingview_process_running() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            std::thread::sleep(Duration::from_millis(250));
         }
         if let Some(exe) = exe_opt {
             if Command::new(&exe).arg(&flag).spawn().is_ok() {
@@ -293,12 +300,17 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
             }
             let exe_escaped = exe.to_string_lossy().replace('\'', "''");
             let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
-            if hidden_cmd("powershell")
+            if let Ok(out) = hidden_cmd("powershell")
                 .args(["-NoProfile", "-Command", &ps_cmd])
-                .spawn()
-                .is_ok()
+                .output()
             {
-                return Ok(());
+                if out.status.success() {
+                    return Ok(());
+                }
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                if !err.is_empty() {
+                    return Err(err);
+                }
             }
         }
         return Err("TradingView Desktop not found. Launch manually with --remote-debugging-port=9222".to_string());
@@ -515,6 +527,29 @@ fn is_tradingview_process_running() -> bool {
     false
 }
 
+fn spawn_launch_tradingview(shared: Arc<StdMutex<SharedState>>, port: u16, restart: bool, log_prefix: &'static str) {
+    {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.launching {
+            return;
+        }
+        st.launching = true;
+        st.wake_ui();
+    }
+    std::thread::spawn(move || {
+        let res = launch_tradingview_debug(port, restart);
+        if let Ok(mut st) = shared.lock() {
+            st.launching = false;
+            match res {
+                Ok(()) => st.push_log(format!("{log_prefix} TradingView (Debug Mode)")),
+                Err(e) => st.push_log(e),
+            }
+        }
+    });
+}
+
 fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
@@ -530,9 +565,9 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
             let mut last_auto_restart: Option<std::time::Instant> = None;
 
             loop {
-                let (port, auto_inject, auto_launch_tv) = {
+                let (port, auto_inject, auto_launch_tv, is_launching) = {
                     let st = shared.lock().unwrap();
-                    (st.config.cdp_port, st.config.auto_inject, st.config.auto_launch_tv)
+                    (st.config.cdp_port, st.config.auto_inject, st.config.auto_launch_tv, st.launching)
                 };
                 let endpoint = format!("http://127.0.0.1:{port}/json");
                 let mut connected_now = false;
@@ -569,28 +604,16 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                             st.wake_ui();
                         }
                     }
-                    if auto_inject && is_tradingview_process_running() {
+                    if !is_launching && auto_inject && is_tradingview_process_running() {
                         if last_auto_restart.map_or(true, |t| t.elapsed() >= Duration::from_secs(12)) {
                             last_auto_restart = Some(std::time::Instant::now());
                             auto_launched = true;
-                            let res = launch_tradingview_debug(port, true);
-                            if let Ok(mut st) = shared.lock() {
-                                match res {
-                                    Ok(()) => st.push_log("Auto-restarted TradingView (Debug Mode)"),
-                                    Err(e) => st.push_log(format!("Auto-restart skipped: {e}")),
-                                }
-                            }
+                            spawn_launch_tradingview(Arc::clone(&shared), port, true, "Auto-restarted");
                         }
-                    } else if auto_launch_tv && !auto_launched {
+                    } else if !is_launching && auto_launch_tv && !auto_launched {
                         auto_launched = true;
                         last_auto_restart = Some(std::time::Instant::now());
-                        let res = launch_tradingview_debug(port, false);
-                        if let Ok(mut st) = shared.lock() {
-                            match res {
-                                Ok(()) => st.push_log("Auto-launched TradingView (Debug Mode)"),
-                                Err(e) => st.push_log(format!("Auto-launch skipped: {e}")),
-                            }
-                        }
+                        spawn_launch_tradingview(Arc::clone(&shared), port, false, "Auto-launched");
                     }
                 }
 
@@ -772,12 +795,13 @@ impl eframe::App for NoLineLimitApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             return;
         }
-        let (vi, cdp_ok, count, mut cfg, logs) = {
+        let (vi, cdp_ok, count, is_launching, mut cfg, logs) = {
             let st = self.shared.lock().unwrap();
             (
                 st.config.language == "vi",
                 st.cdp_reachable,
                 st.connected_count,
+                st.launching,
                 st.config.clone(),
                 st.logs.clone(),
             )
@@ -893,7 +917,13 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(12.0);
 
                 let avail_w = ui.available_width();
-                let (btn_text, btn_fill, btn_fg) = if cdp_ok {
+                let (btn_text, btn_fill, btn_fg) = if is_launching {
+                    (
+                        t("Starting TradingView...", "Đang khởi động TradingView..."),
+                        egui::Color32::from_rgb(30, 41, 59),
+                        egui::Color32::from_rgb(148, 163, 184),
+                    )
+                } else if cdp_ok {
                     (
                         t("Restart TradingView", "Khởi động lại TradingView"),
                         egui::Color32::from_rgb(26, 31, 43),
@@ -912,19 +942,14 @@ impl eframe::App for NoLineLimitApp {
                 .fill(btn_fill)
                 .rounding(9.0)
                 .min_size(egui::vec2(avail_w, 38.0));
-                if ui.add(smart_btn).clicked() {
+                if ui.add_enabled(!is_launching, smart_btn).clicked() {
                     let need_restart = cdp_ok || is_tradingview_process_running();
-                    let res = launch_tradingview_debug(cfg.cdp_port, need_restart);
-                    if let Ok(mut st) = self.shared.lock() {
-                        match res {
-                            Ok(()) => st.push_log(if need_restart {
-                                "Restarted TradingView (Debug Mode)"
-                            } else {
-                                "Launched TradingView (Debug Mode)"
-                            }),
-                            Err(e) => st.push_log(e),
-                        }
-                    }
+                    spawn_launch_tradingview(
+                        Arc::clone(&self.shared),
+                        cfg.cdp_port,
+                        need_restart,
+                        if need_restart { "Restarted" } else { "Launched" },
+                    );
                 }
 
                 ui.add_space(12.0);
@@ -1051,6 +1076,7 @@ fn main() -> eframe::Result<()> {
         cdp_reachable: false,
         connected_count: 0,
         logs: vec!["NoLineLimit started".to_string()],
+        launching: false,
         egui_ctx: None,
     }));
     start_cdp_watcher(Arc::clone(&shared));
