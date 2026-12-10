@@ -278,6 +278,88 @@ fn find_tradingview_exe() -> Option<PathBuf> {
     None
 }
 
+#[cfg(target_os = "windows")]
+fn find_tradingview_aumid() -> Option<String> {
+    if let Ok(out) = hidden_cmd("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "(Get-StartApps *TradingView* | Select-Object -First 1).AppID",
+        ])
+        .output()
+    {
+        if out.status.success() {
+            let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !id.is_empty() {
+                return Some(id);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn activate_msix_app(aumid: &str, args: &str) -> Result<(), String> {
+    #[repr(C)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut std::ffi::c_void, dw_co_init: u32) -> i32;
+        fn CoCreateInstance(
+            rclsid: *const Guid,
+            p_unk_outer: *mut std::ffi::c_void,
+            dw_cls_context: u32,
+            riid: *const Guid,
+            ppv: *mut *mut std::ffi::c_void,
+        ) -> i32;
+        fn CoUninitialize();
+    }
+    let clsid = Guid {
+        data1: 0x45ba127d,
+        data2: 0x10a8,
+        data3: 0x46ea,
+        data4: [0x8a, 0xb7, 0x56, 0xea, 0x90, 0x78, 0x94, 0x3c],
+    };
+    let iid = Guid {
+        data1: 0x2e941141,
+        data2: 0x7f97,
+        data3: 0x4756,
+        data4: [0xba, 0x1d, 0x9d, 0xec, 0xde, 0x89, 0x4a, 0x3d],
+    };
+    let aumid_w: Vec<u16> = aumid.encode_utf16().chain(std::iter::once(0)).collect();
+    let args_w: Vec<u16> = args.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let co_hr = CoInitializeEx(std::ptr::null_mut(), 0x2);
+        let mut mgr: *mut std::ffi::c_void = std::ptr::null_mut();
+        let hr = CoCreateInstance(&clsid, std::ptr::null_mut(), 0x5, &iid, &mut mgr);
+        if hr < 0 || mgr.is_null() {
+            if co_hr >= 0 {
+                CoUninitialize();
+            }
+            return Err(format!("CoCreateInstance failed: 0x{:08X}", hr as u32));
+        }
+        let vtbl = *(mgr as *const *const usize);
+        let activate: extern "system" fn(*mut std::ffi::c_void, *const u16, *const u16, u32, *mut u32) -> i32 =
+            std::mem::transmute(*vtbl.add(3));
+        let release: extern "system" fn(*mut std::ffi::c_void) -> u32 = std::mem::transmute(*vtbl.add(2));
+        let mut pid: u32 = 0;
+        let act_hr = activate(mgr, aumid_w.as_ptr(), args_w.as_ptr(), 0, &mut pid);
+        release(mgr);
+        if co_hr >= 0 {
+            CoUninitialize();
+        }
+        if act_hr < 0 {
+            return Err(format!("ActivateApplication failed: 0x{:08X}", act_hr as u32));
+        }
+        Ok(())
+    }
+}
+
 fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
     let flag = format!("--remote-debugging-port={port}");
 
@@ -294,10 +376,17 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        if let Some(exe) = exe_opt {
-            if Command::new(&exe).arg(&flag).spawn().is_ok() {
+        if let Some(ref exe) = exe_opt {
+            if Command::new(exe).arg(&flag).spawn().is_ok() {
                 return Ok(());
             }
+        }
+        if let Some(aumid) = find_tradingview_aumid() {
+            if activate_msix_app(&aumid, &flag).is_ok() {
+                return Ok(());
+            }
+        }
+        if let Some(exe) = exe_opt {
             let exe_escaped = exe.to_string_lossy().replace('\'', "''");
             let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
             if let Ok(out) = hidden_cmd("powershell")
