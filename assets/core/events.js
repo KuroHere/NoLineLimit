@@ -342,7 +342,10 @@ function applyShiftSnap(anchor, x, y, shiftKey, tool) {
   const len = Math.hypot(dx, dy);
   if (len < 2) return { x, y };
   const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-  return { x: anchor.x + Math.cos(ang) * len, y: anchor.y + Math.sin(ang) * len };
+  if (Math.abs(Math.sin(ang)) < 0.01) return { x: snapXToCandle(x), y: anchor.y };
+  if (Math.abs(Math.cos(ang)) < 0.01) return { x: anchor.x, y };
+  const sx = snapXToCandle(x);
+  return { x: sx, y: anchor.y + Math.sign(dy || 1) * Math.abs(sx - anchor.x) };
 }
 
 function isChartAreaTarget(target) {

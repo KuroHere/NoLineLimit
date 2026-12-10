@@ -49,6 +49,12 @@
       const sec = resolutionSeconds(tv.c.resolution());
       return tv.ts.indexToCoordinate(firstIdx) - ((firstT - t) / sec) * spacing;
     }
+    const lastIdx = bars.lastIndex();
+    const lastT = timeAtIndex(tv, lastIdx);
+    if (lastT !== null && t > lastT) {
+      const sec = resolutionSeconds(tv.c.resolution());
+      return tv.ts.indexToCoordinate(lastIdx) + ((t - lastT) / sec) * spacing;
+    }
     let idx = tv.ts.timePointToIndex(t);
     if (idx === null || idx === undefined) return null;
     let t0 = timeAtIndex(tv, idx);
@@ -56,7 +62,6 @@
       idx -= 1;
       t0 = timeAtIndex(tv, idx);
     }
-    const lastIdx = bars.lastIndex();
     if (idx <= lastIdx) {
       return tv.ts.indexToCoordinate(idx);
     }
@@ -73,7 +78,13 @@
     const t0 = timeAtIndex(tv, idx);
     const t1 = timeAtIndex(tv, idx + 1);
     if (t0 !== null && t1 !== null) return t0 + frac * (t1 - t0);
-    const firstIdx = tv.series.bars().firstIndex();
+    const bars = tv.series.bars();
+    const lastIdx = bars.lastIndex();
+    const lastT = timeAtIndex(tv, lastIdx);
+    if (lastT !== null && fi > lastIdx) {
+      return lastT + (fi - lastIdx) * resolutionSeconds(tv.c.resolution());
+    }
+    const firstIdx = bars.firstIndex();
     const firstT = timeAtIndex(tv, firstIdx);
     if (firstT === null) return null;
     return firstT + (fi - firstIdx) * resolutionSeconds(tv.c.resolution());
