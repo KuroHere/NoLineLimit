@@ -252,13 +252,13 @@ function applyMagnet(x, y, forceMagnet) {
   const ohlc = magnetPoint(x, y);
   if (ohlc) {
     const d = Math.hypot(ohlc.x - x, ohlc.y - y);
-    if (isStrong || d <= 28) {
+    if (isStrong || d <= 64) {
       bestX = ohlc.x;
       bestY = ohlc.y;
       snapped = true;
     }
   }
-  let bestPtDist = isStrong ? 16 : 10;
+  let bestPtDist = isStrong ? 22 : 18;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
     for (const p of s.pts) {
