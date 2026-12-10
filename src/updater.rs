@@ -38,6 +38,41 @@ fn expected_asset_names() -> &'static [&'static str] {
     &[]
 }
 
+async fn fallback_web_release(client: &reqwest::Client) -> Result<(String, String, String, String, String), String> {
+    let latest = client
+        .get("https://github.com/KuroHere/NoLineLimit/releases/latest")
+        .header("User-Agent", "NoLineLimit")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !latest.status().is_success() {
+        return Err(format!("HTTP {}", latest.status()));
+    }
+    let tag_name = latest
+        .url()
+        .path_segments()
+        .and_then(|s| s.last())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("v0.1.0")
+        .to_string();
+    for want in expected_asset_names() {
+        let dl_url = format!("https://github.com/KuroHere/NoLineLimit/releases/download/{tag_name}/{want}");
+        if let Ok(head) = client.head(&dl_url).header("User-Agent", "NoLineLimit").send().await {
+            if head.status().is_success() {
+                let stamp = head
+                    .headers()
+                    .get("last-modified")
+                    .or_else(|| head.headers().get("etag"))
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                return Ok((tag_name, String::new(), String::new(), dl_url, stamp));
+            }
+        }
+    }
+    Ok((tag_name, String::new(), String::new(), String::new(), String::new()))
+}
+
 pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
     let saved_stamp = {
         let Ok(mut st) = shared.lock() else {
@@ -71,31 +106,35 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
-            if !resp.status().is_success() {
+            let (tag_name, body, published_at, asset_url, asset_stamp) = if resp.status().as_u16() == 403 || resp.status().as_u16() == 429 {
+                fallback_web_release(&client).await?
+            } else if !resp.status().is_success() {
                 return Err(format!("HTTP {}", resp.status()));
-            }
-            let val: Value = resp.json().await.map_err(|e| e.to_string())?;
-            let tag_name = val.get("tag_name").and_then(|v| v.as_str()).unwrap_or("v0.1.0").to_string();
-            let body = val.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let published_at = val
-                .get("published_at")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .chars()
-                .take(10)
-                .collect::<String>();
+            } else {
+                let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+                let tag_name = val.get("tag_name").and_then(|v| v.as_str()).unwrap_or("v0.1.0").to_string();
+                let body = val.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let published_at = val
+                    .get("published_at")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .chars()
+                    .take(10)
+                    .collect::<String>();
 
-            let mut asset_url = String::new();
-            let mut asset_stamp = String::new();
-            if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
-                for want in expected_asset_names() {
-                    if let Some(a) = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(*want)) {
-                        asset_url = a.get("browser_download_url").and_then(|u| u.as_str()).unwrap_or("").to_string();
-                        asset_stamp = a.get("updated_at").and_then(|u| u.as_str()).unwrap_or("").to_string();
-                        break;
+                let mut asset_url = String::new();
+                let mut asset_stamp = String::new();
+                if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
+                    for want in expected_asset_names() {
+                        if let Some(a) = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(*want)) {
+                            asset_url = a.get("browser_download_url").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                            asset_stamp = a.get("updated_at").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                            break;
+                        }
                     }
                 }
-            }
+                (tag_name, body, published_at, asset_url, asset_stamp)
+            };
 
             let cur_ver = parse_semver(env!("CARGO_PKG_VERSION"));
             let rem_ver = parse_semver(&tag_name);
