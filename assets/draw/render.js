@@ -1324,19 +1324,21 @@
         break;
       }
 
+      case "anchoredvp":
       case "frvp": {
         const tv = frameTv || tvChart();
-        const x = Math.min(a.x, b.x);
-        const w = Math.max(12, Math.abs(b.x - a.x));
+        const isAnc = shape.tool === "anchoredvp";
+        const x = isAnc ? a.x : Math.min(a.x, b.x);
+        const w = isAnc ? Math.max(40, chartRect.width - a.x) : Math.max(12, Math.abs(b.x - a.x));
         const yTop = Math.min(a.y, b.y);
         const yBot = Math.max(a.y, b.y);
         let drawn = false;
-        if (tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+        if (tv && Number.isFinite(a.x) && (isAnc || Number.isFinite(b.x))) {
           const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
-          const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
+          const bars = tv.series.bars();
+          const i1 = isAnc ? bars.lastIndex() : Math.round(tv.ts.coordinateToFloatIndex(b.x));
           const sIdx = Math.min(i0, i1);
           const eIdx = Math.max(i0, i1);
-          const bars = tv.series.bars();
           const rangeBars = [];
           let minP = Infinity;
           let maxP = -Infinity;
@@ -1369,7 +1371,9 @@
               }
             }
             if (maxVol > 0) {
-              const maxBarW = w * 0.65;
+              const lastX = isAnc ? (tv.ts.indexToCoordinate(i1) || chartRect.width) : x + w;
+              const profW = Math.max(30, Math.abs(lastX - x));
+              const maxBarW = profW * 0.3;
               const pTopY = tv.ps.priceToCoordinate(maxP, tv.fv);
               const pBotY = tv.ps.priceToCoordinate(minP, tv.fv);
               const rowH = Math.max(2, Math.abs(pBotY - pTopY) / bins);
@@ -1383,28 +1387,35 @@
                 const h0 = Math.max(1.5, Math.abs(ry2 - ry1) - 1);
                 const uW = (upVol[i] / maxVol) * maxBarW;
                 const dW = (dnVol[i] / maxVol) * maxBarW;
-                ctx.globalAlpha = 0.45;
-                ctx.fillStyle = "#2962ff";
-                ctx.fillRect(x, y0, uW, h0);
-                ctx.fillStyle = "#ff9800";
-                ctx.fillRect(x + uW, y0, dW, h0);
+                ctx.globalAlpha = 0.65;
+                if (isAnc) {
+                  ctx.fillStyle = "#26c6da";
+                  ctx.fillRect(lastX - uW - dW, y0, uW, h0);
+                  ctx.fillStyle = "#ec407a";
+                  ctx.fillRect(lastX - dW, y0, dW, h0);
+                } else {
+                  ctx.fillStyle = "#26c6da";
+                  ctx.fillRect(x, y0, uW, h0);
+                  ctx.fillStyle = "#ec407a";
+                  ctx.fillRect(x + uW, y0, dW, h0);
+                }
               }
               const pocP = minP + ((pocIdx + 0.5) / bins) * span;
               const pocY = tv.ps.priceToCoordinate(pocP, tv.fv);
               if (Number.isFinite(pocY)) {
                 ctx.globalAlpha = 0.9;
-                ctx.strokeStyle = "#f23645";
-                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = "#000000";
+                ctx.lineWidth = 2;
                 ctx.beginPath();
                 ctx.moveTo(x, pocY);
-                ctx.lineTo(x + w, pocY);
+                ctx.lineTo(lastX, pocY);
                 ctx.stroke();
               }
-              ctx.globalAlpha = isSelected || isHovered ? 0.6 : 0.25;
-              ctx.strokeStyle = col || "#787b86";
+              ctx.globalAlpha = isSelected || isHovered ? 0.55 : 0.22;
+              ctx.strokeStyle = col || "#37a6ef";
               ctx.lineWidth = 1;
               ctx.setLineDash([4, 4]);
-              ctx.strokeRect(x, Math.min(pTopY, pBotY), w, Math.max(rowH, Math.abs(pBotY - pTopY)));
+              ctx.strokeRect(x, Math.min(pTopY, pBotY), profW, Math.max(rowH, Math.abs(pBotY - pTopY)));
               ctx.restore();
               drawn = true;
             }
@@ -1429,29 +1440,56 @@
           const lastIdx = bars.lastIndex();
           if (Number.isFinite(startIdx) && Number.isFinite(lastIdx) && lastIdx >= startIdx) {
             let sumPV = 0;
+            let sumP2V = 0;
             let sumV = 0;
-            ctx.beginPath();
-            let started = false;
+            const vwapPts = [];
+            const upPts = [];
+            const dnPts = [];
             for (let idx = startIdx; idx <= lastIdx; idx++) {
               const bar = bars.valueAt(idx);
               if (!bar || typeof bar[2] !== "number" || typeof bar[3] !== "number" || typeof bar[4] !== "number") continue;
               const hlc3 = (bar[2] + bar[3] + bar[4]) / 3;
               const vol = typeof bar[5] === "number" && bar[5] > 0 ? bar[5] : 1;
               sumPV += hlc3 * vol;
+              sumP2V += hlc3 * hlc3 * vol;
               sumV += vol;
               const vwap = sumPV / sumV;
+              const variance = Math.max(0, sumP2V / sumV - vwap * vwap);
+              const sd = Math.sqrt(variance);
               const vx = tv.ts.indexToCoordinate(idx);
               const vy = tv.ps.priceToCoordinate(vwap, tv.fv);
+              const vyU = tv.ps.priceToCoordinate(vwap + sd, tv.fv);
+              const vyD = tv.ps.priceToCoordinate(vwap - sd, tv.fv);
               if (Number.isFinite(vx) && Number.isFinite(vy)) {
-                if (!started) {
-                  ctx.moveTo(vx, vy);
-                  started = true;
-                } else {
-                  ctx.lineTo(vx, vy);
+                vwapPts.push({ x: vx, y: vy });
+                if (Number.isFinite(vyU) && Number.isFinite(vyD)) {
+                  upPts.push({ x: vx, y: vyU });
+                  dnPts.push({ x: vx, y: vyD });
                 }
               }
             }
-            if (started) {
+            if (vwapPts.length) {
+              if (upPts.length >= 2) {
+                ctx.save();
+                ctx.fillStyle = "rgba(76, 175, 80, 0.08)";
+                ctx.beginPath();
+                upPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                for (let k = dnPts.length - 1; k >= 0; k--) ctx.lineTo(dnPts[k].x, dnPts[k].y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = "#4caf50";
+                ctx.lineWidth = 1;
+                ctx.globalAlpha = 0.7;
+                ctx.beginPath();
+                upPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                ctx.stroke();
+                ctx.beginPath();
+                dnPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                ctx.stroke();
+                ctx.restore();
+              }
+              ctx.beginPath();
+              vwapPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
               ctx.stroke();
               drawn = true;
             }
@@ -1647,7 +1685,7 @@
           cypher: { labels: ["X", "A", "B", "C", "D"], tris: [[0, 1, 2], [2, 3, 4]] },
           abcd: { labels: ["A", "B", "C", "D"], tris: [] },
           headshoulders: { labels: ["", "LS", "", "H", "", "RS", ""], tris: [[0, 1, 2], [2, 3, 4], [4, 5, 6]] },
-          threedrives: { labels: ["", "1", "", "2", "", "3", ""], tris: [[0, 1, 2], [2, 3, 4], [4, 5, 6]] },
+          threedrives: { labels: ["", "1", "", "2", "", "3", ""], tris: [] },
           elliott12345: { labels: ["(0)", "(1)", "(2)", "(3)", "(4)", "(5)"], tris: [] },
           elliottabc: { labels: ["(0)", "(A)", "(B)", "(C)"], tris: [] },
           elliottabcde: { labels: ["(0)", "(A)", "(B)", "(C)", "(D)", "(E)"], tris: [] },

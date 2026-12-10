@@ -94,7 +94,7 @@
     if (shape.tool === "hline") return Math.abs(sy - a.y) < 8;
     if (shape.tool === "hray") return Math.abs(sy - a.y) < 8 && sx >= a.x - 6;
     if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic" || shape.tool === "fibtimeext") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
-    if (shape.tool === "anchoredvwap") return Math.hypot(sx - a.x, sy - a.y) < 18 || (sx >= a.x - 6 && Math.abs(sy - a.y) < 28);
+    if (shape.tool === "anchoredvwap" || shape.tool === "anchoredvp") return Math.hypot(sx - a.x, sy - a.y) < 18 || (sx >= a.x - 6 && Math.abs(sy - a.y) < 36);
     if (shape.tool === "sector") {
       const c = pts[2] || { x: b.x, y: b.y + 40 };
       const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));

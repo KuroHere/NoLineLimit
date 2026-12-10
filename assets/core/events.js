@@ -100,6 +100,7 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("ghost feed")) return { tool: "ghostfeed" };
   if (attrs.includes("position forecast") || attrs.includes("forecast")) return { tool: "forecast" };
   if (attrs.includes("fixed range volume")) return { tool: "frvp" };
+  if (attrs.includes("anchored volume")) return { tool: "anchoredvp" };
 
   if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
   if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
@@ -473,7 +474,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel", "anchoredvwap"].includes(state.tool)) {
+  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel", "anchoredvwap", "anchoredvp"].includes(state.tool)) {
     pushHistory();
     const s = buildShapeFromPreset(state.tool, [toChartPt(x, y)]);
     shapes.push(s);

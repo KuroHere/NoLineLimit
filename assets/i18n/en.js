@@ -224,6 +224,7 @@
     tool_short: "Short Position",
     tool_forecast: "Position Forecast",
     tool_frvp: "Fixed Range Volume Profile",
+    tool_anchoredvp: "Anchored Volume Profile",
     tool_measure: "Price Range",
     tool_daterange: "Date Range",
     tool_datepricerange: "Date and Price Range",

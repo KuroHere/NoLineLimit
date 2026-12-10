@@ -433,6 +433,7 @@
       ghostfeed: "LineToolGhostFeed",
       forecast: "LineToolForecast",
       frvp: "LineToolFixedRangeVolumeProfile",
+      anchoredvp: "LineToolAnchoredVolumeProfile",
       box: "LineToolRectangle",
       channel: "LineToolParallelChannel",
       flatchannel: "LineToolFlatBottom",
@@ -898,7 +899,8 @@
     if (s.includes("barspattern")) return "barspattern";
     if (s.includes("ghostfeed")) return "ghostfeed";
     if (s.includes("forecast")) return "forecast";
-    if (s.includes("fixedrangevolumeprofile") || s.includes("volumeprofile")) return "frvp";
+    if (s.includes("fixedrangevolumeprofile")) return "frvp";
+    if (s.includes("anchoredvolumeprofile") || s.includes("volumeprofile")) return "anchoredvp";
     if (s.includes("elliott") || s.includes("pattern")) return "pattern";
     if (s.includes("longposition") || s.includes("riskrewardlong")) return "long";
     if (s.includes("shortposition") || s.includes("riskrewardshort")) return "short";
