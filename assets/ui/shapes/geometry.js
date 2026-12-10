@@ -22,6 +22,9 @@
     }
   }
 
-  for (const t of ["box", "circle", "ellipse", "triangle"]) {
+  for (const t of ["box", "circle", "ellipse", "triangle", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "timecycles"]) {
     SHAPE_STYLE_PANELS[t] = renderGeometryPanel;
+  }
+  for (const t of ["elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz", "sineline", "cyclic", "path", "brush", "highlighter"]) {
+    SHAPE_STYLE_PANELS[t] = (ctx) => ctx.addBorderOrLineRow(false);
   }

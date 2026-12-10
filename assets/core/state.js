@@ -681,7 +681,7 @@
           const sig = JSON.stringify({ n: item.name, pts, props });
           if (seenTvShapes.get(item.id) === sig) continue;
           seenTvShapes.set(item.id, sig);
-          nllLog(`TV native [${item.name}] pts=${pts ? pts.length : 0} props=${JSON.stringify(props || {}).slice(0, 700)}`);
+          nllLog(`TV native [${item.name}] pts=${pts ? pts.length : 0} props=${JSON.stringify(props || {}).slice(0, 4000)}`);
         }
       } catch {}
     }

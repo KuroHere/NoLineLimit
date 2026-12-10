@@ -1490,11 +1490,21 @@
             if (maxVol > 0) {
               const lastX = isAnc ? (tv.ts.indexToCoordinate(i1) || chartRect.width) : x + w;
               const profW = Math.max(30, Math.abs(lastX - x));
-              const maxBarW = profW * 0.3;
+              const vpPct = Math.max(0.05, Math.min(1, (shape.vpWidth ?? 30) / 100));
+              const maxBarW = profW * vpPct;
+              const alignRight = (shape.vpPlacement || (isAnc ? "right" : "left")) === "right";
+              const upCol = shape.vpUpColor || "#26c6da";
+              const dnCol = shape.vpDownColor || "#ec407a";
+              const vpOp = shape.vpOpacity ?? 0.65;
               const pTopY = tv.ps.priceToCoordinate(maxP, tv.fv);
               const pBotY = tv.ps.priceToCoordinate(minP, tv.fv);
               const rowH = Math.max(2, Math.abs(pBotY - pTopY) / bins);
               ctx.save();
+              if (shape.showFill !== false && shape.fillColor) {
+                ctx.globalAlpha = fillOp;
+                ctx.fillStyle = fillCol;
+                ctx.fillRect(x, Math.min(pTopY, pBotY), profW, Math.max(rowH, Math.abs(pBotY - pTopY)));
+              }
               for (let i = 0; i < bins; i++) {
                 const pLow = minP + (i / bins) * span;
                 const pHigh = minP + ((i + 1) / bins) * span;
@@ -1504,29 +1514,56 @@
                 const h0 = Math.max(1.5, Math.abs(ry2 - ry1) - 1);
                 const uW = (upVol[i] / maxVol) * maxBarW;
                 const dW = (dnVol[i] / maxVol) * maxBarW;
-                ctx.globalAlpha = 0.65;
-                if (isAnc) {
-                  ctx.fillStyle = "#26c6da";
+                ctx.globalAlpha = vpOp;
+                if (alignRight) {
+                  ctx.fillStyle = upCol;
                   ctx.fillRect(lastX - uW - dW, y0, uW, h0);
-                  ctx.fillStyle = "#ec407a";
+                  ctx.fillStyle = dnCol;
                   ctx.fillRect(lastX - dW, y0, dW, h0);
                 } else {
-                  ctx.fillStyle = "#26c6da";
+                  ctx.fillStyle = upCol;
                   ctx.fillRect(x, y0, uW, h0);
-                  ctx.fillStyle = "#ec407a";
+                  ctx.fillStyle = dnCol;
                   ctx.fillRect(x + uW, y0, dW, h0);
                 }
               }
-              const pocP = minP + ((pocIdx + 0.5) / bins) * span;
-              const pocY = tv.ps.priceToCoordinate(pocP, tv.fv);
-              if (Number.isFinite(pocY)) {
-                ctx.globalAlpha = 0.9;
-                ctx.strokeStyle = "#000000";
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(x, pocY);
-                ctx.lineTo(lastX, pocY);
-                ctx.stroke();
+              if (shape.vpShowPoc !== false) {
+                const pocP = minP + ((pocIdx + 0.5) / bins) * span;
+                const pocY = tv.ps.priceToCoordinate(pocP, tv.fv);
+                if (Number.isFinite(pocY)) {
+                  ctx.globalAlpha = 0.9;
+                  ctx.strokeStyle = shape.vpPocColor || "#000000";
+                  ctx.lineWidth = shape.vpPocWidth || 2;
+                  ctx.beginPath();
+                  ctx.moveTo(x, pocY);
+                  ctx.lineTo(lastX, pocY);
+                  ctx.stroke();
+                }
+              }
+              if (shape.vpShowVa) {
+                const totalVol = upVol.reduce((acc, v, idx) => acc + v + dnVol[idx], 0);
+                let vaVol = upVol[pocIdx] + dnVol[pocIdx];
+                let lo = pocIdx;
+                let hi = pocIdx;
+                while (vaVol < totalVol * 0.7 && (lo > 0 || hi < bins - 1)) {
+                  const vLo = lo > 0 ? upVol[lo - 1] + dnVol[lo - 1] : -1;
+                  const vHi = hi < bins - 1 ? upVol[hi + 1] + dnVol[hi + 1] : -1;
+                  if (vHi >= vLo) { hi++; vaVol += vHi; }
+                  else { lo--; vaVol += vLo; }
+                }
+                const vahY = tv.ps.priceToCoordinate(minP + ((hi + 1) / bins) * span, tv.fv);
+                const valY = tv.ps.priceToCoordinate(minP + (lo / bins) * span, tv.fv);
+                ctx.globalAlpha = 0.85;
+                ctx.strokeStyle = "#2962ff";
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([3, 3]);
+                for (const vy of [vahY, valY]) {
+                  if (!Number.isFinite(vy)) continue;
+                  ctx.beginPath();
+                  ctx.moveTo(x, vy);
+                  ctx.lineTo(lastX, vy);
+                  ctx.stroke();
+                }
               }
               ctx.globalAlpha = isSelected || isHovered ? 0.55 : 0.22;
               ctx.strokeStyle = col || "#37a6ef";
@@ -1562,39 +1599,44 @@
             const vwapPts = [];
             const upPts = [];
             const dnPts = [];
+            const vSrc = shape.vwapSource || "hlc3";
+            const vMult = shape.vwapMult ?? 1;
+            const showBands = shape.vwapShowBands !== false;
             for (let idx = startIdx; idx <= lastIdx; idx++) {
               const bar = bars.valueAt(idx);
               if (!bar || typeof bar[2] !== "number" || typeof bar[3] !== "number" || typeof bar[4] !== "number") continue;
-              const hlc3 = (bar[2] + bar[3] + bar[4]) / 3;
+              const srcP = vSrc === "close" ? bar[4] : vSrc === "hl2" ? (bar[2] + bar[3]) / 2 : vSrc === "ohlc4" ? (bar[1] + bar[2] + bar[3] + bar[4]) / 4 : (bar[2] + bar[3] + bar[4]) / 3;
               const vol = typeof bar[5] === "number" && bar[5] > 0 ? bar[5] : 1;
-              sumPV += hlc3 * vol;
-              sumP2V += hlc3 * hlc3 * vol;
+              sumPV += srcP * vol;
+              sumP2V += srcP * srcP * vol;
               sumV += vol;
               const vwap = sumPV / sumV;
               const variance = Math.max(0, sumP2V / sumV - vwap * vwap);
-              const sd = Math.sqrt(variance);
+              const sd = Math.sqrt(variance) * vMult;
               const vx = tv.ts.indexToCoordinate(idx);
               const vy = tv.ps.priceToCoordinate(vwap, tv.fv);
               const vyU = tv.ps.priceToCoordinate(vwap + sd, tv.fv);
               const vyD = tv.ps.priceToCoordinate(vwap - sd, tv.fv);
               if (Number.isFinite(vx) && Number.isFinite(vy)) {
                 vwapPts.push({ x: vx, y: vy });
-                if (Number.isFinite(vyU) && Number.isFinite(vyD)) {
+                if (showBands && Number.isFinite(vyU) && Number.isFinite(vyD)) {
                   upPts.push({ x: vx, y: vyU });
                   dnPts.push({ x: vx, y: vyD });
                 }
               }
             }
             if (vwapPts.length) {
-              if (upPts.length >= 2) {
+              if (showBands && upPts.length >= 2) {
+                const bandCol = shape.vwapBandColor || "#4caf50";
                 ctx.save();
-                ctx.fillStyle = "rgba(76, 175, 80, 0.08)";
+                ctx.fillStyle = bandCol;
+                ctx.globalAlpha = shape.fillOpacity ?? 0.08;
                 ctx.beginPath();
                 upPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
                 for (let k = dnPts.length - 1; k >= 0; k--) ctx.lineTo(dnPts[k].x, dnPts[k].y);
                 ctx.closePath();
                 ctx.fill();
-                ctx.strokeStyle = "#4caf50";
+                ctx.strokeStyle = bandCol;
                 ctx.lineWidth = 1;
                 ctx.globalAlpha = 0.7;
                 ctx.beginPath();

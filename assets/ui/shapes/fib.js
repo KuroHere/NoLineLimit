@@ -269,7 +269,13 @@
     ctx.addCheckRow(tr("reverseLabel"), !!s.gannReverse, (v) => { s.gannReverse = v; });
   }
 
-  for (const t of ["fibo", "fibext"]) {
+  for (const t of ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibwedge", "fibtimeext", "pitchfan"]) {
     SHAPE_STYLE_PANELS[t] = renderFibPanel;
   }
-  SHAPE_STYLE_PANELS.gannbox = renderGannBoxPanel;
+  SHAPE_STYLE_PANELS.fibspiral = (ctx, s) => {
+    ctx.addBorderOrLineRow(false);
+    ctx.addCheckRow("Counterclockwise", !!s.counterclockwise, (v) => { s.counterclockwise = v; });
+  };
+  for (const t of ["gannbox", "gannfixed", "gannsquare", "gannfan"]) {
+    SHAPE_STYLE_PANELS[t] = renderGannBoxPanel;
+  }

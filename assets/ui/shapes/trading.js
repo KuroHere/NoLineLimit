@@ -161,11 +161,106 @@
       ctrl.appendChild(mk(s.ghostVariance ?? 50, 0, 100, (v) => { s.ghostVariance = v; }));
     });
   };
-  SHAPE_STYLE_PANELS.forecast = (ctx) => {
+  function renderVolumeProfileStyle(ctx, s) {
+    ctx.addRow("Width (% of box)", (ctrl) => {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.min = "5";
+      inp.max = "100";
+      inp.className = "tvd-input";
+      inp.style.flex = "1";
+      inp.value = String(s.vpWidth ?? 30);
+      inp.oninput = () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v)) s.vpWidth = Math.max(5, Math.min(100, v));
+      };
+      ctrl.appendChild(inp);
+    });
+    ctx.addRow("Placement", (ctrl) => {
+      ctx.addCustomSelect(
+        ctrl,
+        [{ value: "left", label: "Left" }, { value: "right", label: "Right" }],
+        s.vpPlacement || (s.tool === "anchoredvp" ? "right" : "left"),
+        (v) => { s.vpPlacement = v; },
+        "flex:1;"
+      );
+    });
+    ctx.addRow("Up Volume", (ctrl) => {
+      ctx.addColorInput(ctrl, s.vpUpColor || "#26c6da", s.vpOpacity ?? 0.65, (c, op) => {
+        s.vpUpColor = c;
+        s.vpOpacity = op;
+      });
+    });
+    ctx.addRow("Down Volume", (ctrl) => {
+      ctx.addColorInput(ctrl, s.vpDownColor || "#ec407a", s.vpOpacity ?? 0.65, (c, op) => {
+        s.vpDownColor = c;
+        s.vpOpacity = op;
+      });
+    });
+    ctx.addRow("POC", (ctrl) => {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "tvd-checkbox";
+      cb.checked = s.vpShowPoc !== false;
+      cb.onchange = () => { s.vpShowPoc = cb.checked; };
+      ctrl.appendChild(cb);
+      ctx.addColorInput(ctrl, s.vpPocColor || "#000000", undefined, (c) => { s.vpPocColor = c; });
+      addLineWidthPicker(ctrl, s.vpPocWidth || 2, (w) => { s.vpPocWidth = w; });
+    });
+    ctx.addCheckRow("VAH / VAL (70% VA)", !!s.vpShowVa, (v) => { s.vpShowVa = v; });
+    ctx.addBackgroundRow();
+  }
+
+  SHAPE_INPUT_PANELS.anchoredvwap = (ctx, s) => {
+    ctx.addRow("Source", (ctrl) => {
+      ctx.addCustomSelect(
+        ctrl,
+        [
+          { value: "hlc3", label: "HLC3" },
+          { value: "close", label: "Close" },
+          { value: "hl2", label: "HL2" },
+          { value: "ohlc4", label: "OHLC4" },
+        ],
+        s.vwapSource || "hlc3",
+        (v) => { s.vwapSource = v; },
+        "flex:1;"
+      );
+    });
+    ctx.addCheckRow("Show StDev Bands", s.vwapShowBands !== false, (v) => { s.vwapShowBands = v; });
+    ctx.addRow("Bands Multiplier", (ctrl) => {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "0.5";
+      inp.min = "0.1";
+      inp.max = "5";
+      inp.className = "tvd-input";
+      inp.style.flex = "1";
+      inp.value = String(s.vwapMult ?? 1);
+      inp.oninput = () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v) && v > 0) s.vwapMult = v;
+      };
+      ctrl.appendChild(inp);
+    });
+  };
+  SHAPE_STYLE_PANELS.anchoredvwap = (ctx, s) => {
     ctx.addBorderOrLineRow(false);
+    ctx.addRow("Band Color", (ctrl) => {
+      ctx.addColorInput(ctrl, s.vwapBandColor || "#4caf50", s.fillOpacity ?? 0.08, (c, op) => {
+        s.vwapBandColor = c;
+        s.fillOpacity = op;
+      });
+    });
+  };
+  SHAPE_STYLE_PANELS.forecast = (ctx, s) => {
+    ctx.addBorderOrLineRow(false);
+    ctx.addCheckRow("Show Info Badges", s.showStats !== false, (v) => { s.showStats = v; });
   };
   SHAPE_STYLE_PANELS.sector = renderRangePanel;
-  SHAPE_STYLE_PANELS.frvp = renderRangePanel;
+  SHAPE_STYLE_PANELS.frvp = renderVolumeProfileStyle;
+  SHAPE_STYLE_PANELS.anchoredvp = renderVolumeProfileStyle;
+  SHAPE_STYLE_PANELS.ghostfeed = (ctx) => ctx.addBorderOrLineRow(false);
+  SHAPE_STYLE_PANELS.barspattern = (ctx) => ctx.addBorderOrLineRow(false);
   for (const t of ["measure", "daterange", "datepricerange"]) {
     SHAPE_STYLE_PANELS[t] = renderRangePanel;
   }
