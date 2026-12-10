@@ -719,13 +719,14 @@ async fn attach_and_inject(
         json!({ "id": next_id, "method": "Page.enable" }),
         json!({ "id": next_id + 1, "method": "Runtime.enable" }),
         json!({ "id": next_id + 2, "method": "Runtime.addBinding", "params": { "name": "tvDrawBridge" } }),
+        json!({ "id": next_id + 3, "method": "Runtime.addBinding", "params": { "name": "tvDrawLog" } }),
         json!({
-            "id": next_id + 3,
+            "id": next_id + 4,
             "method": "Page.addScriptToEvaluateOnNewDocument",
             "params": { "source": bootstrap }
         }),
     ];
-    next_id += 4;
+    next_id += 5;
 
     for cmd in init_cmds {
         if write.send(Message::Text(cmd.to_string().into())).await.is_err() {
@@ -761,9 +762,16 @@ async fn attach_and_inject(
         };
         if val.get("method").and_then(|m| m.as_str()) == Some("Runtime.bindingCalled") {
             let params = &val["params"];
-            if params.get("name").and_then(|n| n.as_str()) == Some("tvDrawBridge") {
+            let bname = params.get("name").and_then(|n| n.as_str());
+            if bname == Some("tvDrawBridge") {
                 if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
                     let _ = tokio::fs::write(storage_path(), payload).await;
+                }
+            } else if bname == Some("tvDrawLog") {
+                if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
+                    if let Ok(mut st) = shared.lock() {
+                        st.push_log(payload.to_string());
+                    }
                 }
             }
         }
@@ -853,7 +861,12 @@ fn spawn_launch_tradingview(shared: Arc<StdMutex<SharedState>>, port: u16, resta
             return;
         }
         st.launching = true;
-        st.wake_ui();
+        st.push_log(format!(
+            "{} TradingView (port {}, restart={})...",
+            if restart { "Restarting" } else { "Launching" },
+            port,
+            restart
+        ));
         st.config.custom_tv_path.clone()
     };
     std::thread::spawn(move || {
@@ -1007,7 +1020,11 @@ fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
         }
         st.update_checking = true;
         st.update_error = None;
-        st.wake_ui();
+        if manual {
+            st.push_log("Checking GitHub Releases for updates...");
+        } else {
+            st.wake_ui();
+        }
         st.config.last_release_stamp.clone()
     };
     std::thread::spawn(move || {
@@ -1393,6 +1410,9 @@ impl eframe::App for NoLineLimitApp {
                             .min_size(egui::vec2(150.0, 34.0))
                     ).clicked() {
                         open_data_folder();
+                        if let Ok(mut st) = self.shared.lock() {
+                            st.push_log(format!("Opened data folder: {}", app_data_dir().display()));
+                        }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(

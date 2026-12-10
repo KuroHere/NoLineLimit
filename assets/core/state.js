@@ -227,6 +227,12 @@
     return Object.keys(p).length ? p : null;
   }
 
+  function nllLog(msg) {
+    try {
+      if (typeof window.tvDrawLog === "function") window.tvDrawLog(String(msg));
+    } catch {}
+  }
+
   function saveCloudTemplate(toolId, name, content) {
     if (!toolId || !name || !content || typeof content !== "object") return false;
     const mapped = tvPropsToOverlayProps(content, toolId);
@@ -236,10 +242,12 @@
       existing = JSON.parse(localStorage.getItem("tv_draw_templates_v1") || "{}");
     } catch {}
     if (!existing[toolId]) existing[toolId] = {};
+    const isNew = !existing[toolId][name];
     existing[toolId][name] = mapped;
     try {
       localStorage.setItem("tv_draw_templates_v1", JSON.stringify(existing));
     } catch {}
+    if (isNew) nllLog(`Synced TV template: ${toolId} / ${name}`);
     return true;
   }
 
@@ -327,21 +335,46 @@
       } catch {}
     }
 
+    function isTplUrl(url) {
+      const l = String(url || "").toLowerCase();
+      return l.includes("drawing_templates") || l.includes("drawing-templates");
+    }
+
+    function detectTvUserId() {
+      if (lastUser) return lastUser;
+      try {
+        if (window.user && window.user.id) return String(window.user.id);
+        if (window.initData && window.initData.user && window.initData.user.id) return String(window.initData.user.id);
+        if (window.TV && window.TV.user && window.TV.user.id) return String(window.TV.user.id);
+      } catch {}
+      return "";
+    }
+
     window.__nllSyncCloudTemplates = function (toolId) {
       const tvTool = TV_REVERSE_TOOL_MAP[toolId];
-      const uid = lastUser || (window.user && window.user.id ? String(window.user.id) : "");
-      if (!tvTool || !uid) return Promise.resolve(false);
+      const uid = detectTvUserId();
+      if (!tvTool) return Promise.resolve(false);
+      if (!uid) {
+        nllLog(`Template sync (${toolId}): waiting for TV template request (no user ID yet)`);
+        return Promise.resolve(false);
+      }
       const u = new URL(lastBaseOrigin);
       u.searchParams.set("client", lastClient);
       u.searchParams.set("user", uid);
       u.searchParams.set("tool", tvTool);
       return fetchJsonWithAuth(u.toString())
         .then((data) => {
-          if (!data) return false;
+          if (!data) {
+            nllLog(`Template sync (${toolId}): empty/blocked response`);
+            return false;
+          }
           handleTemplatePayload(u.toString(), data);
           return true;
         })
-        .catch(() => false);
+        .catch((e) => {
+          nllLog(`Template sync (${toolId}) error: ${e && e.message ? e.message : e}`);
+          return false;
+        });
     };
 
     if (origFetch) {
@@ -352,9 +385,13 @@
           if (auth) lastAuthHeader = auth;
         }
         const p = origFetch(input, init);
-        if (reqUrl.includes("drawing_templates")) {
+        if (isTplUrl(reqUrl)) {
+          nllLog(`Captured TV fetch: ${reqUrl.split("?")[0]}`);
           p.then((resp) => {
-            if (!resp || !resp.ok) return;
+            if (!resp || !resp.ok) {
+              nllLog(`TV template fetch HTTP ${resp ? resp.status : "err"}`);
+              return;
+            }
             resp.clone().json().then((data) => handleTemplatePayload(reqUrl, data)).catch(() => {});
           }).catch(() => {});
         }
@@ -374,11 +411,14 @@
       return origSetHeader.apply(this, arguments);
     };
     XMLHttpRequest.prototype.send = function (...args) {
-      if (this.__nllUrl && this.__nllUrl.includes("drawing_templates")) {
+      if (this.__nllUrl && isTplUrl(this.__nllUrl)) {
+        nllLog(`Captured TV XHR: ${this.__nllUrl.split("?")[0]}`);
         this.addEventListener("load", function () {
           try {
             if (this.status >= 200 && this.status < 300 && this.responseText) {
               handleTemplatePayload(this.__nllUrl, JSON.parse(this.responseText));
+            } else {
+              nllLog(`TV template XHR HTTP ${this.status}`);
             }
           } catch {}
         });
