@@ -1,64 +1,52 @@
+<div align="center">
+
 # NoLineLimit
 
-NoLineLimit adds a local drawing overlay to TradingView Desktop and TradingView Web using the Chrome DevTools Protocol (CDP). Your drawings are stored on your own machine instead of TradingView's servers, so you are not restricted by plan drawing limits.
+**Local client-side canvas drawing overlay for TradingView Desktop & Web via CDP.**
 
-## What it does
+![Rust](https://img.shields.io/badge/Rust-Stable-000000?style=for-the-badge&logo=rust&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=for-the-badge&logo=googlechrome&logoColor=white)
+![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=for-the-badge)
+![Windows](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-2962FF?style=for-the-badge)
 
-- Intercepts TradingView's left drawing toolbar and favorites bar so you can keep using the native icons you are already familiar with.
-- Anchors drawings to bar timestamps and prices, keeping them aligned when you zoom, pan, resize the window, or switch timeframes.
-- Includes style and input panels for trend lines, channels, rectangles, Fibonacci retracements and extensions, Gann boxes, and long/short position tools.
-- Saves templates, custom shortcuts, and per-ticker drawings locally in your OS application data folder (`NoLineLimit/drawings.json`), with JSON export and import.
-- Runs as a background desktop launcher (defaulting to Vietnamese, with English toggle) that watches for TradingView and attaches automatically whenever you open it.
+</div>
 
-## Installation & Setup
+---
 
-### 1. Download the release
+<div align="center">
 
-Go to the [Releases](https://github.com/KuroHere/NoLineLimit/releases) page (or click the latest release in the right sidebar) and download the binary for your OS under **Assets** (for Windows, download `NoLineLimit.exe`).
+<img src="assets/no-more-30-limit.png" alt="No more 30 drawings limit" width="380" />
 
-### 2. Bypass Windows SmartScreen (Windows only)
+> *"You've reached the limit of 30 drawings on your chart. Upgrade now."*  
+> **Yeah, no thanks.** Keep your lines on your own hard drive instead of someone else's cloud.
 
-Because `NoLineLimit.exe` is an unsigned indie build, Windows may show a **Windows protected your PC** prompt the first time you run it:
+</div>
 
-1. Click **More info**.
-2. Click **Run anyway**.
+---
 
-*(Alternatively, right-click `NoLineLimit.exe` → **Properties** → check **Unblock** → **OK**, or build from source.)*
+## Features
+- **Native Toolbar & Shortcut Sync**: Pick tools directly from TradingView's left drawing bar (or shortcuts like `Alt+T`, `Alt+H`, `Alt+F`), and draw onto the local `<canvas>` overlay.
+- **Unlimited Local Storage**: Drawings are saved per ticker in `tv-drawings.json` + `localStorage` — no 30-drawing cap.
+- **Full Toolset**: Trendline, Ray, Extended, Arrow, H-Line, H-Ray, V-Line, Cross, Box (50% midline), Parallel Channel, Fibonacci OTE, Long/Short R:R, Measure (% & Price), Brush, Path, Text, Eraser.
+- **Live Chart Sync**: Reads TradingView's Price Axis ticks and tracks pan/zoom/resize across Candles, Heikin Ashi, Line, Area, Renko, and Bar charts.
 
-### 3. Run once & forget
+## Setup & Run (Windows)
+1. Install Rust if not installed yet:
+   ```powershell
+   winget install Rustlang.Rustup
+   ```
+2. Launch TradingView Desktop (or Chrome/Edge) with CDP enabled:
+   ```powershell
+   # Chrome (isolated profile)
+   & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\NoLineLimit_Chrome" "https://www.tradingview.com/chart/"
+   ```
+3. Build and run the injector:
+   ```powershell
+   cargo run --release
+   ```
 
-1. Open `NoLineLimit`.
-2. On first launch, NoLineLimit automatically enables OS autostart (running silently in the system tray via `--background` on reboot) and detects TradingView:
-   - If TradingView is closed, it launches TradingView in Debug Mode automatically.
-   - If TradingView is already open in normal mode (or if you close and reopen TradingView later), NoLineLimit detects it and restarts it into Debug Mode + injects automatically.
-3. Wait a few seconds for TradingView to load — the launcher status turns green (`Running (1)` / `Đang chạy (1)`) once the overlay attaches.
+---
 
-### 4. Draw & run in the background
-
-- Use TradingView's drawing bar or the floating **Overlay** toolbar directly on the chart.
-- Close the window (`X`) at any time to hide the launcher from the taskbar into the system tray. Left-click the tray icon to reopen the window, or right-click it for **Open NoLineLimit** / **Quit**.
-- If you run into an issue, click **Copy Log** (`Sao chép nhật ký`) in the Activity panel to copy the log lines for bug reports.
-
-### TradingView Web (Browser)
-
-To use NoLineLimit with TradingView in Chrome or Edge instead of the Desktop app, start your browser with remote debugging enabled:
-
-```bash
-chrome.exe --remote-debugging-port=9222
-```
-
-## Building from source
-
-Requires Rust (`1.75+`). On Linux, install the GTK, X11/Wayland, and tray dependencies first:
-
-```bash
-sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev libxdo-dev libayatana-appindicator3-dev
-```
-
-Then build:
-
-```bash
-cargo build --release
-```
-
-The compiled executable will be at `target/release/NoLineLimit.exe` on Windows or `target/release/NoLineLimit` on Linux and macOS.
+*Disclaimer: Unofficial local client-side canvas overlay tool, not affiliated with TradingView.*
