@@ -936,6 +936,15 @@
     };
 
     renderMenu("list");
+    if (typeof window.__nllSyncCloudTemplates === "function") {
+      window.__nllSyncCloudTemplates(tool).then((ok) => {
+        if (ok && popover.style.display === "block") {
+          setTimeout(() => {
+            if (popover.style.display === "block") renderMenu("list");
+          }, 500);
+        }
+      });
+    }
   }
 
   propTplBtn.onclick = (e) => {

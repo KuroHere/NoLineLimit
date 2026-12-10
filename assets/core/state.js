@@ -244,58 +244,146 @@
   }
 
   (function installTvCloudTemplateHook() {
-    if (window.__nllFetchHooked || typeof window.fetch !== "function") return;
+    if (window.__nllFetchHooked) return;
     window.__nllFetchHooked = true;
-    const origFetch = window.fetch.bind(window);
+    const origFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
     const fetchedKeys = new Set();
-    window.fetch = function (input, init) {
-      const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
-      const p = origFetch(input, init);
-      if (reqUrl.includes("drawing_templates")) {
-        p.then((resp) => {
-          if (!resp || !resp.ok) return;
-          const clone = resp.clone();
-          clone.json().then((data) => {
-            try {
-              const u = new URL(reqUrl, location.origin);
-              const tvTool = u.searchParams.get("tool") || "";
-              const tplName = u.searchParams.get("name") || "";
-              const toolId = mapTvToolId(tvTool);
-              if (!toolId) return;
-              const payload = data && data.data !== undefined ? data.data : data;
-              if (tplName && payload && typeof payload === "object" && !Array.isArray(payload)) {
-                let parsedContent = payload.content || payload;
-                if (typeof parsedContent === "string") {
-                  try { parsedContent = JSON.parse(parsedContent); } catch {}
-                }
-                saveCloudTemplate(toolId, tplName, parsedContent);
-              } else if (Array.isArray(payload)) {
-                for (const item of payload) {
-                  const name = typeof item === "string" ? item : item && item.name;
-                  if (!name) continue;
-                  const cacheKey = `${toolId}::${name}`;
-                  if (fetchedKeys.has(cacheKey)) continue;
-                  fetchedKeys.add(cacheKey);
-                  const itemUrl = new URL(u.toString());
-                  itemUrl.searchParams.set("name", name);
-                  origFetch(itemUrl.toString(), { credentials: "include" })
-                    .then((r) => (r && r.ok ? r.json() : null))
-                    .then((d) => {
-                      const inner = d && d.data !== undefined ? d.data : d;
-                      let c = inner && inner.content ? inner.content : inner;
-                      if (typeof c === "string") {
-                        try { c = JSON.parse(c); } catch {}
-                      }
-                      saveCloudTemplate(toolId, name, c);
-                    })
-                    .catch(() => {});
-                }
-              }
-            } catch {}
-          }).catch(() => {});
-        }).catch(() => {});
+    let lastAuthHeader = "";
+    let lastBaseOrigin = "https://charts-storage.tradingview.com/charts-storage/get/1.1/drawing_templates";
+    let lastClient = "tradingview.com";
+    let lastUser = "";
+
+    const TV_REVERSE_TOOL_MAP = {
+      trend: "LineToolTrendLine",
+      ray: "LineToolRay",
+      ext: "LineToolExtended",
+      arrow: "LineToolArrow",
+      hline: "LineToolHorzLine",
+      hray: "LineToolHorzRay",
+      vline: "LineToolVertLine",
+      cross: "LineToolCrossLine",
+      fibo: "LineToolFibRetracement",
+      fibext: "LineToolFibExtension",
+      box: "LineToolRectangle",
+      channel: "LineToolParallelChannel",
+      gannbox: "LineToolGannSquare",
+      long: "LineToolRiskRewardLong",
+      short: "LineToolRiskRewardShort",
+      measure: "LineToolPriceRange",
+      brush: "LineToolBrush",
+      path: "LineToolPath",
+      text: "LineToolText",
+    };
+
+    function fetchJsonWithAuth(url) {
+      const opts = { credentials: "include" };
+      if (lastAuthHeader) opts.headers = { Authorization: lastAuthHeader };
+      if (origFetch) {
+        return origFetch(url, opts).then((r) => (r && r.ok ? r.json() : null));
       }
-      return p;
+      return Promise.resolve(null);
+    }
+
+    function handleTemplatePayload(reqUrl, data) {
+      try {
+        const u = new URL(reqUrl, location.origin);
+        if (u.pathname.includes("drawing_templates")) {
+          lastBaseOrigin = `${u.origin}${u.pathname}`;
+          if (u.searchParams.get("client")) lastClient = u.searchParams.get("client");
+          if (u.searchParams.get("user")) lastUser = u.searchParams.get("user");
+        }
+        const tvTool = u.searchParams.get("tool") || "";
+        const tplName = u.searchParams.get("name") || "";
+        const toolId = mapTvToolId(tvTool);
+        if (!toolId) return;
+        const payload = data && data.data !== undefined ? data.data : data;
+        if (tplName && payload && typeof payload === "object" && !Array.isArray(payload)) {
+          let parsedContent = payload.content || payload;
+          if (typeof parsedContent === "string") {
+            try { parsedContent = JSON.parse(parsedContent); } catch {}
+          }
+          saveCloudTemplate(toolId, tplName, parsedContent);
+        } else if (Array.isArray(payload)) {
+          for (const item of payload) {
+            const name = typeof item === "string" ? item : item && item.name;
+            if (!name) continue;
+            const cacheKey = `${toolId}::${name}`;
+            if (fetchedKeys.has(cacheKey)) continue;
+            fetchedKeys.add(cacheKey);
+            const itemUrl = new URL(u.toString());
+            itemUrl.searchParams.set("name", name);
+            fetchJsonWithAuth(itemUrl.toString())
+              .then((d) => {
+                const inner = d && d.data !== undefined ? d.data : d;
+                let c = inner && inner.content ? inner.content : inner;
+                if (typeof c === "string") {
+                  try { c = JSON.parse(c); } catch {}
+                }
+                saveCloudTemplate(toolId, name, c);
+              })
+              .catch(() => {});
+          }
+        }
+      } catch {}
+    }
+
+    window.__nllSyncCloudTemplates = function (toolId) {
+      const tvTool = TV_REVERSE_TOOL_MAP[toolId];
+      const uid = lastUser || (window.user && window.user.id ? String(window.user.id) : "");
+      if (!tvTool || !uid) return Promise.resolve(false);
+      const u = new URL(lastBaseOrigin);
+      u.searchParams.set("client", lastClient);
+      u.searchParams.set("user", uid);
+      u.searchParams.set("tool", tvTool);
+      return fetchJsonWithAuth(u.toString())
+        .then((data) => {
+          if (!data) return false;
+          handleTemplatePayload(u.toString(), data);
+          return true;
+        })
+        .catch(() => false);
+    };
+
+    if (origFetch) {
+      window.fetch = function (input, init) {
+        const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
+        if (init && init.headers) {
+          const auth = init.headers.Authorization || init.headers.authorization;
+          if (auth) lastAuthHeader = auth;
+        }
+        const p = origFetch(input, init);
+        if (reqUrl.includes("drawing_templates")) {
+          p.then((resp) => {
+            if (!resp || !resp.ok) return;
+            resp.clone().json().then((data) => handleTemplatePayload(reqUrl, data)).catch(() => {});
+          }).catch(() => {});
+        }
+        return p;
+      };
+    }
+
+    const origOpen = XMLHttpRequest.prototype.open;
+    const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+    const origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      this.__nllUrl = typeof url === "string" ? url : "";
+      return origOpen.apply(this, [method, url, ...rest]);
+    };
+    XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
+      if (String(k).toLowerCase() === "authorization" && v) lastAuthHeader = String(v);
+      return origSetHeader.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function (...args) {
+      if (this.__nllUrl && this.__nllUrl.includes("drawing_templates")) {
+        this.addEventListener("load", function () {
+          try {
+            if (this.status >= 200 && this.status < 300 && this.responseText) {
+              handleTemplatePayload(this.__nllUrl, JSON.parse(this.responseText));
+            }
+          } catch {}
+        });
+      }
+      return origSend.apply(this, args);
     };
   })();
 
