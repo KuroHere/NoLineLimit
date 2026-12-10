@@ -549,20 +549,17 @@ fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) -> R
 
         if let Some(ref exe) = exe_opt {
             let exe_str = exe.to_string_lossy();
-            let exe_escaped = exe_str.replace('\'', "''");
-            let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
-            if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_cmd]).output() {
-                if out.status.success() {
-                    return Ok(());
-                }
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                if !err.is_empty() {
-                    last_err = err;
-                }
-            }
-            if let Ok(out) = hidden_cmd("cmd").args(["/c", "start", "", exe_str.as_ref(), &flag]).output() {
-                if out.status.success() {
-                    return Ok(());
+            if !exe_str.contains("WindowsApps") {
+                let exe_escaped = exe_str.replace('\'', "''");
+                let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
+                if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_cmd]).output() {
+                    if out.status.success() {
+                        return Ok(());
+                    }
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    if !err.is_empty() {
+                        last_err = err;
+                    }
                 }
             }
         }
