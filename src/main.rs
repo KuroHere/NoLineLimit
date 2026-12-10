@@ -508,6 +508,16 @@ fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) -> R
             }
         });
         if let Some(aumid) = aumid_opt {
+            if let Some((pkg_family, app_id)) = aumid.split_once('!') {
+                let invoke_cmd = format!(
+                    "Invoke-CommandInDesktopPackage -PackageFamilyName '{pkg_family}' -AppId '{app_id}' -Command 'TradingView.exe' -Args '{flag}'"
+                );
+                if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &invoke_cmd]).output() {
+                    if out.status.success() {
+                        return Ok(());
+                    }
+                }
+            }
             match activate_msix_app(&aumid, &flag) {
                 Ok(()) => return Ok(()),
                 Err(e) => last_err = e,
@@ -820,7 +830,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                 .unwrap_or_else(|_| reqwest::Client::new());
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
             let mut auto_launched = false;
-            let mut last_auto_restart: Option<std::time::Instant> = None;
+            let mut auto_restarted_for_session = false;
 
             loop {
                 let (port, auto_inject, auto_launch_tv, is_launching) = {
@@ -832,6 +842,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
 
                 if let Ok(resp) = client.get(&endpoint).send().await {
                     connected_now = true;
+                    auto_restarted_for_session = false;
                     if let Ok(mut st) = shared.lock() {
                         if !st.cdp_reachable {
                             st.cdp_reachable = true;
@@ -862,15 +873,19 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                             st.wake_ui();
                         }
                     }
-                    if !is_launching && auto_inject && is_tradingview_process_running() {
-                        if last_auto_restart.map_or(true, |t| t.elapsed() >= Duration::from_secs(12)) {
-                            last_auto_restart = Some(std::time::Instant::now());
+                    let tv_running = is_tradingview_process_running();
+                    if !tv_running {
+                        auto_restarted_for_session = false;
+                    }
+                    if !is_launching && auto_inject && tv_running {
+                        if !auto_restarted_for_session {
+                            auto_restarted_for_session = true;
                             auto_launched = true;
                             spawn_launch_tradingview(Arc::clone(&shared), port, true, "Auto-restarted");
                         }
                     } else if !is_launching && auto_launch_tv && !auto_launched {
                         auto_launched = true;
-                        last_auto_restart = Some(std::time::Instant::now());
+                        auto_restarted_for_session = true;
                         spawn_launch_tradingview(Arc::clone(&shared), port, false, "Auto-launched");
                     }
                 }
