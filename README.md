@@ -25,13 +25,13 @@ Because `NoLineLimit.exe` is an unsigned indie build, Windows may show a **Windo
 
 *(Alternatively, right-click `NoLineLimit.exe` → **Properties** → check **Unblock** → **OK**, or build from source.)*
 
-### 3. Launch TradingView in Debug Mode
+### 3. Run once & forget
 
 1. Open `NoLineLimit`.
-2. Choose the right button based on whether TradingView is already running:
-   - **Open TradingView (Debug)** (`Mở TradingView (Debug)`): use this if TradingView is closed.
-   - **Restart (Debug)** (`Khởi động lại (Debug)`): use this if TradingView is already open in normal mode so NoLineLimit can restart it with `--remote-debugging-port=9222`.
-3. Wait a few seconds for TradingView to load — the launcher status will turn green (`Running (1)` / `Đang chạy (1)`) once the overlay attaches.
+2. On first launch, NoLineLimit automatically enables OS autostart (running silently in the system tray via `--background` on reboot) and detects TradingView:
+   - If TradingView is closed, it launches TradingView in Debug Mode automatically.
+   - If TradingView is already open in normal mode (or if you close and reopen TradingView later), NoLineLimit detects it and restarts it into Debug Mode + injects automatically.
+3. Wait a few seconds for TradingView to load — the launcher status turns green (`Running (1)` / `Đang chạy (1)`) once the overlay attaches.
 
 ### 4. Draw & run in the background
 

@@ -71,7 +71,7 @@ impl Default for LauncherConfig {
             cdp_port: 9222,
             auto_inject: true,
             auto_launch_tv: true,
-            auto_start_os: false,
+            auto_start_os: true,
             language: "vi".to_string(),
         }
     }
@@ -128,12 +128,18 @@ fn config_path() -> PathBuf {
 }
 
 fn load_launcher_config() -> LauncherConfig {
-    if let Ok(raw) = std::fs::read_to_string(config_path()) {
+    let path = config_path();
+    if let Ok(raw) = std::fs::read_to_string(&path) {
         if let Ok(cfg) = serde_json::from_str::<LauncherConfig>(&raw) {
             return cfg;
         }
     }
-    LauncherConfig::default()
+    let cfg = LauncherConfig::default();
+    save_launcher_config(&cfg);
+    if cfg.auto_start_os {
+        let _ = set_os_autostart(true);
+    }
+    cfg
 }
 
 fn save_launcher_config(cfg: &LauncherConfig) {
@@ -161,7 +167,7 @@ fn set_os_autostart(enabled: bool) -> Result<(), String> {
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         if enabled {
             let out = hidden_cmd("reg")
-                .args(["add", key, "/v", "NoLineLimit", "/t", "REG_SZ", "/d", &format!("\"{exe_str}\""), "/f"])
+                .args(["add", key, "/v", "NoLineLimit", "/t", "REG_SZ", "/d", &format!("\"{exe_str}\" --background"), "/f"])
                 .output()
                 .map_err(|e| e.to_string())?;
             if !out.status.success() {
@@ -185,7 +191,7 @@ fn set_os_autostart(enabled: bool) -> Result<(), String> {
                 let _ = std::fs::create_dir_all(parent);
             }
             let body = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.nolinelimit.app</string><key>ProgramArguments</key><array><string>{exe_str}</string></array><key>RunAtLoad</key><true/></dict></plist>"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.nolinelimit.app</string><key>ProgramArguments</key><array><string>{exe_str}</string><string>--background</string></array><key>RunAtLoad</key><true/></dict></plist>"
             );
             std::fs::write(&plist, body).map_err(|e| e.to_string())?;
         } else {
@@ -204,7 +210,7 @@ fn set_os_autostart(enabled: bool) -> Result<(), String> {
                 let _ = std::fs::create_dir_all(parent);
             }
             let body = format!(
-                "[Desktop Entry]\nType=Application\nName=NoLineLimit\nExec=\"{exe_str}\"\nX-GNOME-Autostart-enabled=true\n"
+                "[Desktop Entry]\nType=Application\nName=NoLineLimit\nExec=\"{exe_str}\" --background\nX-GNOME-Autostart-enabled=true\n"
             );
             std::fs::write(&desktop, body).map_err(|e| e.to_string())?;
         } else {
@@ -441,6 +447,38 @@ async fn attach_and_inject(
     }
 }
 
+fn is_tradingview_process_running() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(out) = hidden_cmd("tasklist")
+            .args(["/FI", "IMAGENAME eq TradingView.exe", "/NH"])
+            .output()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout).to_lowercase();
+            return txt.contains("tradingview.exe");
+        }
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return Command::new("pgrep")
+            .args(["-x", "TradingView"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return Command::new("pgrep")
+            .args(["-f", "tradingview"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
 fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
@@ -453,6 +491,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                 .unwrap_or_else(|_| reqwest::Client::new());
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
             let mut auto_launched = false;
+            let mut last_auto_restart: Option<std::time::Instant> = None;
 
             loop {
                 let (port, auto_inject, auto_launch_tv) = {
@@ -494,8 +533,21 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                             st.wake_ui();
                         }
                     }
-                    if auto_launch_tv && !auto_launched {
+                    if auto_inject && is_tradingview_process_running() {
+                        if last_auto_restart.map_or(true, |t| t.elapsed() >= Duration::from_secs(12)) {
+                            last_auto_restart = Some(std::time::Instant::now());
+                            auto_launched = true;
+                            let res = launch_tradingview_debug(port, true);
+                            if let Ok(mut st) = shared.lock() {
+                                match res {
+                                    Ok(()) => st.push_log("Auto-restarted TradingView (Debug Mode)"),
+                                    Err(e) => st.push_log(format!("Auto-restart skipped: {e}")),
+                                }
+                            }
+                        }
+                    } else if auto_launch_tv && !auto_launched {
                         auto_launched = true;
+                        last_auto_restart = Some(std::time::Instant::now());
                         let res = launch_tradingview_debug(port, false);
                         if let Ok(mut st) = shared.lock() {
                             match res {
@@ -794,8 +846,8 @@ impl eframe::App for NoLineLimitApp {
                                 ui.add_space(2.0);
                                 ui.label(
                                     egui::RichText::new(t(
-                                        "If TradingView was already open without Debug Mode, click 'Restart (Debug)' once. After injecting, minimize this app and it will attach automatically whenever TradingView opens.",
-                                        "Nếu TradingView đã mở trước đó ở chế độ thường, hãy bấm 'Khởi động lại (Debug)' 1 lần. Sau đó chỉ cần thu nhỏ app để tự kích hoạt mỗi khi bật TradingView."
+                                        "NoLineLimit automatically detects and restarts TradingView into Debug Mode whenever needed, even if you close and reopen TradingView later. Minimize to the tray and forget it.",
+                                        "NoLineLimit tự động phát hiện và khởi động lại TradingView sang chế độ Debug khi cần, kể cả khi bạn tắt rồi mở lại TradingView. Chỉ cần mở 1 lần và thu nhỏ xuống khay hệ thống."
                                     ))
                                     .size(11.5)
                                     .color(egui::Color32::from_rgb(176, 185, 202)),
@@ -959,6 +1011,7 @@ impl eframe::App for NoLineLimitApp {
 }
 
 fn main() -> eframe::Result<()> {
+    let start_hidden = std::env::args().any(|a| a == "--background");
     let cfg = load_launcher_config();
     let shared = Arc::new(StdMutex::new(SharedState {
         config: cfg,
@@ -972,6 +1025,7 @@ fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([464.0, 636.0])
         .with_min_inner_size([430.0, 580.0])
+        .with_visible(!start_hidden)
         .with_title("NoLineLimit");
     if let Ok(icon) = eframe::icon_data::from_png_bytes(&include_bytes!("../assets/app.ico")[22..]) {
         viewport = viewport.with_icon(Arc::new(icon));
