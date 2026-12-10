@@ -63,6 +63,7 @@ struct LauncherConfig {
     auto_launch_tv: bool,
     auto_start_os: bool,
     language: String,
+    custom_tv_path: String,
 }
 
 impl Default for LauncherConfig {
@@ -73,6 +74,7 @@ impl Default for LauncherConfig {
             auto_launch_tv: true,
             auto_start_os: true,
             language: "vi".to_string(),
+            custom_tv_path: String::new(),
         }
     }
 }
@@ -360,8 +362,99 @@ fn activate_msix_app(aumid: &str, args: &str) -> Result<(), String> {
     }
 }
 
-fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
+fn pick_tradingview_file() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct OpenFileNameW {
+            l_struct_size: u32,
+            hwnd_owner: isize,
+            h_instance: isize,
+            lpstr_filter: *const u16,
+            lpstr_custom_filter: *mut u16,
+            n_max_custom_filter: u32,
+            n_filter_index: u32,
+            lpstr_file: *mut u16,
+            n_max_file: u32,
+            lpstr_file_title: *mut u16,
+            n_max_file_title: u32,
+            lpstr_initial_dir: *const u16,
+            lpstr_title: *const u16,
+            flags: u32,
+            n_file_offset: u16,
+            n_file_extension: u16,
+            lpstr_def_ext: *const u16,
+            l_cust_data: isize,
+            lpfn_hook: isize,
+            lp_template_name: *const u16,
+            pv_reserved: *mut std::ffi::c_void,
+            dw_reserved: u32,
+            flags_ex: u32,
+        }
+        #[link(name = "comdlg32")]
+        extern "system" {
+            fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+        }
+        let filter: Vec<u16> = "Executable (*.exe)\0*.exe\0All Files (*.*)\0*.*\0\0".encode_utf16().collect();
+        let title: Vec<u16> = "Select TradingView.exe\0".encode_utf16().collect();
+        let mut file_buf = vec![0u16; 1024];
+        let mut ofn = unsafe { std::mem::zeroed::<OpenFileNameW>() };
+        ofn.l_struct_size = std::mem::size_of::<OpenFileNameW>() as u32;
+        ofn.lpstr_filter = filter.as_ptr();
+        ofn.n_filter_index = 1;
+        ofn.lpstr_file = file_buf.as_mut_ptr();
+        ofn.n_max_file = file_buf.len() as u32;
+        ofn.lpstr_title = title.as_ptr();
+        ofn.flags = 0x00081800 | 0x00000008;
+        let ok = unsafe { GetOpenFileNameW(&mut ofn) };
+        if ok != 0 {
+            let len = file_buf.iter().position(|&c| c == 0).unwrap_or(0);
+            let p = String::from_utf16_lossy(&file_buf[..len]);
+            if !p.trim().is_empty() {
+                return Some(p);
+            }
+        }
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = Command::new("osascript")
+            .args(["-e", "POSIX path of (choose file with prompt \"Select TradingView\")"])
+            .output()
+        {
+            if out.status.success() {
+                let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !p.is_empty() {
+                    return Some(p);
+                }
+            }
+        }
+        return None;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for (prog, args) in [
+            ("zenity", vec!["--file-selection", "--title=Select TradingView"]),
+            ("kdialog", vec!["--getopenfilename", "."]),
+        ] {
+            if let Ok(out) = Command::new(prog).args(&args).output() {
+                if out.status.success() {
+                    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !p.is_empty() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+        return None;
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) -> Result<(), String> {
     let flag = format!("--remote-debugging-port={port}");
+    let custom = custom_tv_path.trim();
 
     #[cfg(target_os = "windows")]
     {
@@ -376,33 +469,85 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        if let Some(ref exe) = exe_opt {
-            if Command::new(exe).arg(&flag).spawn().is_ok() {
+
+        let mut last_err = String::new();
+
+        if !custom.is_empty() {
+            if Command::new(custom).arg(&flag).spawn().is_ok() {
                 return Ok(());
             }
-        }
-        if let Some(aumid) = find_tradingview_aumid() {
-            if activate_msix_app(&aumid, &flag).is_ok() {
-                return Ok(());
+            if let Ok(out) = hidden_cmd("cmd").args(["/c", "start", "", custom, &flag]).output() {
+                if out.status.success() {
+                    return Ok(());
+                }
             }
-        }
-        if let Some(exe) = exe_opt {
-            let exe_escaped = exe.to_string_lossy().replace('\'', "''");
-            let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
-            if let Ok(out) = hidden_cmd("powershell")
-                .args(["-NoProfile", "-Command", &ps_cmd])
-                .output()
-            {
+            let esc = custom.replace('\'', "''");
+            let ps_cmd = format!("Start-Process -FilePath '{esc}' -ArgumentList '{flag}'");
+            if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_cmd]).output() {
                 if out.status.success() {
                     return Ok(());
                 }
                 let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 if !err.is_empty() {
-                    return Err(err);
+                    last_err = err;
                 }
             }
         }
-        return Err("TradingView Desktop not found. Launch manually with --remote-debugging-port=9222".to_string());
+
+        if let Some(ref exe) = exe_opt {
+            if Command::new(exe).arg(&flag).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+
+        let aumid_opt = find_tradingview_aumid().or_else(|| {
+            if exe_opt.as_ref().map_or(false, |p| p.to_string_lossy().contains("WindowsApps")) {
+                Some("TradingView.Desktop_n534cwy3pjxzj!TradingView.Desktop".to_string())
+            } else {
+                None
+            }
+        });
+        if let Some(aumid) = aumid_opt {
+            match activate_msix_app(&aumid, &flag) {
+                Ok(()) => return Ok(()),
+                Err(e) => last_err = e,
+            }
+            let ps_shell = format!("Start-Process -FilePath 'shell:AppsFolder\\{aumid}' -ArgumentList '{flag}'");
+            if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_shell]).output() {
+                if out.status.success() {
+                    return Ok(());
+                }
+            }
+        }
+
+        if let Some(ref exe) = exe_opt {
+            let exe_str = exe.to_string_lossy();
+            let exe_escaped = exe_str.replace('\'', "''");
+            let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
+            if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_cmd]).output() {
+                if out.status.success() {
+                    return Ok(());
+                }
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                if !err.is_empty() {
+                    last_err = err;
+                }
+            }
+            if let Ok(out) = hidden_cmd("cmd").args(["/c", "start", "", exe_str.as_ref(), &flag]).output() {
+                if out.status.success() {
+                    return Ok(());
+                }
+            }
+        }
+
+        if Command::new("TradingView.exe").arg(&flag).spawn().is_ok() {
+            return Ok(());
+        }
+
+        if !last_err.is_empty() {
+            return Err(format!("Launch failed ({last_err}). Set TradingView path in Settings if needed."));
+        }
+        return Err("TradingView Desktop not found. Select TradingView path in Settings.".to_string());
     }
 
     #[cfg(target_os = "macos")]
@@ -411,11 +556,27 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
             let _ = Command::new("pkill").args(["-x", "TradingView"]).output();
             std::thread::sleep(Duration::from_millis(600));
         }
-        Command::new("open")
-            .args(["-a", "TradingView", "--args", &flag])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
+        if !custom.is_empty() {
+            if Command::new("open").args(["-a", custom, "--args", &flag]).spawn().is_ok() {
+                return Ok(());
+            }
+            if Command::new(custom).arg(&flag).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        if Command::new("open").args(["-a", "TradingView", "--args", &flag]).spawn().is_ok() {
+            return Ok(());
+        }
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        for bin in [
+            PathBuf::from("/Applications/TradingView.app/Contents/MacOS/TradingView"),
+            home.join("Applications/TradingView.app/Contents/MacOS/TradingView"),
+        ] {
+            if bin.exists() && Command::new(&bin).arg(&flag).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        return Err("TradingView Desktop not found. Select TradingView path in Settings.".to_string());
     }
 
     #[cfg(target_os = "linux")]
@@ -424,17 +585,24 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
             let _ = Command::new("pkill").args(["-f", "tradingview"]).output();
             std::thread::sleep(Duration::from_millis(600));
         }
+        if !custom.is_empty() && Command::new(custom).arg(&flag).spawn().is_ok() {
+            return Ok(());
+        }
         if Command::new("tradingview").arg(&flag).spawn().is_ok() {
             return Ok(());
         }
-        if Command::new("flatpak")
-            .args(["run", "com.tradingview.TradingView", &flag])
-            .spawn()
-            .is_ok()
-        {
+        if Command::new("flatpak").args(["run", "com.tradingview.TradingView", &flag]).spawn().is_ok() {
             return Ok(());
         }
-        return Err("TradingView binary not found".to_string());
+        if Command::new("snap").args(["run", "tradingview", &flag]).spawn().is_ok() {
+            return Ok(());
+        }
+        for bin in ["/opt/TradingView/tradingview", "/usr/bin/tradingview"] {
+            if PathBuf::from(bin).exists() && Command::new(bin).arg(&flag).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        return Err("TradingView binary not found. Select TradingView path in Settings.".to_string());
     }
 
     #[allow(unreachable_code)]
@@ -617,7 +785,7 @@ fn is_tradingview_process_running() -> bool {
 }
 
 fn spawn_launch_tradingview(shared: Arc<StdMutex<SharedState>>, port: u16, restart: bool, log_prefix: &'static str) {
-    {
+    let custom_tv_path = {
         let Ok(mut st) = shared.lock() else {
             return;
         };
@@ -626,9 +794,10 @@ fn spawn_launch_tradingview(shared: Arc<StdMutex<SharedState>>, port: u16, resta
         }
         st.launching = true;
         st.wake_ui();
-    }
+        st.config.custom_tv_path.clone()
+    };
     std::thread::spawn(move || {
-        let res = launch_tradingview_debug(port, restart);
+        let res = launch_tradingview_debug(port, restart, &custom_tv_path);
         if let Ok(mut st) = shared.lock() {
             st.launching = false;
             match res {
@@ -741,6 +910,8 @@ struct TrayState {
 struct NoLineLimitApp {
     shared: Arc<StdMutex<SharedState>>,
     port_buf: String,
+    tv_path_buf: String,
+    picked_path: Arc<StdMutex<Option<String>>>,
     tray: Option<TrayState>,
     copied_until: Option<std::time::Instant>,
 }
@@ -845,14 +1016,21 @@ impl NoLineLimitApp {
         visuals.selection.bg_fill = egui::Color32::from_rgb(41, 98, 255);
         cc.egui_ctx.set_visuals(visuals);
 
-        let (port_buf, vi) = if let Ok(mut st) = shared.lock() {
+        let (port_buf, tv_path_buf, vi) = if let Ok(mut st) = shared.lock() {
             st.egui_ctx = Some(cc.egui_ctx.clone());
-            (st.config.cdp_port.to_string(), st.config.language == "vi")
+            (st.config.cdp_port.to_string(), st.config.custom_tv_path.clone(), st.config.language == "vi")
         } else {
-            ("9222".to_string(), false)
+            ("9222".to_string(), String::new(), false)
         };
         let tray = build_tray_icon(&cc.egui_ctx, vi);
-        Self { shared, port_buf, tray, copied_until: None }
+        Self {
+            shared,
+            port_buf,
+            tv_path_buf,
+            picked_path: Arc::new(StdMutex::new(None)),
+            tray,
+            copied_until: None,
+        }
     }
 }
 
@@ -898,6 +1076,14 @@ impl eframe::App for NoLineLimitApp {
 
         let t = |en: &'static str, v: &'static str| if vi { v } else { en };
         let mut cfg_changed = false;
+
+        if let Ok(mut picked) = self.picked_path.lock() {
+            if let Some(p) = picked.take() {
+                self.tv_path_buf = p.clone();
+                cfg.custom_tv_path = p;
+                cfg_changed = true;
+            }
+        }
 
         egui::TopBottomPanel::bottom("footer")
             .show_separator_line(false)
@@ -1086,6 +1272,39 @@ impl eframe::App for NoLineLimitApp {
                                 }
                             });
                         });
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(t("TradingView Path", "Đường dẫn TradingView")).color(egui::Color32::from_rgb(203, 213, 225)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let browse_btn = egui::Button::new(
+                                    egui::RichText::new(t("Browse...", "Chọn...")).size(11.5).color(egui::Color32::from_rgb(226, 232, 240)),
+                                )
+                                .fill(egui::Color32::from_rgb(30, 36, 51))
+                                .rounding(6.0);
+                                if ui.add(browse_btn).clicked() {
+                                    let slot = Arc::clone(&self.picked_path);
+                                    let ctx_clone = ctx.clone();
+                                    std::thread::spawn(move || {
+                                        if let Some(p) = pick_tradingview_file() {
+                                            if let Ok(mut g) = slot.lock() {
+                                                *g = Some(p);
+                                            }
+                                            ctx_clone.request_repaint();
+                                        }
+                                    });
+                                }
+                                let path_w = (ui.available_width() - 6.0).max(90.0);
+                                let resp = ui.add(
+                                    egui::TextEdit::singleline(&mut self.tv_path_buf)
+                                        .desired_width(path_w)
+                                        .hint_text(t("Auto-detect", "Tự động tìm")),
+                                );
+                                if resp.changed() {
+                                    cfg.custom_tv_path = self.tv_path_buf.trim().to_string();
+                                    cfg_changed = true;
+                                }
+                            });
+                        });
                     });
 
                 ui.add_space(10.0);
@@ -1171,8 +1390,8 @@ fn main() -> eframe::Result<()> {
     start_cdp_watcher(Arc::clone(&shared));
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([464.0, 636.0])
-        .with_min_inner_size([430.0, 580.0])
+        .with_inner_size([464.0, 678.0])
+        .with_min_inner_size([430.0, 620.0])
         .with_visible(!start_hidden)
         .with_title("NoLineLimit");
     if let Ok(icon) = eframe::icon_data::from_png_bytes(&include_bytes!("../assets/app.ico")[22..]) {
