@@ -519,21 +519,23 @@ impl NoLineLimitApp {
 }
 
 fn draw_app_logo(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, 7.5, egui::Color32::from_rgba_unmultiplied(41, 98, 255, 36));
-    p.rect_stroke(rect, 7.5, egui::Stroke::new(1.4_f32, egui::Color32::from_rgb(41, 98, 255)));
+    p.rect_filled(rect, 9.5, egui::Color32::from_rgb(37, 99, 235));
+    let top_glow = egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.center().y));
+    p.rect_filled(top_glow, 9.5, egui::Color32::from_rgba_unmultiplied(96, 165, 250, 48));
+    p.rect_stroke(rect, 9.5, egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(147, 197, 253, 90)));
     let l = rect.left();
     let t = rect.top();
     let s = rect.width() / 28.0;
     let pt = |x: f32, y: f32| egui::pos2(l + x * s, t + y * s);
-    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(240, 243, 250));
-    p.line_segment([pt(7.0, 19.5), pt(11.5, 11.0)], stroke);
-    p.line_segment([pt(11.5, 11.0), pt(16.5, 16.5)], stroke);
-    p.line_segment([pt(16.5, 16.5), pt(21.5, 8.5)], egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(91, 154, 255)));
-    for c in [pt(7.0, 19.5), pt(11.5, 11.0), pt(16.5, 16.5)] {
-        p.circle_filled(c, 2.2 * s, egui::Color32::from_rgb(41, 98, 255));
-        p.circle_stroke(c, 2.2 * s, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(240, 243, 250)));
+    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::WHITE);
+    p.line_segment([pt(7.5, 19.5), pt(11.5, 11.5)], stroke);
+    p.line_segment([pt(11.5, 11.5), pt(16.0, 16.5)], stroke);
+    p.line_segment([pt(16.0, 16.5), pt(20.5, 8.5)], stroke);
+    for c in [pt(7.5, 19.5), pt(11.5, 11.5), pt(16.0, 16.5), pt(20.5, 8.5)] {
+        p.circle_filled(c, 2.3 * s, egui::Color32::from_rgb(29, 78, 216));
+        p.circle_stroke(c, 2.3 * s, egui::Stroke::new(1.4_f32, egui::Color32::WHITE));
     }
 }
 
@@ -556,45 +558,53 @@ impl eframe::App for NoLineLimitApp {
         let mut cfg_changed = false;
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 17, 22)).inner_margin(20.0))
+            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 18, 25)).inner_margin(18.0))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     draw_app_logo(ui);
-                    ui.add_space(6.0);
+                    ui.add_space(10.0);
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("NoLineLimit").size(18.0).strong().color(egui::Color32::from_rgb(240, 243, 250)));
-                            ui.label(egui::RichText::new("v0.1.0").size(10.5).color(egui::Color32::from_rgb(120, 125, 140)));
+                            ui.label(egui::RichText::new("NoLineLimit").size(19.0).strong().color(egui::Color32::from_rgb(241, 245, 249)));
+                            ui.add_space(4.0);
+                            egui::Frame::none()
+                                .fill(egui::Color32::from_rgb(30, 36, 51))
+                                .rounding(99.0)
+                                .inner_margin(egui::Margin::symmetric(7.0, 2.0))
+                                .show(ui, |ui| {
+                                    ui.label(egui::RichText::new("v0.1.0").size(10.5).color(egui::Color32::from_rgb(148, 163, 184)));
+                                });
                         });
-                        ui.label(egui::RichText::new(t("TradingView Drawing Overlay", "Công cụ vẽ không giới hạn")).size(11.0).color(egui::Color32::from_rgb(134, 137, 147)));
+                        ui.label(egui::RichText::new(t("Unlimited Drawing Overlay", "Công cụ vẽ không giới hạn")).size(11.5).color(egui::Color32::from_rgb(148, 163, 184)));
                     });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let lang_btn = egui::Button::new(egui::RichText::new(if vi { "VI" } else { "EN" }).size(11.5).strong())
-                            .rounding(6.0)
-                            .min_size(egui::vec2(34.0, 26.0));
+                            .fill(egui::Color32::from_rgb(27, 32, 44))
+                            .rounding(8.0)
+                            .min_size(egui::vec2(32.0, 28.0));
                         if ui.add(lang_btn).clicked() {
                             cfg.language = if vi { "en".to_string() } else { "vi".to_string() };
                             cfg_changed = true;
                         }
 
                         let (status_txt, status_col) = if count > 0 {
-                            (format!("{} ({count})", t("Active", "Đang chạy")), egui::Color32::from_rgb(8, 153, 129))
+                            (format!("{} ({count})", t("Active", "Đang chạy")), egui::Color32::from_rgb(16, 185, 129))
                         } else if cdp_ok {
-                            (t("Debug Ready", "Debug sẵn sàng").to_string(), egui::Color32::from_rgb(41, 98, 255))
+                            (t("Debug Ready", "Debug sẵn sàng").to_string(), egui::Color32::from_rgb(59, 130, 246))
                         } else {
                             (t("Waiting", "Đang chờ").to_string(), egui::Color32::from_rgb(245, 158, 11))
                         };
                         egui::Frame::none()
-                            .fill(egui::Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 26))
-                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 90)))
+                            .fill(egui::Color32::from_rgb(19, 25, 40))
+                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 140)))
                             .rounding(99.0)
-                            .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                            .inner_margin(egui::Margin::symmetric(11.0, 5.0))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    let (dot_r, _) = ui.allocate_exact_size(egui::vec2(6.0, 6.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(dot_r.center(), 3.0, status_col);
                                     ui.label(egui::RichText::new(status_txt).size(11.5).strong().color(status_col));
+                                    let (dot_r, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(dot_r.center(), 3.5, status_col);
                                 });
                             });
                     });
@@ -603,24 +613,26 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(14.0);
 
                 egui::Frame::none()
-                    .fill(egui::Color32::from_rgb(23, 26, 33))
-                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 43, 54)))
-                    .rounding(10.0)
-                    .inner_margin(12.0)
+                    .fill(egui::Color32::from_rgb(22, 27, 38))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64)))
+                    .rounding(11.0)
+                    .inner_margin(13.0)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let (bar_r, _) = ui.allocate_exact_size(egui::vec2(3.0, 34.0), egui::Sense::hover());
-                            ui.painter().rect_filled(bar_r, 2.0, egui::Color32::from_rgb(245, 158, 11));
-                            ui.add_space(6.0);
+                            let (ico_r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                            ui.painter().circle_filled(ico_r.center(), 9.5, egui::Color32::from_rgb(14, 165, 233));
+                            ui.painter().text(ico_r.center(), egui::Align2::CENTER_CENTER, "i", egui::FontId::proportional(12.5), egui::Color32::from_rgb(15, 18, 25));
+                            ui.add_space(8.0);
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new(t("Before Injecting", "Lưu ý trước khi Inject")).size(12.5).strong().color(egui::Color32::from_rgb(245, 185, 66)));
+                                ui.label(egui::RichText::new(t("Before Injecting", "Lưu ý trước khi inject")).size(13.0).strong().color(egui::Color32::from_rgb(56, 189, 248)));
+                                ui.add_space(2.0);
                                 ui.label(
                                     egui::RichText::new(t(
-                                        "If TradingView was already open without Debug Mode, click 'Restart (Debug)' once. After injecting, keep this app minimized and it will auto-inject whenever TradingView opens.",
+                                        "If TradingView was already open without Debug Mode, click 'Restart (Debug)' once. After injecting, minimize this app and it will attach automatically whenever TradingView opens.",
                                         "Nếu TradingView đã mở trước đó ở chế độ thường, hãy bấm 'Khởi động lại (Debug)' 1 lần. Sau đó chỉ cần thu nhỏ app để tự kích hoạt mỗi khi bật TradingView."
                                     ))
                                     .size(11.5)
-                                    .color(egui::Color32::from_rgb(176, 181, 195)),
+                                    .color(egui::Color32::from_rgb(176, 185, 202)),
                                 );
                             });
                         });
@@ -629,14 +641,14 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(12.0);
 
                 let avail_w = ui.available_width();
-                let btn_w = (avail_w - 8.0) * 0.5;
+                let btn_w = (avail_w - 10.0) * 0.5;
                 ui.horizontal(|ui| {
                     let launch_btn = egui::Button::new(
                         egui::RichText::new(t("Launch TradingView (Debug)", "Mở TradingView (Debug)")).size(12.5).color(egui::Color32::WHITE).strong()
                     )
                     .fill(egui::Color32::from_rgb(41, 98, 255))
-                    .rounding(8.0)
-                    .min_size(egui::vec2(btn_w, 36.0));
+                    .rounding(9.0)
+                    .min_size(egui::vec2(btn_w, 38.0));
                     if ui.add(launch_btn).clicked() {
                         let res = launch_tradingview_debug(cfg.cdp_port, false);
                         if let Ok(mut st) = self.shared.lock() {
@@ -648,10 +660,11 @@ impl eframe::App for NoLineLimitApp {
                     }
 
                     let restart_btn = egui::Button::new(
-                        egui::RichText::new(t("Restart (Debug)", "Khởi động lại (Debug)")).size(12.5).color(egui::Color32::from_rgb(220, 224, 232))
+                        egui::RichText::new(t("Restart (Debug)", "Khởi động lại (Debug)")).size(12.5).color(egui::Color32::from_rgb(226, 232, 240))
                     )
-                    .rounding(8.0)
-                    .min_size(egui::vec2(btn_w, 36.0));
+                    .fill(egui::Color32::from_rgb(26, 31, 43))
+                    .rounding(9.0)
+                    .min_size(egui::vec2(btn_w, 38.0));
                     if ui.add(restart_btn).clicked() {
                         let res = launch_tradingview_debug(cfg.cdp_port, true);
                         if let Ok(mut st) = self.shared.lock() {
@@ -666,12 +679,12 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(12.0);
 
                 egui::Frame::none()
-                    .fill(egui::Color32::from_rgb(23, 26, 33))
-                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 43, 54)))
-                    .rounding(10.0)
+                    .fill(egui::Color32::from_rgb(22, 27, 38))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64)))
+                    .rounding(11.0)
                     .inner_margin(14.0)
                     .show(ui, |ui| {
-                        ui.label(egui::RichText::new(t("SETTINGS", "CÀI ĐẶT")).size(10.5).strong().color(egui::Color32::from_rgb(120, 125, 140)));
+                        ui.label(egui::RichText::new(t("Settings", "Cài đặt")).size(12.5).strong().color(egui::Color32::from_rgb(226, 232, 240)));
                         ui.add_space(8.0);
                         if ui.checkbox(&mut cfg.auto_inject, t("Auto-inject whenever TradingView opens", "Tự động inject mỗi khi bật TradingView")).changed() {
                             cfg_changed = true;
@@ -691,11 +704,13 @@ impl eframe::App for NoLineLimitApp {
                             }
                             cfg_changed = true;
                         }
+                        ui.add_space(10.0);
+                        ui.separator();
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(t("CDP Debug Port", "Cổng Debug CDP")).color(egui::Color32::from_rgb(190, 195, 208)));
+                            ui.label(egui::RichText::new(t("CDP Debug Port", "Cổng Debug CDP")).color(egui::Color32::from_rgb(203, 213, 225)));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let resp = ui.add(egui::TextEdit::singleline(&mut self.port_buf).desired_width(68.0));
+                                let resp = ui.add(egui::TextEdit::singleline(&mut self.port_buf).desired_width(64.0));
                                 if resp.changed() {
                                     if let Ok(p) = self.port_buf.trim().parse::<u16>() {
                                         if p > 0 {
@@ -711,31 +726,51 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(10.0);
 
                 egui::Frame::none()
-                    .fill(egui::Color32::from_rgb(17, 19, 24))
-                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(34, 38, 48)))
-                    .rounding(10.0)
+                    .fill(egui::Color32::from_rgb(22, 27, 38))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64)))
+                    .rounding(11.0)
                     .inner_margin(12.0)
                     .show(ui, |ui| {
-                        ui.label(egui::RichText::new(t("ACTIVITY", "NHẬT KÝ")).size(10.5).strong().color(egui::Color32::from_rgb(120, 125, 140)));
-                        ui.add_space(4.0);
-                        egui::ScrollArea::vertical().max_height(88.0).stick_to_bottom(true).show(ui, |ui| {
-                            if logs.is_empty() {
-                                ui.label(egui::RichText::new(t("Waiting for TradingView...", "Đang chờ kết nối TradingView...")).size(11.5).color(egui::Color32::from_rgb(134, 137, 147)));
-                            } else {
-                                for line in &logs {
-                                    ui.label(egui::RichText::new(format!("• {line}")).size(11.5).color(egui::Color32::from_rgb(176, 181, 195)));
-                                }
-                            }
-                        });
+                        ui.label(egui::RichText::new(t("Activity", "Nhật ký")).size(12.0).strong().color(egui::Color32::from_rgb(226, 232, 240)));
+                        ui.add_space(6.0);
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_rgb(14, 17, 24))
+                            .rounding(8.0)
+                            .inner_margin(9.0)
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().max_height(82.0).stick_to_bottom(true).show(ui, |ui| {
+                                    if logs.is_empty() {
+                                        ui.label(egui::RichText::new(t("Waiting for TradingView...", "Đang chờ kết nối TradingView...")).size(11.5).color(egui::Color32::from_rgb(134, 137, 147)));
+                                    } else {
+                                        for line in &logs {
+                                            ui.horizontal(|ui| {
+                                                let (dr, _) = ui.allocate_exact_size(egui::vec2(6.0, 12.0), egui::Sense::hover());
+                                                ui.painter().circle_filled(dr.center(), 2.3, egui::Color32::from_rgb(59, 130, 246));
+                                                ui.label(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202)));
+                                            });
+                                        }
+                                    }
+                                });
+                            });
                     });
 
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(t("Open Data Folder", "Mở thư mục dữ liệu")).rounding(7.0).min_size(egui::vec2(140.0, 30.0))).clicked() {
+                    if ui.add(
+                        egui::Button::new(t("Open Data Folder", "Mở thư mục dữ liệu"))
+                            .fill(egui::Color32::from_rgb(26, 31, 43))
+                            .rounding(9.0)
+                            .min_size(egui::vec2(150.0, 34.0))
+                    ).clicked() {
                         open_data_folder();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new(t("Minimize to Background", "Thu nhỏ chạy nền")).rounding(7.0).min_size(egui::vec2(150.0, 30.0))).clicked() {
+                        if ui.add(
+                            egui::Button::new(egui::RichText::new(t("Minimize to Background", "Thu nhỏ chạy nền")).color(egui::Color32::WHITE).strong())
+                                .fill(egui::Color32::from_rgb(41, 98, 255))
+                                .rounding(9.0)
+                                .min_size(egui::vec2(156.0, 34.0))
+                        ).clicked() {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                         }
                     });

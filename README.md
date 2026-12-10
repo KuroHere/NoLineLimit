@@ -1,27 +1,27 @@
 # NoLineLimit
 
-Unlimited local drawing overlay & TradingView-style toolkit for **TradingView Desktop & Web** via Chrome DevTools Protocol (CDP).
+NoLineLimit adds a local drawing overlay to TradingView Desktop and TradingView Web using the Chrome DevTools Protocol (CDP). Your drawings are stored on your own machine instead of TradingView's servers, so you are not restricted by plan drawing limits.
 
-## Features
-- **Unlimited Local Drawings**: Draw freely on TradingView charts without hitting plan drawing limits, saved locally per ticker & timeframe.
-- **Native TradingView Toolbar Sync**: Intercepts TradingView's left drawing toolbar and floating Favorites bar so you can use TradingView's own icons seamlessly.
-- **Price & Time Anchoring**: Drawings stay anchored to price & bar timestamps across zoom, pan, resize, and timeframe switches.
-- **Full TradingView-Grade Settings**:
-  - Frosted-glass Settings modals (draggable header, inline rename, custom HSV + Alpha color picker, visual line-width & line-style pickers).
-  - Dedicated config panels for Lines/Channels, Geometry (Rectangle with middle-line text gap & 8 resize handles), Fibonacci Retracement/Extension, Gann Box (Price & Time levels + opacity sliders), and Long/Short Position (Inputs & Style tabs).
-  - Custom Templates (Save As, Rename, Delete, Set Default) & Global Settings (English / Tiếng Việt, General & Shape Shortcuts, Data & Sync, JSON Backup).
-- **NoLineLimit Desktop Launcher**:
-  - Clean dark GUI launcher (no terminal window on release).
-  - Auto-launches TradingView in Debug Mode (`--remote-debugging-port=9222`), keeps watching in the background, and supports OS autostart (Windows, macOS, Linux).
+## What it does
 
-## Quick Start
-1. Download `NoLineLimit` from **Releases** (or build with `cargo build --release`).
-2. Run `NoLineLimit`.
-3. If TradingView was already open without Debug Mode, click **Restart (Debug)** once in the launcher.
-4. Draw freely — your drawings are saved locally in your OS application data directory (`NoLineLimit/drawings.json`).
+- Intercepts TradingView's left drawing toolbar and favorites bar so you can keep using the native icons you are already familiar with.
+- Anchors drawings to bar timestamps and prices, keeping them aligned when you zoom, pan, resize the window, or switch timeframes.
+- Includes style and input panels for trend lines, channels, rectangles, Fibonacci retracements and extensions, Gann boxes, and long/short position tools.
+- Saves templates, custom shortcuts, and per-ticker drawings locally in your OS application data folder (`NoLineLimit/drawings.json`), with JSON export and import.
+- Runs as a background desktop launcher (with English and Vietnamese UI) that watches for TradingView and attaches automatically whenever you open it.
 
-## Build from Source
+## Getting started
+
+1. Download the binary for your OS from the [Releases](https://github.com/KuroHere/NoLineLimit/releases) page, or build it yourself.
+2. Open `NoLineLimit`.
+3. If TradingView was already running without remote debugging enabled, click **Restart (Debug)** once in the launcher. After that, you can minimize NoLineLimit and it will attach automatically whenever TradingView starts.
+
+## Building from source
+
+Requires Rust (`1.75+`). On Linux, install the GTK/X11/Wayland development headers (`libgtk-3-dev`, `libxkbcommon-dev`, `libxcb-render0-dev`, `libxcb-shape0-dev`, `libxcb-xfixes0-dev`, `libssl-dev`).
+
 ```bash
 cargo build --release
 ```
-The compiled binary will be generated at `target/release/NoLineLimit.exe` (Windows) or `target/release/NoLineLimit` (Linux/macOS).
+
+The compiled executable will be at `target/release/NoLineLimit.exe` on Windows or `target/release/NoLineLimit` on Linux and macOS.
