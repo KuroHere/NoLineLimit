@@ -257,10 +257,10 @@
     const origFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
     const fetchedKeys = new Set();
     let lastAuthHeader = "";
-    let lastBaseOrigin = "https://charts-storage.tradingview.com/charts-storage/get/1.1/drawing_templates";
+    let lastBaseOrigin = `${location.origin}/drawing-templates/`;
     let lastClient = "tradingview.com";
     let lastUser = "";
-    let calibratedOrigin = false;
+    let usePathApi = true;
 
     const TV_REVERSE_TOOL_MAP = {
       trend: "LineToolTrendLine",
@@ -304,6 +304,30 @@
       return lastAuthHeader || "";
     }
 
+    function parseTemplateUrl(reqUrl) {
+      const u = new URL(reqUrl, location.origin);
+      const pathIdx = u.pathname.indexOf("/drawing-templates/");
+      if (pathIdx !== -1) {
+        const prefix = u.pathname.slice(0, pathIdx + "/drawing-templates/".length);
+        const rest = u.pathname.slice(pathIdx + "/drawing-templates/".length);
+        const parts = rest.split("/").filter(Boolean);
+        return {
+          u,
+          isPath: true,
+          baseOrigin: `${u.origin}${prefix}`,
+          tvTool: decodeURIComponent(parts[0] || ""),
+          tplName: decodeURIComponent(parts[1] || u.searchParams.get("name") || ""),
+        };
+      }
+      return {
+        u,
+        isPath: false,
+        baseOrigin: `${u.origin}${u.pathname}`,
+        tvTool: u.searchParams.get("tool") || "",
+        tplName: u.searchParams.get("name") || "",
+      };
+    }
+
     function captureStorageParams(reqUrl) {
       try {
         const u = new URL(reqUrl, location.origin);
@@ -311,9 +335,13 @@
           if (u.searchParams.get("client")) lastClient = u.searchParams.get("client");
           if (u.searchParams.get("user")) lastUser = u.searchParams.get("user");
         }
-        if (u.pathname.includes("drawing_templates")) {
+        if (u.pathname.includes("/drawing-templates/")) {
+          const parsed = parseTemplateUrl(reqUrl);
+          lastBaseOrigin = parsed.baseOrigin;
+          usePathApi = true;
+        } else if (u.pathname.includes("drawing_templates")) {
           lastBaseOrigin = `${u.origin}${u.pathname}`;
-          calibratedOrigin = true;
+          usePathApi = false;
         }
       } catch {}
     }
@@ -337,14 +365,9 @@
 
     function handleTemplatePayload(reqUrl, data) {
       try {
-        const u = new URL(reqUrl, location.origin);
-        if (u.pathname.includes("drawing_templates")) {
-          lastBaseOrigin = `${u.origin}${u.pathname}`;
-          if (u.searchParams.get("client")) lastClient = u.searchParams.get("client");
-          if (u.searchParams.get("user")) lastUser = u.searchParams.get("user");
-        }
-        const tvTool = u.searchParams.get("tool") || "";
-        const tplName = u.searchParams.get("name") || "";
+        const parsed = parseTemplateUrl(reqUrl);
+        captureStorageParams(reqUrl);
+        const { u, isPath, tvTool, tplName } = parsed;
         const toolId = mapTvToolId(tvTool);
         if (!toolId) return;
         const payload = data && data.data !== undefined ? data.data : data;
@@ -358,14 +381,30 @@
           for (const item of payload) {
             const name = typeof item === "string" ? item : item && item.name;
             if (!name) continue;
+            if (item && typeof item === "object" && (item.content || item.template)) {
+              let c = item.content || item.template;
+              if (typeof c === "string") {
+                try { c = JSON.parse(c); } catch {}
+              }
+              if (saveCloudTemplate(toolId, name, c)) continue;
+            }
             const cacheKey = `${toolId}::${name}`;
             if (fetchedKeys.has(cacheKey)) continue;
             fetchedKeys.add(cacheKey);
-            const itemUrl = new URL(u.toString());
-            itemUrl.searchParams.set("name", name);
-            fetchJsonWithAuth(itemUrl.toString())
+            let itemUrlStr;
+            if (isPath) {
+              itemUrlStr = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/${encodeURIComponent(name)}/`;
+            } else {
+              const itemUrl = new URL(u.toString());
+              itemUrl.searchParams.set("name", name);
+              itemUrlStr = itemUrl.toString();
+            }
+            fetchJsonWithAuth(itemUrlStr)
               .then((res) => {
-                if (!res || !res.ok || !res.data) return;
+                if (!res || !res.ok || !res.data) {
+                  if (res && res.status) nllLog(`Template item (${toolId}/${name}): HTTP ${res.status}`);
+                  return;
+                }
                 const d = res.data;
                 const inner = d && d.data !== undefined ? d.data : d;
                 let c = inner && inner.content ? inner.content : inner;
@@ -397,25 +436,30 @@
 
     window.__nllSyncCloudTemplates = function (toolId) {
       const tvTool = TV_REVERSE_TOOL_MAP[toolId];
-      const uid = detectTvUserId();
       if (!tvTool) return Promise.resolve(false);
-      if (!uid) {
-        nllLog(`Template sync (${toolId}): waiting for TV template request (no user ID yet)`);
-        return Promise.resolve(false);
+      let syncUrl;
+      if (usePathApi) {
+        syncUrl = `${lastBaseOrigin}${encodeURIComponent(tvTool)}/`;
+      } else {
+        const uid = detectTvUserId();
+        if (!uid) {
+          nllLog(`Template sync (${toolId}): waiting for TV template request (no user ID yet)`);
+          return Promise.resolve(false);
+        }
+        const u = new URL(lastBaseOrigin);
+        u.searchParams.set("client", lastClient);
+        u.searchParams.set("user", uid);
+        u.searchParams.set("tool", tvTool);
+        syncUrl = u.toString();
       }
-      const u = new URL(lastBaseOrigin);
-      u.searchParams.set("client", lastClient);
-      u.searchParams.set("user", uid);
-      u.searchParams.set("tool", tvTool);
-      return fetchJsonWithAuth(u.toString())
+      return fetchJsonWithAuth(syncUrl)
         .then((res) => {
           if (!res || !res.ok || !res.data) {
             const code = res && res.status ? `HTTP ${res.status}` : "empty/blocked";
-            const hint = res && res.status === 404 && !calibratedOrigin ? " - open TV native template menu once" : "";
-            nllLog(`Template sync (${toolId}): ${code}${hint}`);
+            nllLog(`Template sync (${toolId}): ${code}`);
             return false;
           }
-          handleTemplatePayload(u.toString(), res.data);
+          handleTemplatePayload(syncUrl, res.data);
           return true;
         })
         .catch((e) => {
