@@ -83,15 +83,23 @@ struct SharedState {
     cdp_reachable: bool,
     connected_count: usize,
     logs: Vec<String>,
+    egui_ctx: Option<egui::Context>,
 }
 
 impl SharedState {
+    fn wake_ui(&self) {
+        if let Some(ctx) = &self.egui_ctx {
+            ctx.request_repaint();
+        }
+    }
+
     fn push_log(&mut self, msg: impl Into<String>) {
         self.logs.push(msg.into());
         if self.logs.len() > 14 {
             let excess = self.logs.len() - 14;
             self.logs.drain(0..excess);
         }
+        self.wake_ui();
     }
 }
 
@@ -210,7 +218,30 @@ fn set_os_autostart(enabled: bool) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
+fn find_running_tradingview_exe() -> Option<PathBuf> {
+    if let Ok(out) = hidden_cmd("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "(Get-Process TradingView -ErrorAction SilentlyContinue | Select-Object -First 1).Path",
+        ])
+        .output()
+    {
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !p.is_empty() {
+                return Some(PathBuf::from(p));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
 fn find_tradingview_exe() -> Option<PathBuf> {
+    if let Some(p) = find_running_tradingview_exe() {
+        return Some(p);
+    }
     let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
     let candidates = [
         PathBuf::from(&local_app).join("TradingView/TradingView.exe"),
@@ -226,17 +257,14 @@ fn find_tradingview_exe() -> Option<PathBuf> {
         .args([
             "-NoProfile",
             "-Command",
-            "(Get-AppxPackage *TradingView* | Select-Object -First 1).InstallLocation",
+            "$p = (Get-AppxPackage *TradingView* | Select-Object -First 1).InstallLocation; if ($p) { Join-Path $p 'TradingView.exe' }",
         ])
         .output()
     {
         if out.status.success() {
-            let loc = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !loc.is_empty() {
-                let exe = PathBuf::from(loc).join("TradingView.exe");
-                if exe.exists() {
-                    return Some(exe);
-                }
+            let exe = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !exe.is_empty() {
+                return Some(PathBuf::from(exe));
             }
         }
     }
@@ -248,11 +276,12 @@ fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
+        let exe_opt = find_tradingview_exe();
         if restart {
             let _ = hidden_cmd("taskkill").args(["/IM", "TradingView.exe", "/F"]).output();
             std::thread::sleep(Duration::from_millis(650));
         }
-        if let Some(exe) = find_tradingview_exe() {
+        if let Some(exe) = exe_opt {
             if Command::new(&exe).arg(&flag).spawn().is_ok() {
                 return Ok(());
             }
@@ -414,7 +443,7 @@ async fn attach_and_inject(
 
 fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
     std::thread::spawn(move || {
-        let Ok(rt) = tokio::runtime::Runtime::new() else {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
             return;
         };
         rt.block_on(async move {
@@ -431,10 +460,15 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     (st.config.cdp_port, st.config.auto_inject, st.config.auto_launch_tv)
                 };
                 let endpoint = format!("http://127.0.0.1:{port}/json");
+                let mut connected_now = false;
 
                 if let Ok(resp) = client.get(&endpoint).send().await {
+                    connected_now = true;
                     if let Ok(mut st) = shared.lock() {
-                        st.cdp_reachable = true;
+                        if !st.cdp_reachable {
+                            st.cdp_reachable = true;
+                            st.wake_ui();
+                        }
                     }
                     if auto_inject {
                         if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
@@ -455,7 +489,10 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     }
                 } else {
                     if let Ok(mut st) = shared.lock() {
-                        st.cdp_reachable = false;
+                        if st.cdp_reachable {
+                            st.cdp_reachable = false;
+                            st.wake_ui();
+                        }
                     }
                     if auto_launch_tv && !auto_launched {
                         auto_launched = true;
@@ -469,7 +506,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     }
                 }
 
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else { 2 })).await;
             }
         });
     });
@@ -495,9 +532,104 @@ fn load_system_font(ctx: &egui::Context) {
     }
 }
 
+struct TrayState {
+    _tray: tray_icon::TrayIcon,
+    show_item: tray_icon::menu::MenuItem,
+    quit_item: tray_icon::menu::MenuItem,
+}
+
 struct NoLineLimitApp {
     shared: Arc<StdMutex<SharedState>>,
     port_buf: String,
+    tray: Option<TrayState>,
+    copied_until: Option<std::time::Instant>,
+}
+
+fn restore_main_window(ctx: &egui::Context) {
+    #[cfg(target_os = "windows")]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+            fn ShowWindow(hWnd: isize, nCmdShow: i32) -> i32;
+            fn SetForegroundWindow(hWnd: isize) -> i32;
+        }
+        let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
+        unsafe {
+            let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if hwnd != 0 {
+                ShowWindow(hwnd, 5);
+                ShowWindow(hwnd, 9);
+                SetForegroundWindow(hwnd);
+            }
+        }
+    }
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    ctx.request_repaint();
+}
+
+fn tray_labels(vi: bool) -> (&'static str, &'static str) {
+    if vi {
+        ("Mở NoLineLimit", "Thoát")
+    } else {
+        ("Open NoLineLimit", "Quit")
+    }
+}
+
+fn build_tray_icon(ctx: &egui::Context, vi: bool) -> Option<TrayState> {
+    use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let png_icon = eframe::icon_data::from_png_bytes(&include_bytes!("../assets/app.ico")[22..]).ok()?;
+    let icon = Icon::from_rgba(png_icon.rgba, png_icon.width, png_icon.height).ok()?;
+    let menu = Menu::new();
+    let (show_label, quit_label) = tray_labels(vi);
+    let show_item = MenuItem::new(show_label, true, None);
+    let quit_item = MenuItem::new(quit_label, true, None);
+    let show_id = show_item.id().clone();
+    let quit_id = quit_item.id().clone();
+    let _ = menu.append(&show_item);
+    let _ = menu.append(&quit_item);
+
+    let ctx_menu = ctx.clone();
+    MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
+        if ev.id == show_id {
+            restore_main_window(&ctx_menu);
+        } else if ev.id == quit_id {
+            std::process::exit(0);
+        }
+    }));
+
+    let ctx_click = ctx.clone();
+    TrayIconEvent::set_event_handler(Some(move |ev: TrayIconEvent| {
+        if matches!(
+            ev,
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } | TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            }
+        ) {
+            restore_main_window(&ctx_click);
+        }
+    }));
+
+    let tray = TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip("NoLineLimit")
+        .with_icon(icon)
+        .build()
+        .ok()?;
+    Some(TrayState {
+        _tray: tray,
+        show_item,
+        quit_item,
+    })
 }
 
 impl NoLineLimitApp {
@@ -513,8 +645,14 @@ impl NoLineLimitApp {
         visuals.selection.bg_fill = egui::Color32::from_rgb(41, 98, 255);
         cc.egui_ctx.set_visuals(visuals);
 
-        let port_buf = shared.lock().map(|s| s.config.cdp_port.to_string()).unwrap_or_else(|_| "9222".to_string());
-        Self { shared, port_buf }
+        let (port_buf, vi) = if let Ok(mut st) = shared.lock() {
+            st.egui_ctx = Some(cc.egui_ctx.clone());
+            (st.config.cdp_port.to_string(), st.config.language == "vi")
+        } else {
+            ("9222".to_string(), false)
+        };
+        let tray = build_tray_icon(&cc.egui_ctx, vi);
+        Self { shared, port_buf, tray, copied_until: None }
     }
 }
 
@@ -541,8 +679,6 @@ fn draw_app_logo(ui: &mut egui::Ui) {
 
 impl eframe::App for NoLineLimitApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.request_repaint_after(Duration::from_millis(500));
-
         let (vi, cdp_ok, count, mut cfg, logs) = {
             let st = self.shared.lock().unwrap();
             (
@@ -556,6 +692,36 @@ impl eframe::App for NoLineLimitApp {
 
         let t = |en: &'static str, v: &'static str| if vi { v } else { en };
         let mut cfg_changed = false;
+
+        egui::TopBottomPanel::bottom("footer")
+            .show_separator_line(false)
+            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 18, 25)).inner_margin(egui::Margin { left: 18.0, right: 18.0, top: 8.0, bottom: 16.0 }))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.add(
+                        egui::Button::new(t("Open Data Folder", "Mở thư mục dữ liệu"))
+                            .fill(egui::Color32::from_rgb(26, 31, 43))
+                            .rounding(9.0)
+                            .min_size(egui::vec2(150.0, 34.0))
+                    ).clicked() {
+                        open_data_folder();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(
+                            egui::Button::new(egui::RichText::new(t("Minimize to Background", "Thu nhỏ chạy nền")).color(egui::Color32::WHITE).strong())
+                                .fill(egui::Color32::from_rgb(41, 98, 255))
+                                .rounding(9.0)
+                                .min_size(egui::vec2(156.0, 34.0))
+                        ).clicked() {
+                            if self.tray.is_some() {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                            } else {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                            }
+                        }
+                    });
+                });
+            });
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 18, 25)).inner_margin(18.0))
@@ -572,7 +738,7 @@ impl eframe::App for NoLineLimitApp {
                                 .rounding(99.0)
                                 .inner_margin(egui::Margin::symmetric(7.0, 2.0))
                                 .show(ui, |ui| {
-                                    ui.label(egui::RichText::new("v0.1.0").size(10.5).color(egui::Color32::from_rgb(148, 163, 184)));
+                                    ui.label(egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).size(10.5).color(egui::Color32::from_rgb(148, 163, 184)));
                                 });
                         });
                         ui.label(egui::RichText::new(t("Unlimited Drawing Overlay", "Công cụ vẽ không giới hạn")).size(11.5).color(egui::Color32::from_rgb(148, 163, 184)));
@@ -731,14 +897,37 @@ impl eframe::App for NoLineLimitApp {
                     .rounding(11.0)
                     .inner_margin(12.0)
                     .show(ui, |ui| {
-                        ui.label(egui::RichText::new(t("Activity", "Nhật ký")).size(12.0).strong().color(egui::Color32::from_rgb(226, 232, 240)));
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(t("Activity", "Nhật ký")).size(12.0).strong().color(egui::Color32::from_rgb(226, 232, 240)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let is_copied = self.copied_until.map_or(false, |until| std::time::Instant::now() < until);
+                                let copy_label = if is_copied {
+                                    t("Copied!", "Đã sao chép!")
+                                } else {
+                                    t("Copy Log", "Sao chép nhật ký")
+                                };
+                                let copy_btn = egui::Button::new(
+                                    egui::RichText::new(copy_label)
+                                        .size(11.0)
+                                        .color(if is_copied { egui::Color32::from_rgb(74, 222, 128) } else { egui::Color32::from_rgb(148, 163, 184) }),
+                                )
+                                .fill(egui::Color32::from_rgb(28, 34, 48))
+                                .rounding(6.0);
+                                if ui.add(copy_btn).clicked() {
+                                    ctx.copy_text(logs.join("\n"));
+                                    self.copied_until = Some(std::time::Instant::now() + Duration::from_millis(1500));
+                                    ctx.request_repaint_after(Duration::from_millis(1550));
+                                }
+                            });
+                        });
                         ui.add_space(6.0);
                         egui::Frame::none()
                             .fill(egui::Color32::from_rgb(14, 17, 24))
                             .rounding(8.0)
                             .inner_margin(9.0)
                             .show(ui, |ui| {
-                                egui::ScrollArea::vertical().max_height(82.0).stick_to_bottom(true).show(ui, |ui| {
+                                egui::ScrollArea::vertical().max_height(82.0).auto_shrink([false, true]).stick_to_bottom(true).show(ui, |ui| {
+                                    ui.set_max_width(ui.available_width());
                                     if logs.is_empty() {
                                         ui.label(egui::RichText::new(t("Waiting for TradingView...", "Đang chờ kết nối TradingView...")).size(11.5).color(egui::Color32::from_rgb(134, 137, 147)));
                                     } else {
@@ -746,39 +935,22 @@ impl eframe::App for NoLineLimitApp {
                                             ui.horizontal(|ui| {
                                                 let (dr, _) = ui.allocate_exact_size(egui::vec2(6.0, 12.0), egui::Sense::hover());
                                                 ui.painter().circle_filled(dr.center(), 2.3, egui::Color32::from_rgb(59, 130, 246));
-                                                ui.label(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202)));
+                                                ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202))).truncate()).on_hover_text(line);
                                             });
                                         }
                                     }
                                 });
                             });
                     });
-
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui.add(
-                        egui::Button::new(t("Open Data Folder", "Mở thư mục dữ liệu"))
-                            .fill(egui::Color32::from_rgb(26, 31, 43))
-                            .rounding(9.0)
-                            .min_size(egui::vec2(150.0, 34.0))
-                    ).clicked() {
-                        open_data_folder();
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(
-                            egui::Button::new(egui::RichText::new(t("Minimize to Background", "Thu nhỏ chạy nền")).color(egui::Color32::WHITE).strong())
-                                .fill(egui::Color32::from_rgb(41, 98, 255))
-                                .rounding(9.0)
-                                .min_size(egui::vec2(156.0, 34.0))
-                        ).clicked() {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                        }
-                    });
-                });
             });
 
         if cfg_changed {
             save_launcher_config(&cfg);
+            if let Some(tray) = &self.tray {
+                let (show_label, quit_label) = tray_labels(cfg.language == "vi");
+                tray.show_item.set_text(show_label);
+                tray.quit_item.set_text(quit_label);
+            }
             if let Ok(mut st) = self.shared.lock() {
                 st.config = cfg;
             }
@@ -793,14 +965,20 @@ fn main() -> eframe::Result<()> {
         cdp_reachable: false,
         connected_count: 0,
         logs: vec!["NoLineLimit started".to_string()],
+        egui_ctx: None,
     }));
     start_cdp_watcher(Arc::clone(&shared));
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([464.0, 636.0])
+        .with_min_inner_size([430.0, 580.0])
+        .with_title("NoLineLimit");
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(&include_bytes!("../assets/app.ico")[22..]) {
+        viewport = viewport.with_icon(Arc::new(icon));
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([444.0, 560.0])
-            .with_min_inner_size([400.0, 480.0])
-            .with_title("NoLineLimit"),
+        viewport,
         ..Default::default()
     };
 

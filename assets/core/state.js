@@ -313,21 +313,24 @@
     return true;
   }
 
+  const PRESET_SKIP_KEYS = new Set(["id", "tool", "pts", "text", "locked", "visible", "timeframes", "name"]);
+
+  function clonePresetVal(v) {
+    if (Array.isArray(v)) return v.map(clonePresetVal);
+    if (v && typeof v === "object") {
+      const out = {};
+      for (const k of Object.keys(v)) out[k] = clonePresetVal(v[k]);
+      return out;
+    }
+    return v;
+  }
+
   function rememberToolPreset(shape) {
     if (!shape || !shape.tool) return;
-    const keys = [
-      "color", "fillColor", "fillOpacity", "lineOpacity", "lineWidth", "lineStyle",
-      "extendLeft", "extendRight", "showMidline", "showMidpoint", "showEndpointPrices",
-      "leftEnd", "rightEnd", "showStats", "statsFields", "statsPos", "alwaysShowStats",
-      "rrRatio", "fontSize", "boldText", "italicText", "textColor", "textAlign", "textVAlign",
-      "fibLevels", "fibColors", "fibOneColor", "fibReverse", "showFibTrendline",
-      "showFibLevels", "fibFormat", "fibLabelAlign", "showFibPrices",
-    ];
     const p = Object.assign({}, state.toolPresets[shape.tool] || {});
-    for (const k of keys) {
-      if (shape[k] !== undefined) {
-        p[k] = Array.isArray(shape[k]) ? shape[k].slice() : (shape[k] && typeof shape[k] === "object" ? Object.assign({}, shape[k]) : shape[k]);
-      }
+    for (const k of Object.keys(shape)) {
+      if (PRESET_SKIP_KEYS.has(k) || shape[k] === undefined) continue;
+      p[k] = clonePresetVal(shape[k]);
     }
     state.toolPresets[shape.tool] = p;
     try {
@@ -336,8 +339,8 @@
   }
 
   function buildShapeFromPreset(tool, pts, extra) {
-    const p = state.toolPresets[tool] || {};
-    const s = {
+    const p = clonePresetVal(state.toolPresets[tool] || {});
+    const s = Object.assign({}, p, {
       id: Date.now() + Math.random(),
       tool,
       color: p.color || state.config.color,
@@ -349,32 +352,11 @@
       extendLeft: p.extendLeft ?? state.config.extendLeft,
       extendRight: p.extendRight ?? state.config.extendRight,
       showMidline: p.showMidline ?? state.config.showMidline,
-      showMidpoint: p.showMidpoint,
-      showEndpointPrices: p.showEndpointPrices,
-      leftEnd: p.leftEnd,
-      rightEnd: p.rightEnd,
-      showStats: p.showStats,
-      statsFields: p.statsFields ? p.statsFields.slice() : undefined,
-      statsPos: p.statsPos,
-      alwaysShowStats: p.alwaysShowStats,
       rrRatio: p.rrRatio || state.config.rrRatio,
       fontSize: p.fontSize || state.config.fontSize,
-      boldText: p.boldText,
-      italicText: p.italicText,
       textColor: p.textColor || state.config.textColor,
-      textAlign: p.textAlign,
-      textVAlign: p.textVAlign,
-      fibLevels: p.fibLevels ? p.fibLevels.slice() : undefined,
-      fibColors: p.fibColors ? Object.assign({}, p.fibColors) : undefined,
-      fibOneColor: p.fibOneColor,
-      fibReverse: p.fibReverse,
-      showFibTrendline: p.showFibTrendline,
-      showFibLevels: p.showFibLevels,
-      fibFormat: p.fibFormat,
-      fibLabelAlign: p.fibLabelAlign,
-      showFibPrices: p.showFibPrices,
       pts,
-    };
+    });
     if (extra) Object.assign(s, extra);
     return s;
   }

@@ -198,4 +198,10 @@
     tool_callout: "Chú thích",
     tool_pricelabel: "Nhãn giá",
     tool_eraser: "Tẩy",
+    captureBtn: "Chụp ảnh biểu đồ",
+    captureCopy: "Sao chép ảnh biểu đồ",
+    captureSave: "Lưu ảnh biểu đồ",
+    captureOpen: "Mở ảnh ở tab mới",
+    captureCopied: "Đã sao chép!",
+    captureSaved: "Đã lưu ảnh!",
   };

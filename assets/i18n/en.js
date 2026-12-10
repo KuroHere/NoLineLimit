@@ -198,4 +198,10 @@
     tool_callout: "Callout",
     tool_pricelabel: "Price Label",
     tool_eraser: "Eraser",
+    captureBtn: "Take a snapshot",
+    captureCopy: "Copy chart image",
+    captureSave: "Save chart image",
+    captureOpen: "Open image in new tab",
+    captureCopied: "Copied!",
+    captureSaved: "Saved!",
   };

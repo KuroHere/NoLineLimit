@@ -607,6 +607,7 @@
     undo: tvIcon(['[data-name="undo"] svg', '[aria-label*="Undo"] svg'], `<path d="M9 11H5V7"/><path d="M5 11a9 9 0 111.5 9.5"/>`),
     trash: tvIcon(['[data-name="remove-all-drawings"] svg', '[aria-label*="Remove"] svg'], `<polyline points="6 8 22 8"/><path d="M10 8V5h8v3"/><path d="M8 8l1 14h10l1-14"/>`),
     star: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.7 12 17.5 6.1 20.7 7.3 14.1 2.5 9.5 9.1 8.6"/></svg>`,
+    camera: tvIcon(['[data-name="take-a-snapshot"] svg', '[aria-label*="snapshot" i] svg'], `<path d="M9.5 6.5L11 4.5h6l1.5 2H22a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2v-11a2 2 0 012-2h3.5z"/><circle cx="14" cy="14" r="3.6"/>`),
     settings: `<svg width="18" height="18" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><polygon points="14,4 22.5,9 22.5,19 14,24 5.5,19 5.5,9"/><circle cx="14" cy="14" r="3.2"/></svg>`,
     clone: `<svg width="16" height="16" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M7 19H6a1.5 1.5 0 01-1.5-1.5V6A1.5 1.5 0 016 4.5h11.5A1.5 1.5 0 0119 6v1"/></svg>`,
     more: `<svg width="17" height="17" viewBox="0 0 28 28" fill="currentColor"><circle cx="8" cy="14" r="1.4"/><circle cx="14" cy="14" r="1.4"/><circle cx="20" cy="14" r="1.4"/></svg>`,

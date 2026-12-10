@@ -38,7 +38,7 @@
   function hitTestBoxHandle(shape, sx, sy) {
     if (!BOX_HANDLE_TOOLS.has(shape.tool)) return null;
     for (const h of getBoxHandleDefs(shape)) {
-      if (Math.hypot(sx - h.x, sy - h.y) <= 8) return h;
+      if (Math.hypot(sx - h.x, sy - h.y) <= 10) return h;
     }
     return null;
   }
@@ -46,7 +46,7 @@
   function hitTestPoint(shape, sx, sy) {
     const pts = shape.pts.map(toScreenPt);
     for (let i = 0; i < pts.length; i++) {
-      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 8) return i;
+      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
     }
     if (shape.tool === "long" || shape.tool === "short") {
       const a = pts[0];
@@ -54,7 +54,7 @@
       const riskPx = Math.max(Math.abs(b.y - a.y), 14);
       const tpPx = riskPx * (shape.rrRatio || 2);
       const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
-      if (Math.hypot(sx - a.x, sy - tpY) <= 8) return "tp";
+      if (Math.hypot(sx - a.x, sy - tpY) <= 10) return "tp";
     }
     return -1;
   }

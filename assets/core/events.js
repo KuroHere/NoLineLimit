@@ -490,7 +490,7 @@ window.addEventListener(
 
     const sel = getSelectedShape();
     if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
-      const bh = hitTestBoxHandle(sel, x, y);
+      const bh = hitTestBoxHandle(sel, rawX, rawY);
       if (bh) {
         e.stopPropagation();
         e.preventDefault();
@@ -506,28 +506,73 @@ window.addEventListener(
           origMaxY: Math.max(a.y, b.y),
           preDragSnap: JSON.stringify(shapes),
         };
+        setChartCursor(getBoxHandleCursor(bh.key));
         return;
       }
-      const ptIdx = hitTestPoint(sel, x, y);
+      const ptIdx = hitTestPoint(sel, rawX, rawY);
       if (ptIdx === "tp") {
         e.stopPropagation();
         e.preventDefault();
         state.drag = { mode: "tp", shape: sel, preDragSnap: JSON.stringify(shapes) };
+        setChartCursor("ns-resize");
         return;
       }
       if (ptIdx !== -1) {
         e.stopPropagation();
         e.preventDefault();
+        setChartCursor("grabbing");
         state.drag = { mode: "pt", shape: sel, ptIdx, preDragSnap: JSON.stringify(shapes) };
         return;
       }
     }
 
     for (let i = shapes.length - 1; i >= 0; i--) {
-      if (hitTest(shapes[i], x, y)) {
+      const hit = shapes[i];
+      if (!hit.locked && !state.config.lockAll) {
+        const bh = hitTestBoxHandle(hit, rawX, rawY);
+        if (bh) {
+          e.stopPropagation();
+          e.preventDefault();
+          setSingleSelection(hit.id);
+          refreshPropBar();
+          const a = toScreenPt(hit.pts[0]);
+          const b = toScreenPt(hit.pts[1] || hit.pts[0]);
+          state.drag = {
+            mode: "boxHandle",
+            shape: hit,
+            key: bh.key,
+            origMinX: Math.min(a.x, b.x),
+            origMaxX: Math.max(a.x, b.x),
+            origMinY: Math.min(a.y, b.y),
+            origMaxY: Math.max(a.y, b.y),
+            preDragSnap: JSON.stringify(shapes),
+          };
+          setChartCursor(getBoxHandleCursor(bh.key));
+          return;
+        }
+        const ptIdx = hitTestPoint(hit, rawX, rawY);
+        if (ptIdx === "tp") {
+          e.stopPropagation();
+          e.preventDefault();
+          setSingleSelection(hit.id);
+          refreshPropBar();
+          state.drag = { mode: "tp", shape: hit, preDragSnap: JSON.stringify(shapes) };
+          setChartCursor("ns-resize");
+          return;
+        }
+        if (ptIdx !== -1) {
+          e.stopPropagation();
+          e.preventDefault();
+          setSingleSelection(hit.id);
+          refreshPropBar();
+          state.drag = { mode: "pt", shape: hit, ptIdx, preDragSnap: JSON.stringify(shapes) };
+          setChartCursor("grabbing");
+          return;
+        }
+      }
+      if (hitTest(hit, rawX, rawY)) {
         e.stopPropagation();
         e.preventDefault();
-        const hit = shapes[i];
         if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(hit.tool)) {
           setSingleSelection(hit.id);
           refreshPropBar();
@@ -542,6 +587,7 @@ window.addEventListener(
         refreshPropBar();
         const movingShapes = getSelectedShapes().filter((sh) => !sh.locked && !state.config.lockAll);
         if (movingShapes.length) {
+          setChartCursor("grabbing");
           state.drag = {
             mode: "move",
             shape: hit,
@@ -592,6 +638,59 @@ window.addEventListener(
   },
   true
 );
+
+const cursorStyleEl = document.createElement("style");
+cursorStyleEl.id = "tvd-cursor-style";
+document.head.appendChild(cursorStyleEl);
+let lastChartCursor = "";
+
+function setChartCursor(cur) {
+  if (cur === lastChartCursor) return;
+  lastChartCursor = cur;
+  cursorStyleEl.textContent = cur
+    ? `.chart-gui-wrapper, .chart-gui-wrapper *, .layout__area--center canvas { cursor: ${cur} !important; }`
+    : "";
+}
+
+function getBoxHandleCursor(key) {
+  if (key === "nw" || key === "se") return "nwse-resize";
+  if (key === "ne" || key === "sw") return "nesw-resize";
+  if (key === "n" || key === "s") return "ns-resize";
+  if (key === "w" || key === "e") return "ew-resize";
+  return "pointer";
+}
+
+function getPointCursor(shape, ptIdx) {
+  if (ptIdx === "tp" || shape.tool === "hline" || shape.tool === "hray") return "ns-resize";
+  if (shape.tool === "vline" || shape.tool === "daterange") return "ew-resize";
+  return "pointer";
+}
+
+function resolveHoverCursor(shapes, sx, sy) {
+  const sel = getSelectedShape();
+  if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
+    const bh = hitTestBoxHandle(sel, sx, sy);
+    if (bh) return getBoxHandleCursor(bh.key);
+    const ptIdx = hitTestPoint(sel, sx, sy);
+    if (ptIdx !== -1) return getPointCursor(sel, ptIdx);
+  }
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const sh = shapes[i];
+    if (!sh.locked && !state.config.lockAll) {
+      const bh = hitTestBoxHandle(sh, sx, sy);
+      if (bh) return getBoxHandleCursor(bh.key);
+      const ptIdx = hitTestPoint(sh, sx, sy);
+      if (ptIdx !== -1) return getPointCursor(sh, ptIdx);
+    }
+    if (typeof hitTestShapeText === "function" && hitTestShapeText(sh, sx, sy)) {
+      return sh.locked || state.config.lockAll ? "default" : "text";
+    }
+    if (hitTest(sh, sx, sy)) {
+      return sh.locked || state.config.lockAll ? "pointer" : "grab";
+    }
+  }
+  return "";
+}
 
 window.addEventListener(
   "mousemove",
@@ -664,27 +763,31 @@ window.addEventListener(
         s.pts[1] = toChartPt(x2, y2);
       } else if (state.drag.mode === "pt") {
         s.pts[state.drag.ptIdx] = toChartPt(mag.x, mag.y);
+        setChartCursor("grabbing");
       } else if (state.drag.mode === "move") {
         const dx = x - state.drag.startX;
         const dy = y - state.drag.startY;
         for (const item of state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }]) {
           item.shape.pts = item.origScreenPts.map((p) => toChartPt(p.x + dx, p.y + dy));
         }
+        setChartCursor("grabbing");
       }
       return;
     }
-    if (state.tool === "cursor" && state.visible && !state.drawingsHidden && isInsideChart(e.clientX, e.clientY)) {
+    if (!state.nativeTvMode && state.tool === "cursor" && state.visible && !state.drawingsHidden && isInsideChart(e.clientX, e.clientY) && !isUiTarget(e.target)) {
       const shapes = getShapes();
       let found = null;
       for (let i = shapes.length - 1; i >= 0; i--) {
-        if (hitTest(shapes[i], x, y)) {
+        if (hitTest(shapes[i], rawX, rawY) || (!shapes[i].locked && !state.config.lockAll && (hitTestBoxHandle(shapes[i], rawX, rawY) || hitTestPoint(shapes[i], rawX, rawY) !== -1))) {
           found = shapes[i].id;
           break;
         }
       }
       state.hoverId = found;
+      setChartCursor(resolveHoverCursor(shapes, rawX, rawY));
     } else {
       state.hoverId = null;
+      setChartCursor("");
     }
   },
   true
@@ -693,6 +796,7 @@ window.addEventListener(
 window.addEventListener(
   "mouseup",
   () => {
+    setChartCursor("");
     if (state.selectBox) {
       state.selectBox = null;
       refreshPropBar();
@@ -858,6 +962,88 @@ window.addEventListener(
   },
   true
 );
+
+(function installTvSnapshotHook() {
+  if (HTMLCanvasElement.prototype.__nllHooked) return;
+  HTMLCanvasElement.prototype.__nllHooked = true;
+  let snapshotPendingUntil = 0;
+  let snapshotMenuOpenUntil = 0;
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest('[data-name="take-a-snapshot"], [aria-label*="snapshot" i]')) {
+        snapshotMenuOpenUntil = Date.now() + 10000;
+        snapshotPendingUntil = Date.now() + 4500;
+      } else if (Date.now() < snapshotMenuOpenUntil) {
+        snapshotPendingUntil = Date.now() + 4500;
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code === "KeyS" && (e.altKey || (e.ctrlKey && e.shiftKey))) {
+        snapshotPendingUntil = Date.now() + 4500;
+      }
+    },
+    true
+  );
+
+  function compositeOverlayOnto(targetCanvas) {
+    if (!state.visible || state.drawingsHidden) return;
+    if (!overlay || targetCanvas === overlay || targetCanvas.__nllComposited) return;
+    if ("isConnected" in targetCanvas && targetCanvas.isConnected) return;
+    if (Date.now() > snapshotPendingUntil) return;
+    if (!chartRect.width || !chartRect.height || !overlay.width || !overlay.height) return;
+    if (targetCanvas.width < chartRect.width * 0.8 || targetCanvas.height < chartRect.height * 0.8) return;
+    const tctx = targetCanvas.getContext && targetCanvas.getContext("2d");
+    if (!tctx) return;
+    const container =
+      document.querySelector(".layout__area--center") ||
+      document.querySelector(".chart-container") ||
+      overlay.parentElement;
+    const cRect = container ? container.getBoundingClientRect() : chartRect;
+    const oRect = overlay.getBoundingClientRect();
+    if (!cRect.width || !oRect.width || !oRect.height) return;
+    const scale = targetCanvas.width / cRect.width;
+    const dx = (oRect.left - cRect.left) * scale;
+    const dy = (oRect.top - cRect.top) * scale;
+    const dw = oRect.width * scale;
+    const dh = oRect.height * scale;
+    try {
+      tctx.save();
+      tctx.setTransform(1, 0, 0, 1, 0, 0);
+      tctx.drawImage(overlay, dx, dy, dw, dh);
+      tctx.restore();
+      targetCanvas.__nllComposited = true;
+    } catch {}
+  }
+
+  const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+  HTMLCanvasElement.prototype.toDataURL = function (...args) {
+    compositeOverlayOnto(this);
+    return origToDataURL.apply(this, args);
+  };
+
+  const origToBlob = HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob = function (...args) {
+    compositeOverlayOnto(this);
+    return origToBlob.apply(this, args);
+  };
+
+  if (typeof OffscreenCanvas !== "undefined" && OffscreenCanvas.prototype.convertToBlob) {
+    const origConvertToBlob = OffscreenCanvas.prototype.convertToBlob;
+    OffscreenCanvas.prototype.convertToBlob = function (...args) {
+      compositeOverlayOnto(this);
+      return origConvertToBlob.apply(this, args);
+    };
+  }
+})();
 
 loadDb();
 syncTvPresets();

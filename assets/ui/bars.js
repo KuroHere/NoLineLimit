@@ -94,6 +94,134 @@
   pillStarBtn.title = tr("favoritesTitle");
   statusPill.appendChild(pillStarBtn);
 
+  function captureChartCanvas() {
+    const container =
+      document.querySelector(".layout__area--center") ||
+      document.querySelector(".chart-container") ||
+      overlay.parentElement ||
+      document.body;
+    const cRect = container.getBoundingClientRect();
+    if (!cRect.width || !cRect.height) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const out = document.createElement("canvas");
+    out.width = Math.round(cRect.width * dpr);
+    out.height = Math.round(cRect.height * dpr);
+    const octx = out.getContext("2d");
+    if (!octx) return null;
+    const bg1 = getComputedStyle(container).backgroundColor;
+    const bg2 = getComputedStyle(document.body).backgroundColor;
+    octx.fillStyle = bg1 && bg1 !== "rgba(0, 0, 0, 0)" && bg1 !== "transparent" ? bg1 : (bg2 && bg2 !== "rgba(0, 0, 0, 0)" ? bg2 : "#131722");
+    octx.fillRect(0, 0, out.width, out.height);
+    const canvases = Array.from(container.querySelectorAll("canvas")).filter((c) => c !== overlay);
+    for (const c of canvases) {
+      const r = c.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || !c.width || !c.height) continue;
+      try {
+        octx.drawImage(
+          c,
+          (r.left - cRect.left) * dpr,
+          (r.top - cRect.top) * dpr,
+          r.width * dpr,
+          r.height * dpr
+        );
+      } catch {}
+    }
+    const oRect = overlay.getBoundingClientRect();
+    if (oRect.width > 0 && oRect.height > 0 && overlay.width && overlay.height) {
+      try {
+        octx.drawImage(
+          overlay,
+          (oRect.left - cRect.left) * dpr,
+          (oRect.top - cRect.top) * dpr,
+          oRect.width * dpr,
+          oRect.height * dpr
+        );
+      } catch {}
+    }
+    return out;
+  }
+
+  function downloadCaptureCanvas(out) {
+    const cleanTicker = String(state.ticker || "chart").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const a = document.createElement("a");
+    a.href = out.toDataURL("image/png");
+    a.download = `NoLineLimit_${cleanTicker}_${ts}.png`;
+    a.click();
+  }
+
+  function flashCaptureStatus(msg) {
+    const prev = pillText.textContent;
+    pillText.textContent = msg;
+    setTimeout(() => {
+      if (pillText.textContent === msg) refreshStatus();
+      else if (prev) refreshStatus();
+    }, 1600);
+  }
+
+  const pillCamBtn = document.createElement("button");
+  pillCamBtn.className = "tvd-btn";
+  pillCamBtn.innerHTML = ICONS.camera;
+  pillCamBtn.title = tr("captureBtn");
+  pillCamBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    popover.innerHTML = "";
+    const actions = [
+      {
+        label: tr("captureCopy"),
+        run: () => {
+          const out = captureChartCanvas();
+          if (!out) return;
+          out.toBlob(async (blob) => {
+            if (!blob) return;
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+              flashCaptureStatus(tr("captureCopied"));
+            } catch {
+              downloadCaptureCanvas(out);
+              flashCaptureStatus(tr("captureSaved"));
+            }
+          }, "image/png");
+        },
+      },
+      {
+        label: tr("captureSave"),
+        run: () => {
+          const out = captureChartCanvas();
+          if (!out) return;
+          downloadCaptureCanvas(out);
+          flashCaptureStatus(tr("captureSaved"));
+        },
+      },
+      {
+        label: tr("captureOpen"),
+        run: () => {
+          const out = captureChartCanvas();
+          if (!out) return;
+          out.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            window.open(url, "_blank");
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          }, "image/png");
+        },
+      },
+    ];
+    for (const act of actions) {
+      const item = document.createElement("div");
+      item.className = "tvd-menu-item";
+      item.textContent = act.label;
+      item.onclick = (e2) => {
+        e2.stopPropagation();
+        closePopover();
+        act.run();
+      };
+      popover.appendChild(item);
+    }
+    positionPopover(pillCamBtn);
+  };
+  statusPill.appendChild(pillCamBtn);
+
   const pillCfg = document.createElement("button");
   pillCfg.className = "tvd-btn";
   pillCfg.innerHTML = ICONS.settings;
