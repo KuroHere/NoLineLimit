@@ -26,6 +26,9 @@
 
 ---
 
+## Setup Guide
+https://github.com/user-attachments/assets/0ef28c39-309e-409c-8c5a-af0e3975793a
+
 ## Features
 - **Native Toolbar & Shortcut Sync**: Pick tools directly from TradingView's left drawing bar (or shortcuts like `Alt+T`, `Alt+H`, `Alt+F`), and draw onto the local `<canvas>` overlay.
 - **Unlimited Local Storage**: Drawings are saved per ticker in `tv-drawings.json` + `localStorage` — no 30-drawing cap.
