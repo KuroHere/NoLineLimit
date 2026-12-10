@@ -359,7 +359,15 @@
                 shape._regHandles = i0 <= i1
                   ? [{ x: xStart, y: yMidA }, { x: xEnd, y: yMidB }]
                   : [{ x: xEnd, y: yMidB }, { x: xStart, y: yMidA }];
-                shape._regCorners = [{ x: xStart, y: yUpA }, { x: xEnd, y: yUpB }];
+                shape._regCorners = i0 <= i1
+                  ? [{ x: xStart, y: yUpA }, { x: xEnd, y: yUpB }]
+                  : [{ x: xEnd, y: yUpB }, { x: xStart, y: yUpA }];
+                shape._regBounds = {
+                  minX: Math.min(xStart, xEnd),
+                  maxX: Math.max(xStart, xEnd),
+                  minY: Math.min(yUpA, yUpB, yDnA, yDnB),
+                  maxY: Math.max(yUpA, yUpB, yDnA, yDnB),
+                };
                 drawn = true;
               }
             }

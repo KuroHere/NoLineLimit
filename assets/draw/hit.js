@@ -44,7 +44,19 @@
   }
 
   function hitTestPoint(shape, sx, sy) {
-    const pts = shape.tool === "regression" && shape._regHandles ? shape._regHandles : shape.pts.map(toScreenPt);
+    if (shape.tool === "regression") {
+      const hPts = shape._regHandles || shape.pts.map(toScreenPt);
+      for (let i = 0; i < hPts.length; i++) {
+        if (Math.hypot(sx - hPts[i].x, sy - hPts[i].y) <= 10) return i;
+      }
+      if (shape._regCorners) {
+        for (let i = 0; i < shape._regCorners.length; i++) {
+          if (Math.hypot(sx - shape._regCorners[i].x, sy - shape._regCorners[i].y) <= 10) return i;
+        }
+      }
+      return -1;
+    }
+    const pts = shape.pts.map(toScreenPt);
     for (let i = 0; i < pts.length; i++) {
       if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
     }
@@ -64,6 +76,10 @@
     if (!pts.length) return false;
     const a = pts[0];
     const b = pts[1] || a;
+    if (shape.tool === "regression" && shape._regBounds) {
+      const rb = shape._regBounds;
+      return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
+    }
     if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
       const minX = Math.min(a.x, b.x) - 6;
       const maxX = Math.max(a.x, b.x) + 6;
@@ -182,6 +198,10 @@
     if (shape.tool === "hray") return a.y >= minY && a.y <= maxY && maxX >= a.x;
     if (shape.tool === "vline") return a.x >= minX && a.x <= maxX;
     if (shape.tool === "cross") return (a.x >= minX && a.x <= maxX) || (a.y >= minY && a.y <= maxY);
+    if (shape.tool === "regression" && shape._regBounds) {
+      const rb = shape._regBounds;
+      return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
+    }
     if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
       const sx1 = Math.min(a.x, b.x), sx2 = Math.max(a.x, b.x);
       const sy1 = Math.min(a.y, b.y), sy2 = Math.max(a.y, b.y);
