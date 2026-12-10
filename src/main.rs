@@ -64,6 +64,7 @@ struct LauncherConfig {
     auto_start_os: bool,
     language: String,
     custom_tv_path: String,
+    last_release_stamp: String,
 }
 
 impl Default for LauncherConfig {
@@ -75,8 +76,20 @@ impl Default for LauncherConfig {
             auto_start_os: true,
             language: "vi".to_string(),
             custom_tv_path: String::new(),
+            last_release_stamp: String::new(),
         }
     }
+}
+
+#[derive(Clone, Default)]
+struct ReleaseInfo {
+    tag_name: String,
+    title: String,
+    body: String,
+    published_at: String,
+    asset_url: String,
+    asset_stamp: String,
+    update_available: bool,
 }
 
 #[derive(Default)]
@@ -86,6 +99,10 @@ struct SharedState {
     connected_count: usize,
     logs: Vec<String>,
     launching: bool,
+    update_checking: bool,
+    update_downloading: bool,
+    update_info: Option<ReleaseInfo>,
+    update_error: Option<String>,
     egui_ctx: Option<egui::Context>,
 }
 
@@ -918,6 +935,224 @@ fn load_system_font(ctx: &egui::Context) {
     }
 }
 
+fn parse_semver(tag: &str) -> (u64, u64, u64) {
+    let clean = tag.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn expected_asset_names() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        return &["NoLineLimit.exe", "NoLineLimit-windows-x86_64.exe"];
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        return &["NoLineLimit-macos-arm64", "NoLineLimit"];
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        return &["NoLineLimit-macos-x86_64", "NoLineLimit"];
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return &["NoLineLimit-linux-x86_64", "NoLineLimit"];
+    }
+    #[allow(unreachable_code)]
+    &[]
+}
+
+fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
+    let saved_stamp = {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.update_checking || st.update_downloading {
+            return;
+        }
+        st.update_checking = true;
+        st.update_error = None;
+        st.wake_ui();
+        st.config.last_release_stamp.clone()
+    };
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            return;
+        };
+        let res: Result<ReleaseInfo, String> = rt.block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .map_err(|e| e.to_string())?;
+            let resp = client
+                .get("https://api.github.com/repos/KuroHere/NoLineLimit/releases/latest")
+                .header("User-Agent", "NoLineLimit")
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("HTTP {}", resp.status()));
+            }
+            let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+            let tag_name = val.get("tag_name").and_then(|v| v.as_str()).unwrap_or("v0.1.0").to_string();
+            let title = val.get("name").and_then(|v| v.as_str()).unwrap_or(&tag_name).to_string();
+            let body = val.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let published_at = val
+                .get("published_at")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .chars()
+                .take(10)
+                .collect::<String>();
+
+            let mut asset_url = String::new();
+            let mut asset_stamp = String::new();
+            if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
+                for want in expected_asset_names() {
+                    if let Some(a) = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(*want)) {
+                        asset_url = a.get("browser_download_url").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                        asset_stamp = a.get("updated_at").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                        break;
+                    }
+                }
+            }
+
+            let cur_ver = parse_semver(env!("CARGO_PKG_VERSION"));
+            let rem_ver = parse_semver(&tag_name);
+            let update_available = if rem_ver > cur_ver {
+                true
+            } else if rem_ver == cur_ver && !saved_stamp.is_empty() && !asset_stamp.is_empty() {
+                asset_stamp != saved_stamp
+            } else {
+                false
+            };
+
+            Ok(ReleaseInfo {
+                tag_name,
+                title,
+                body,
+                published_at,
+                asset_url,
+                asset_stamp,
+                update_available,
+            })
+        });
+
+        if let Ok(mut st) = shared.lock() {
+            st.update_checking = false;
+            match res {
+                Ok(info) => {
+                    if st.config.last_release_stamp.is_empty() && !info.asset_stamp.is_empty() {
+                        st.config.last_release_stamp = info.asset_stamp.clone();
+                        save_launcher_config(&st.config);
+                    }
+                    if info.update_available {
+                        st.push_log(format!("Update available: {}", info.tag_name));
+                    } else if manual {
+                        st.push_log(format!("Up to date ({})", info.tag_name));
+                    }
+                    st.update_info = Some(info);
+                }
+                Err(e) => {
+                    st.update_error = Some(e.clone());
+                    if manual {
+                        st.push_log(format!("Update check failed: {e}"));
+                    }
+                }
+            }
+            st.wake_ui();
+        }
+    });
+}
+
+fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String, asset_stamp: String) {
+    if asset_url.is_empty() {
+        return;
+    }
+    {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.update_downloading {
+            return;
+        }
+        st.update_downloading = true;
+        st.update_error = None;
+        st.push_log("Downloading update...");
+    }
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            return;
+        };
+        let sh_inner = Arc::clone(&shared);
+        let res: Result<(), String> = rt.block_on(async move {
+            let cur_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let new_exe = cur_exe.with_extension("new.exe");
+            #[cfg(not(target_os = "windows"))]
+            let new_exe = cur_exe.with_extension("new");
+
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(120))
+                .build()
+                .map_err(|e| e.to_string())?;
+            let resp = client
+                .get(&asset_url)
+                .header("User-Agent", "NoLineLimit")
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("Download HTTP {}", resp.status()));
+            }
+            let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&new_exe, &bytes).await.map_err(|e| e.to_string())?;
+
+            if let Ok(mut st) = sh_inner.lock() {
+                if !asset_stamp.is_empty() {
+                    st.config.last_release_stamp = asset_stamp.clone();
+                    save_launcher_config(&st.config);
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let cur_s = cur_exe.to_string_lossy().to_string();
+                let new_s = new_exe.to_string_lossy().to_string();
+                let script = format!("timeout /t 1 /nobreak >nul & move /y \"{new_s}\" \"{cur_s}\" & start \"\" \"{cur_s}\"");
+                hidden_cmd("cmd").args(["/C", &script]).spawn().map_err(|e| e.to_string())?;
+                std::process::exit(0);
+            }
+
+            #[cfg(not(target_os = "windows"))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = std::fs::metadata(&new_exe).map_err(|e| e.to_string())?.permissions();
+                perms.set_mode(0o755);
+                std::fs::set_permissions(&new_exe, perms).map_err(|e| e.to_string())?;
+                std::fs::rename(&new_exe, &cur_exe).map_err(|e| e.to_string())?;
+                Command::new(&cur_exe).spawn().map_err(|e| e.to_string())?;
+                std::process::exit(0);
+            }
+
+            #[allow(unreachable_code)]
+            Ok(())
+        });
+
+        if let Err(e) = res {
+            if let Ok(mut st) = shared.lock() {
+                st.update_downloading = false;
+                st.update_error = Some(e.clone());
+                st.push_log(format!("Update failed: {e}"));
+            }
+        }
+    });
+}
+
 struct TrayState {
     _tray: tray_icon::TrayIcon,
     show_item: tray_icon::menu::MenuItem,
@@ -931,6 +1166,7 @@ struct NoLineLimitApp {
     picked_path: Arc<StdMutex<Option<String>>>,
     tray: Option<TrayState>,
     copied_until: Option<std::time::Instant>,
+    show_changelog: bool,
 }
 
 fn restore_main_window(ctx: &egui::Context) {
@@ -1047,6 +1283,7 @@ impl NoLineLimitApp {
             picked_path: Arc::new(StdMutex::new(None)),
             tray,
             copied_until: None,
+            show_changelog: false,
         }
     }
 }
@@ -1079,13 +1316,17 @@ impl eframe::App for NoLineLimitApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             return;
         }
-        let (vi, cdp_ok, count, is_launching, mut cfg, logs) = {
+        let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_info, upd_err, mut cfg, logs) = {
             let st = self.shared.lock().unwrap();
             (
                 st.config.language == "vi",
                 st.cdp_reachable,
                 st.connected_count,
                 st.launching,
+                st.update_checking,
+                st.update_downloading,
+                st.update_info.clone(),
+                st.update_error.clone(),
                 st.config.clone(),
                 st.logs.clone(),
             )
@@ -1135,13 +1376,33 @@ impl eframe::App for NoLineLimitApp {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new("NoLineLimit").size(19.0).strong().color(egui::Color32::from_rgb(241, 245, 249)));
                             ui.add_space(4.0);
-                            egui::Frame::none()
-                                .fill(egui::Color32::from_rgb(30, 36, 51))
-                                .rounding(99.0)
-                                .inner_margin(egui::Margin::symmetric(7.0, 2.0))
-                                .show(ui, |ui| {
-                                    ui.label(egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).size(10.5).color(egui::Color32::from_rgb(148, 163, 184)));
-                                });
+                            let has_upd = upd_info.as_ref().map_or(false, |u| u.update_available);
+                            let ver_btn = egui::Button::new(
+                                egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                                    .size(10.5)
+                                    .color(if has_upd { egui::Color32::from_rgb(96, 165, 250) } else { egui::Color32::from_rgb(148, 163, 184) }),
+                            )
+                            .fill(egui::Color32::from_rgb(30, 36, 51))
+                            .rounding(99.0);
+                            if ui.add(ver_btn).on_hover_text(t("View Changelog & Updates", "Xem Changelog & Cập nhật")).clicked() {
+                                self.show_changelog = true;
+                                if upd_info.is_none() && !upd_checking {
+                                    spawn_check_updates(Arc::clone(&self.shared), true);
+                                }
+                            }
+                            let cl_btn = egui::Button::new(
+                                egui::RichText::new(t("Changelog", "Nhật ký bản"))
+                                    .size(10.5)
+                                    .color(egui::Color32::from_rgb(148, 163, 184)),
+                            )
+                            .fill(egui::Color32::from_rgb(24, 29, 42))
+                            .rounding(99.0);
+                            if ui.add(cl_btn).clicked() {
+                                self.show_changelog = true;
+                                if upd_info.is_none() && !upd_checking {
+                                    spawn_check_updates(Arc::clone(&self.shared), true);
+                                }
+                            }
                         });
                         ui.label(egui::RichText::new(t("Unlimited Drawing Overlay", "Công cụ vẽ không giới hạn")).size(11.5).color(egui::Color32::from_rgb(148, 163, 184)));
                     });
@@ -1179,6 +1440,55 @@ impl eframe::App for NoLineLimitApp {
                 });
 
                 ui.add_space(14.0);
+
+                if let Some(ref info) = upd_info {
+                    if info.update_available {
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_rgb(20, 33, 61))
+                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(41, 98, 255)))
+                            .rounding(11.0)
+                            .inner_margin(11.0)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "{} {}",
+                                                t("Update ready:", "Có bản cập nhật mới:"),
+                                                info.tag_name
+                                            ))
+                                            .size(12.5)
+                                            .strong()
+                                            .color(egui::Color32::from_rgb(147, 197, 253)),
+                                        );
+                                        if let Some(ref err) = upd_err {
+                                            ui.label(egui::RichText::new(err).size(11.0).color(egui::Color32::from_rgb(248, 113, 113)));
+                                        }
+                                    });
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        let upd_label = if upd_downloading {
+                                            t("Updating...", "Đang tải...")
+                                        } else {
+                                            t("Update & Restart", "Cập nhật ngay")
+                                        };
+                                        let upd_btn = egui::Button::new(egui::RichText::new(upd_label).size(11.5).color(egui::Color32::WHITE).strong())
+                                            .fill(egui::Color32::from_rgb(41, 98, 255))
+                                            .rounding(7.0);
+                                        if ui.add_enabled(!upd_downloading && !info.asset_url.is_empty(), upd_btn).clicked() {
+                                            spawn_apply_update(Arc::clone(&self.shared), info.asset_url.clone(), info.asset_stamp.clone());
+                                        }
+                                        let see_btn = egui::Button::new(egui::RichText::new(t("Changelog", "Xem thay đổi")).size(11.5).color(egui::Color32::from_rgb(203, 213, 225)))
+                                            .fill(egui::Color32::from_rgb(30, 41, 59))
+                                            .rounding(7.0);
+                                        if ui.add(see_btn).clicked() {
+                                            self.show_changelog = true;
+                                        }
+                                    });
+                                });
+                            });
+                        ui.add_space(10.0);
+                    }
+                }
 
                 egui::Frame::none()
                     .fill(egui::Color32::from_rgb(22, 27, 38))
@@ -1379,6 +1689,92 @@ impl eframe::App for NoLineLimitApp {
                     });
             });
 
+        if self.show_changelog {
+            let mut open = true;
+            egui::Window::new(t("Release Notes & Updates", "Nhật ký thay đổi & Cập nhật"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .fixed_size(egui::vec2(400.0, 390.0))
+                .frame(
+                    egui::Frame::window(&ctx.style())
+                        .fill(egui::Color32::from_rgb(20, 24, 34))
+                        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(46, 56, 78)))
+                        .rounding(12.0)
+                        .inner_margin(16.0),
+                )
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        let ver_txt = upd_info.as_ref().map(|u| u.tag_name.as_str()).unwrap_or(concat!("v", env!("CARGO_PKG_VERSION")));
+                        ui.label(egui::RichText::new(format!("NoLineLimit {ver_txt}")).size(15.0).strong().color(egui::Color32::from_rgb(241, 245, 249)));
+                        if let Some(ref info) = upd_info {
+                            if !info.published_at.is_empty() {
+                                ui.label(egui::RichText::new(format!("· {}", info.published_at)).size(11.5).color(egui::Color32::from_rgb(148, 163, 184)));
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let (badge, col) = if info.update_available {
+                                    (t("Update available", "Có bản mới"), egui::Color32::from_rgb(59, 130, 246))
+                                } else {
+                                    (t("Up to date", "Mới nhất"), egui::Color32::from_rgb(16, 185, 129))
+                                };
+                                ui.label(egui::RichText::new(badge).size(11.5).strong().color(col));
+                            });
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(8.0);
+
+                    egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, false]).show(ui, |ui| {
+                        if upd_checking {
+                            ui.label(egui::RichText::new(t("Checking GitHub Releases...", "Đang kiểm tra bản cập nhật...")).color(egui::Color32::from_rgb(148, 163, 184)));
+                        } else if let Some(ref err) = upd_err {
+                            ui.label(egui::RichText::new(err).color(egui::Color32::from_rgb(248, 113, 113)));
+                        } else if let Some(ref info) = upd_info {
+                            let text = if info.body.trim().is_empty() {
+                                t("No release notes provided.", "Không có ghi chú phát hành.")
+                            } else {
+                                info.body.as_str()
+                            };
+                            ui.label(egui::RichText::new(text).size(12.0).color(egui::Color32::from_rgb(203, 213, 225)));
+                        } else {
+                            ui.label(egui::RichText::new(t("Click 'Check again' to load release notes.", "Bấm 'Kiểm tra lại' để tải nhật ký thay đổi.")).color(egui::Color32::from_rgb(148, 163, 184)));
+                        }
+                    });
+
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        let chk_btn = egui::Button::new(egui::RichText::new(t("Check again", "Kiểm tra lại")).size(12.0))
+                            .fill(egui::Color32::from_rgb(30, 36, 51))
+                            .rounding(8.0);
+                        if ui.add_enabled(!upd_checking && !upd_downloading, chk_btn).clicked() {
+                            spawn_check_updates(Arc::clone(&self.shared), true);
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if let Some(ref info) = upd_info {
+                                if info.update_available && !info.asset_url.is_empty() {
+                                    let upd_btn = egui::Button::new(
+                                        egui::RichText::new(if upd_downloading { t("Updating...", "Đang tải...") } else { t("Update & Restart", "Cập nhật & Khởi động lại") })
+                                            .size(12.0)
+                                            .color(egui::Color32::WHITE)
+                                            .strong(),
+                                    )
+                                    .fill(egui::Color32::from_rgb(41, 98, 255))
+                                    .rounding(8.0);
+                                    if ui.add_enabled(!upd_downloading, upd_btn).clicked() {
+                                        spawn_apply_update(Arc::clone(&self.shared), info.asset_url.clone(), info.asset_stamp.clone());
+                                    }
+                                }
+                            }
+                        });
+                    });
+                });
+            if !open {
+                self.show_changelog = false;
+            }
+        }
+
         if cfg_changed {
             save_launcher_config(&cfg);
             if let Some(tray) = &self.tray {
@@ -1402,9 +1798,14 @@ fn main() -> eframe::Result<()> {
         connected_count: 0,
         logs: vec!["NoLineLimit started".to_string()],
         launching: false,
+        update_checking: false,
+        update_downloading: false,
+        update_info: None,
+        update_error: None,
         egui_ctx: None,
     }));
     start_cdp_watcher(Arc::clone(&shared));
+    spawn_check_updates(Arc::clone(&shared), false);
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([464.0, 678.0])
