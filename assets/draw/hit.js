@@ -85,15 +85,44 @@
     if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
     if (shape.tool === "cross") return Math.abs(sx - a.x) < 8 || Math.abs(sy - a.y) < 8;
     if (["text", "callout", "pricelabel", "arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
-    if (["channel", "flatchannel", "disjointchannel"].includes(shape.tool)) {
+    if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool)) {
       const c = pts[2] || { x: b.x, y: a.y + 50 };
+      const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const p2a = { x: a.x, y: shape.tool === "channel" ? a.y + (c.y - a.y) : c.y };
-      const p2b = { x: b.x, y: shape.tool === "channel" ? b.y + (c.y - a.y) : shape.tool === "flatchannel" ? c.y : c.y - dy };
+      let p2a, p2b;
+      if (shape.tool === "channel" || shape.tool === "fibchannel") {
+        const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
+        const dyOff = c.y - lineYAtC;
+        p2a = { x: a.x, y: a.y + dyOff };
+        p2b = { x: b.x, y: b.y + dyOff };
+      } else {
+        p2a = { x: a.x, y: c.y };
+        p2b = { x: b.x, y: shape.tool === "flatchannel" ? c.y : c.y - dy };
+      }
       if (distToSegment(sx, sy, a.x, a.y, b.x, b.y) < 8 || distToSegment(sx, sy, p2a.x, p2a.y, p2b.x, p2b.y) < 8) return true;
       const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
       const minY = Math.min(a.y, b.y, p2a.y, p2b.y), maxY = Math.max(a.y, b.y, p2a.y, p2b.y);
       return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (["fibfan", "fibarcs", "fibcircles", "sineline", "timecycles"].includes(shape.tool)) {
+      if (shape.tool === "fibarcs" || shape.tool === "fibcircles") {
+        const r = Math.hypot(b.x - a.x, b.y - a.y);
+        return Math.hypot(sx - a.x, sy - a.y) <= r * 1.65 + 8;
+      }
+      if (shape.tool === "timecycles") return Math.abs(sy - a.y) < 40;
+      const minX = Math.min(a.x, b.x) - 10, maxX = Math.max(a.x, b.x) + 10;
+      const minY = Math.min(a.y, b.y) - 10, maxY = Math.max(a.y, b.y) + 10;
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (shape.tool === "pitchfan") {
+      const c = pts[2] || { x: b.x, y: b.y + 40 };
+      for (const f of [0, 0.5, 1]) {
+        const tx = b.x + (c.x - b.x) * f, ty = b.y + (c.y - b.y) * f;
+        const rdx = tx - a.x, rdy = ty - a.y;
+        const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+        if (distToSegment(sx, sy, a.x, a.y, a.x + rdx * rk, a.y + rdy * rk) < 8) return true;
+      }
+      return distToSegment(sx, sy, b.x, b.y, c.x, c.y) < 8;
     }
     if (shape.tool === "regression") {
       const minX = Math.min(a.x, b.x) - 6, maxX = Math.max(a.x, b.x) + 6;

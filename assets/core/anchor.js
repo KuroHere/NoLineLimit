@@ -183,6 +183,13 @@
     if (n.includes("schiff")) return "schiff";
     if (n.includes("pitchfork")) return "pitchfork";
     if (n.includes("fib_trend_ext") || n.includes("fib_extension")) return "fibext";
+    if (n.includes("fib_channel")) return "fibchannel";
+    if (n.includes("fib_speed_resist_fan") || n.includes("fib_speed_resistance_fan")) return "fibfan";
+    if (n.includes("fib_speed_resist_arcs") || n.includes("fib_speed_resistance_arcs")) return "fibarcs";
+    if (n.includes("fib_circles")) return "fibcircles";
+    if (n.includes("pitchfan")) return "pitchfan";
+    if (n.includes("sine")) return "sineline";
+    if (n.includes("time_cycles")) return "timecycles";
     if (n.includes("fib_time")) return "fibtime";
     if (n.includes("fib")) return "fibo";
     if (n.includes("gannbox_fan") || n.includes("gann_fan")) return "gannfan";

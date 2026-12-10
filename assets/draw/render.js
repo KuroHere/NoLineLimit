@@ -173,13 +173,18 @@
       case "flatchannel":
       case "disjointchannel": {
         const c = pts[2] || { x: b.x, y: a.y + 50 };
-        const dy = b.y - a.y;
-        const p2a = { x: a.x, y: shape.tool === "channel" ? a.y + (c.y - a.y) : c.y };
-        const p2b = {
-          x: b.x,
-          y: shape.tool === "channel" ? b.y + (c.y - a.y) : shape.tool === "flatchannel" ? c.y : c.y - dy,
-        };
         const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        let p2a, p2b;
+        if (shape.tool === "channel") {
+          const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
+          const dyOff = c.y - lineYAtC;
+          p2a = { x: a.x, y: a.y + dyOff };
+          p2b = { x: b.x, y: b.y + dyOff };
+        } else {
+          p2a = { x: a.x, y: c.y };
+          p2b = { x: b.x, y: shape.tool === "flatchannel" ? c.y : c.y - dy };
+        }
         const len1 = Math.hypot(dx, dy) || 1;
         const len2 = Math.hypot(p2b.x - p2a.x, p2b.y - p2a.y) || 1;
         const k1 = 4000 / len1;
@@ -233,23 +238,26 @@
             const ys = [];
             for (let idx = sIdx; idx <= eIdx; idx++) {
               const bar = tv.series.bars().valueAt(idx);
-              if (bar && typeof bar[4] === "number") {
+              if (bar && typeof bar[1] === "number") {
                 xs.push(idx - sIdx);
-                ys.push(bar[4]);
+                ys.push(bar[1]);
               }
             }
             if (xs.length >= 2) {
               const n = xs.length;
-              let sx = 0, sy = 0, sxx = 0, sxy = 0;
+              let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
               for (let i = 0; i < n; i++) {
                 sx += xs[i];
                 sy += ys[i];
                 sxx += xs[i] * xs[i];
+                syy += ys[i] * ys[i];
                 sxy += xs[i] * ys[i];
               }
-              const denom = n * sxx - sx * sx;
-              const slope = denom ? (n * sxy - sx * sy) / denom : 0;
+              const denomX = n * sxx - sx * sx;
+              const denomY = n * syy - sy * sy;
+              const slope = denomX ? (n * sxy - sx * sy) / denomX : 0;
               const intercept = (sy - slope * sx) / n;
+              const pearsonR = denomX > 0 && denomY > 0 ? (n * sxy - sx * sy) / Math.sqrt(denomX * denomY) : 0;
               let sqErr = 0;
               for (let i = 0; i < n; i++) {
                 const err = ys[i] - (slope * xs[i] + intercept);
@@ -267,31 +275,51 @@
               const yDnA = tv.ps.priceToCoordinate(pA - sigma, tv.fv);
               const yDnB = tv.ps.priceToCoordinate(pB - sigma, tv.fv);
               if ([xStart, xEnd, yMidA, yMidB, yUpA, yUpB, yDnA, yDnB].every(Number.isFinite)) {
-                if (shape.showFill !== false && fillOp > 0) {
+                const rdx = xEnd - xStart;
+                const rdy = yMidB - yMidA;
+                const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+                const x1e = shape.extendLeft ? xStart - rdx * rk : xStart;
+                const x2e = shape.extendRight ? xEnd + rdx * rk : xEnd;
+                const dyL = shape.extendLeft ? -rdy * rk : 0;
+                const dyR = shape.extendRight ? rdy * rk : 0;
+                if (shape.showFill !== false) {
                   ctx.save();
-                  ctx.fillStyle = fillCol;
-                  ctx.globalAlpha = fillOp;
+                  ctx.globalAlpha = 0.22;
+                  ctx.fillStyle = "#2962ff";
                   ctx.beginPath();
-                  ctx.moveTo(xStart, yUpA);
-                  ctx.lineTo(xEnd, yUpB);
-                  ctx.lineTo(xEnd, yDnB);
-                  ctx.lineTo(xStart, yDnA);
+                  ctx.moveTo(x1e, yUpA + dyL);
+                  ctx.lineTo(x2e, yUpB + dyR);
+                  ctx.lineTo(x2e, yMidB + dyR);
+                  ctx.lineTo(x1e, yMidA + dyL);
+                  ctx.closePath();
+                  ctx.fill();
+                  ctx.fillStyle = "#f23645";
+                  ctx.beginPath();
+                  ctx.moveTo(x1e, yMidA + dyL);
+                  ctx.lineTo(x2e, yMidB + dyR);
+                  ctx.lineTo(x2e, yDnB + dyR);
+                  ctx.lineTo(x1e, yDnA + dyL);
                   ctx.closePath();
                   ctx.fill();
                   ctx.restore();
                 }
-                ctx.beginPath();
-                ctx.moveTo(xStart, yUpA);
-                ctx.lineTo(xEnd, yUpB);
-                ctx.moveTo(xStart, yDnA);
-                ctx.lineTo(xEnd, yDnB);
-                ctx.stroke();
                 ctx.save();
+                ctx.strokeStyle = "#2962ff";
+                ctx.beginPath();
+                ctx.moveTo(x1e, yUpA + dyL);
+                ctx.lineTo(x2e, yUpB + dyR);
+                ctx.moveTo(x1e, yDnA + dyL);
+                ctx.lineTo(x2e, yDnB + dyR);
+                ctx.stroke();
+                ctx.strokeStyle = "#f23645";
                 setLineDash("dash");
                 ctx.beginPath();
-                ctx.moveTo(xStart, yMidA);
-                ctx.lineTo(xEnd, yMidB);
+                ctx.moveTo(x1e, yMidA + dyL);
+                ctx.lineTo(x2e, yMidB + dyR);
                 ctx.stroke();
+                ctx.fillStyle = "#2962ff";
+                ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+                ctx.fillText(pearsonR.toFixed(6), xStart, Math.max(yUpA, yDnA) + 14);
                 ctx.restore();
                 drawn = true;
               }
@@ -665,6 +693,139 @@
         ctx.lineTo(tine1.x + dx * k, tine1.y + dy * k);
         ctx.moveTo(tine2.x, tine2.y);
         ctx.lineTo(tine2.x + dx * k, tine2.y + dy * k);
+        ctx.stroke();
+        break;
+      }
+
+      case "fibchannel": {
+        const c = pts[2] || { x: b.x, y: a.y + 50 };
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
+        const dyOff = c.y - lineYAtC;
+        const lvls = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+        const k = 4000 / (Math.hypot(dx, dy) || 1);
+        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        for (let i = 0; i < lvls.length; i++) {
+          const l = lvls[i];
+          const oy = l * dyOff;
+          const x1 = shape.extendLeft ? a.x - dx * k : a.x;
+          const y1 = (shape.extendLeft ? a.y - dy * k : a.y) + oy;
+          const x2 = shape.extendRight ? b.x + dx * k : b.x;
+          const y2 = (shape.extendRight ? b.y + dy * k : b.y) + oy;
+          if (i < lvls.length - 1 && shape.showFill !== false && fillOp > 0) {
+            const oyNext = lvls[i + 1] * dyOff;
+            ctx.save();
+            ctx.fillStyle = fillCol;
+            ctx.globalAlpha = fillOp * (i % 2 === 0 ? 0.9 : 0.5);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.lineTo(x2, y2 - oy + oyNext);
+            ctx.lineTo(x1, y1 - oy + oyNext);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.fillText(String(l), b.x + 6, b.y + oy + 4);
+        }
+        break;
+      }
+
+      case "fibfan": {
+        const lvls = [0.25, 0.382, 0.5, 0.618, 0.75, 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        ctx.save();
+        setLineDash("dash");
+        ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(dx), Math.abs(dy));
+        ctx.restore();
+        for (const l of lvls) {
+          for (const target of [
+            { x: b.x, y: a.y + dy * l },
+            { x: a.x + dx * l, y: b.y },
+          ]) {
+            const rdx = target.x - a.x;
+            const rdy = target.y - a.y;
+            const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(a.x + rdx * rk, a.y + rdy * rk);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case "fibarcs":
+      case "fibcircles": {
+        const rad = Math.hypot(b.x - a.x, b.y - a.y);
+        const lvls = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+        ctx.save();
+        setLineDash("dash");
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.restore();
+        const isArc = shape.tool === "fibarcs";
+        const startA = b.y >= a.y ? 0 : Math.PI;
+        const endA = b.y >= a.y ? Math.PI : Math.PI * 2;
+        for (const l of lvls) {
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, Math.max(2, rad * l), isArc ? startA : 0, isArc ? endA : Math.PI * 2);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "pitchfan": {
+        const c = pts[2] || { x: b.x, y: b.y + 40 };
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.stroke();
+        for (const f of [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]) {
+          const tx = b.x + (c.x - b.x) * f;
+          const ty = b.y + (c.y - b.y) * f;
+          const rdx = tx - a.x;
+          const rdy = ty - a.y;
+          const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(a.x + rdx * rk, a.y + rdy * rk);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "timecycles": {
+        const step = Math.max(Math.abs(b.x - a.x), 12);
+        const r = step / 2;
+        const startX = Math.min(a.x, b.x) % step;
+        for (let cx = startX; cx < chartRect.width + step; cx += step) {
+          ctx.beginPath();
+          ctx.arc(cx + r, a.y, r, Math.PI, Math.PI * 2);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "sineline": {
+        const period = Math.max(Math.abs(b.x - a.x) * 2, 24);
+        const amp = (b.y - a.y) / 2;
+        const midY = (a.y + b.y) / 2;
+        ctx.beginPath();
+        for (let sx = 0; sx <= chartRect.width; sx += 3) {
+          const phase = ((sx - a.x) / period) * Math.PI * 2 - Math.PI / 2;
+          const sy = midY - amp * Math.sin(phase);
+          if (sx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
         ctx.stroke();
         break;
       }

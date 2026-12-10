@@ -49,9 +49,9 @@ function mapTvControl(el, clientX) {
 
   if (attrs.includes("info-line") || attrs.includes("info line")) return { tool: "infoline" };
   if (attrs.includes("trend-angle") || attrs.includes("trend angle")) return { tool: "trendangle" };
-  if (attrs.includes("horizontal-ray") || attrs.includes("horizontal ray")) return { tool: "hray" };
-  if (attrs.includes("horizontal-line") || attrs.includes("horizontal line")) return { tool: "hline" };
-  if (attrs.includes("vertical-line") || attrs.includes("vertical line")) return { tool: "vline" };
+  if (attrs.includes("horizontal-ray") || attrs.includes("horizontal ray") || attrs.includes("horzray") || attrs.includes("horz-ray")) return { tool: "hray" };
+  if (attrs.includes("horizontal-line") || attrs.includes("horizontal line") || attrs.includes("horzline") || attrs.includes("horz-line")) return { tool: "hline" };
+  if (attrs.includes("vertical-line") || attrs.includes("vertical line") || attrs.includes("vertline") || attrs.includes("vert-line")) return { tool: "vline" };
   if (attrs.includes("cross-line") || attrs.includes("crossline") || attrs.includes("cross line")) return { tool: "cross" };
   if (attrs.includes("extended")) return { tool: "ext" };
   if (attrs.includes("ray")) return { tool: "ray" };
@@ -66,14 +66,21 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("schiff")) return { tool: "schiff" };
   if (attrs.includes("pitchfork")) return { tool: "pitchfork" };
 
-  if (attrs.includes("fib-extension") || attrs.includes("fib extension")) return { tool: "fibext" };
+  if (attrs.includes("fib-extension") || attrs.includes("fib extension") || attrs.includes("fibextension")) return { tool: "fibext" };
+  if (attrs.includes("fib-channel") || attrs.includes("fib channel") || attrs.includes("fibchannel")) return { tool: "fibchannel" };
+  if (attrs.includes("fib speed resistance fan") || attrs.includes("fibspeedresistancefan")) return { tool: "fibfan" };
+  if (attrs.includes("fib speed resistance arcs") || attrs.includes("fibspeedresistancearcs")) return { tool: "fibarcs" };
+  if (attrs.includes("fib circles") || attrs.includes("fibcircles")) return { tool: "fibcircles" };
+  if (attrs.includes("pitchfan")) return { tool: "pitchfan" };
   if (attrs.includes("fib-time") || attrs.includes("fib time")) return { tool: "fibtime" };
-  if (attrs.includes("fib") || attrs.includes("pitchfan")) return { tool: "fibo" };
+  if (attrs.includes("fib")) return { tool: "fibo" };
   if (attrs.includes("gann-fan") || attrs.includes("gann fan")) return { tool: "gannfan" };
   if (attrs.includes("gann")) return { tool: "gannbox" };
 
-  if (attrs.includes("cyclic") || attrs.includes("time cycles")) return { tool: "cyclic" };
-  if (attrs.includes("xabcd") || attrs.includes("cypher") || attrs.includes("abcd") || attrs.includes("head and shoulders") || attrs.includes("three drives") || attrs.includes("elliott") || attrs.includes("sine")) return { tool: "pattern" };
+  if (attrs.includes("time cycles") || attrs.includes("timecycles")) return { tool: "timecycles" };
+  if (attrs.includes("sine")) return { tool: "sineline" };
+  if (attrs.includes("cyclic")) return { tool: "cyclic" };
+  if (attrs.includes("xabcd") || attrs.includes("cypher") || attrs.includes("abcd") || attrs.includes("head and shoulders") || attrs.includes("three drives") || attrs.includes("elliott")) return { tool: "pattern" };
 
   if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
   if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
@@ -233,7 +240,7 @@ function refreshPropBar() {
   }
   propBar.style.display = "flex";
   propColorSwatch.style.background = s.color || state.config.color;
-  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "long", "short"].includes(s.tool);
+  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "fibchannel", "fibfan", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "long", "short"].includes(s.tool);
   propFillBtn.style.display = hasFill ? "inline-flex" : "none";
   propFillSwatch.style.background = s.fillColor || s.color || state.config.fillColor;
   propTextSwatch.style.background = s.textColor || "#d1d4dc";
@@ -449,7 +456,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  const THREE_PT_TOOLS = ["channel", "flatchannel", "disjointchannel", "pitchfork", "schiff", "modschiff", "inside", "fibext", "triangle"];
+  const THREE_PT_TOOLS = ["channel", "flatchannel", "disjointchannel", "fibchannel", "pitchfork", "schiff", "modschiff", "inside", "pitchfan", "fibext", "triangle"];
   if (state.draft) {
     const s = state.draft.shape;
     if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 1) {

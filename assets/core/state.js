@@ -413,6 +413,13 @@
       cross: "LineToolCrossLine",
       fibo: "LineToolFibRetracement",
       fibext: "LineToolFibExtension",
+      fibchannel: "LineToolFibChannel",
+      fibfan: "LineToolFibSpeedResistanceFan",
+      fibarcs: "LineToolFibSpeedResistanceArcs",
+      fibcircles: "LineToolFibCircles",
+      pitchfan: "LineToolPitchfan",
+      sineline: "LineToolSineLine",
+      timecycles: "LineToolTimeCycles",
       box: "LineToolRectangle",
       channel: "LineToolParallelChannel",
       flatchannel: "LineToolFlatBottom",
@@ -827,6 +834,13 @@
     if (s.includes("schiff")) return "schiff";
     if (s.includes("pitchfork")) return "pitchfork";
     if (s.includes("fibextension") || s.includes("trendbasedfibextension")) return "fibext";
+    if (s.includes("fibchannel")) return "fibchannel";
+    if (s.includes("fibspeedresistancefan")) return "fibfan";
+    if (s.includes("fibspeedresistancearcs")) return "fibarcs";
+    if (s.includes("fibcircles")) return "fibcircles";
+    if (s.includes("pitchfan")) return "pitchfan";
+    if (s.includes("sineline")) return "sineline";
+    if (s.includes("timecycles")) return "timecycles";
     if (s.includes("fibtimezone")) return "fibtime";
     if (s.includes("fib")) return "fibo";
     if (s.includes("gannfan")) return "gannfan";
