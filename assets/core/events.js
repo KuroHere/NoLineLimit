@@ -297,7 +297,7 @@ function applyMagnet(x, y, forceMagnet) {
 }
 
 function applyShiftSnap(anchor, x, y, shiftKey, tool) {
-  if (!shiftKey || !["trend", "ray", "ext", "arrow"].includes(tool)) return { x, y };
+  if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) return { x, y };
   const dx = x - anchor.x;
   const dy = y - anchor.y;
   const len = Math.hypot(dx, dy);
@@ -840,7 +840,14 @@ window.addEventListener(
         s.pts[1] = toChartPt(x2, y2);
       } else if (state.drag.mode === "pt") {
         state.magnetSnap = mag.snapped ? { x, y } : null;
-        s.pts[state.drag.ptIdx] = toChartPt(x, y);
+        let nx = x, ny = y;
+        if (s.pts.length >= 2 && (state.drag.ptIdx === 0 || state.drag.ptIdx === 1)) {
+          const anchor = toScreenPt(s.pts[state.drag.ptIdx === 0 ? 1 : 0]);
+          const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
+          nx = snapped.x;
+          ny = snapped.y;
+        }
+        s.pts[state.drag.ptIdx] = toChartPt(nx, ny);
         setChartCursor("grabbing");
       } else if (state.drag.mode === "move") {
         state.magnetSnap = null;
