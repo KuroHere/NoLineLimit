@@ -242,7 +242,7 @@
     ctx.save();
     ctx.font = font;
     const lines = String(raw).split("\n");
-    const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width), 20);
+    const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width), 4);
     ctx.restore();
     const lh = fSize * 1.25;
     const totalH = lines.length * lh;
@@ -258,7 +258,7 @@
     if (lay && lay.vAlign === "middle") {
       ctx.beginPath();
       ctx.rect(-5000, -5000, 10000 + chartRect.width, 10000 + chartRect.height);
-      const padX = 8, padY = 4;
+      const padX = 4, padY = 3;
       const cos = Math.cos(lay.rot), sin = Math.sin(lay.rot);
       const corners = [
         [lay.boxLeft - padX, lay.boxTop - padY],
