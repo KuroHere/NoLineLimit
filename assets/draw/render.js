@@ -938,13 +938,14 @@
         const pBgOp = shape.gannPriceBgOpacity ?? 0.12;
         const tBgOp = shape.gannTimeBgOpacity ?? 0.12;
 
+        const stripRgbaAlpha = (c) => (typeof c === "string" ? c.replace(/^rgba\(\s*(\d+\s*,\s*\d+\s*,\s*\d+)\s*,[^)]+\)$/i, "rgb($1)") : c);
         if (shape.gannPriceBg !== false && pBgOp > 0 && pLvls.length >= 2) {
           for (let i = 0; i < pLvls.length - 1; i++) {
             const l0 = pLvls[i], l1 = pLvls[i + 1];
             const py0 = yStart + l0 * (yEnd - yStart);
             const py1 = yStart + l1 * (yEnd - yStart);
             const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && (shape.gannPriceColors[String(l1)] || shape.gannPriceColors[String(l0)])) || col);
-            ctx.fillStyle = lc;
+            ctx.fillStyle = stripRgbaAlpha(lc);
             ctx.globalAlpha = pBgOp;
             ctx.fillRect(Math.min(x1, x2), Math.min(py0, py1), Math.abs(x2 - x1), Math.abs(py1 - py0));
           }
@@ -955,7 +956,7 @@
             const px0 = x1 + l0 * (x2 - x1);
             const px1 = x1 + l1 * (x2 - x1);
             const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && (shape.gannTimeColors[String(l1)] || shape.gannTimeColors[String(l0)])) || col);
-            ctx.fillStyle = lc;
+            ctx.fillStyle = stripRgbaAlpha(lc);
             ctx.globalAlpha = tBgOp;
             ctx.fillRect(Math.min(px0, px1), Math.min(yStart, yEnd), Math.abs(px1 - px0), Math.abs(yEnd - yStart));
           }
