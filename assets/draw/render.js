@@ -1165,38 +1165,45 @@
       }
 
       case "sector": {
-        const c = pts[2] || { x: b.x, y: b.y + 40 };
-        const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+        const c = pts[2] || { x: b.x + 40, y: b.y };
+        const r1 = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+        const r2 = Math.max(12, Math.hypot(c.x - a.x, c.y - a.y));
         const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
         const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
         const sweep = Math.atan2(Math.sin(ang2 - ang1), Math.cos(ang2 - ang1));
-        const ccw = sweep < 0;
-        if (shape.showFill !== false && fillOp > 0) {
-          ctx.save();
-          ctx.fillStyle = fillCol;
-          ctx.globalAlpha = fillOp;
+        const steps = 36;
+        const buildSectorPath = () => {
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
-          ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const ang = ang1 + sweep * t;
+            const rr = r1 + (r2 - r1) * t;
+            ctx.lineTo(a.x + Math.cos(ang) * rr, a.y + Math.sin(ang) * rr);
+          }
           ctx.closePath();
+        };
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          if (!shape.fillColor) {
+            const grad = ctx.createLinearGradient(b.x, b.y, c.x, c.y);
+            grad.addColorStop(0, "rgba(41, 98, 255, 0.35)");
+            grad.addColorStop(1, "rgba(156, 39, 176, 0.35)");
+            ctx.fillStyle = grad;
+          } else {
+            ctx.fillStyle = fillCol;
+            ctx.globalAlpha = fillOp;
+          }
+          buildSectorPath();
           ctx.fill();
           ctx.restore();
         }
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
-        ctx.closePath();
+        ctx.save();
+        ctx.strokeStyle = shape.color || "#787b86";
+        ctx.lineWidth = shape.lineWidth || 1.5;
+        buildSectorPath();
         ctx.stroke();
-        if (isSelected || isHovered || isDrafting) {
-          ctx.save();
-          ctx.setLineDash([4, 4]);
-          ctx.globalAlpha = 0.55;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(c.x, c.y);
-          ctx.stroke();
-          ctx.restore();
-        }
+        ctx.restore();
         break;
       }
 

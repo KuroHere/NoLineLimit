@@ -660,16 +660,37 @@
     };
 
     const seenNetUrls = new Set();
+    const seenTvShapes = new Map();
+    function logNativeTvShapes() {
+      try {
+        const api = window.TradingViewApi;
+        const chart = api && typeof api.activeChart === "function" ? api.activeChart() : null;
+        if (!chart || typeof chart.getAllShapes !== "function" || typeof chart.getShapeById !== "function") return;
+        for (const item of chart.getAllShapes() || []) {
+          if (!item || !item.id) continue;
+          const sh = chart.getShapeById(item.id);
+          const props = sh && typeof sh.getProperties === "function" ? sh.getProperties() : null;
+          const pts = sh && typeof sh.getPoints === "function" ? sh.getPoints() : null;
+          const sig = JSON.stringify({ n: item.name, pts, props });
+          if (seenTvShapes.get(item.id) === sig) continue;
+          seenTvShapes.set(item.id, sig);
+          nllLog(`TV native [${item.name}] pts=${pts ? pts.length : 0} props=${JSON.stringify(props || {}).slice(0, 700)}`);
+        }
+      } catch {}
+    }
     if (origFetch) {
       window.fetch = function (input, init) {
         const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
-        const method = (init && init.method) || (typeof Request !== "undefined" && input instanceof Request && input.method) || "GET";
+        const method = ((init && init.method) || (typeof Request !== "undefined" && input instanceof Request && input.method) || "GET").toUpperCase();
         captureStorageParams(reqUrl);
         const auth =
           extractAuthFromHeaders(init && init.headers) ||
           (typeof Request !== "undefined" && input instanceof Request ? extractAuthFromHeaders(input.headers) : "");
         if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
+        if (method === "PUT" && reqUrl.includes("/sources")) {
+          setTimeout(logNativeTvShapes, 250);
+        }
         if (isTplUrl(reqUrl)) {
           const shortUrl = reqUrl.slice(0, 160);
           if (!seenNetUrls.has(shortUrl)) {
