@@ -1,0 +1,235 @@
+use crate::state::{save_launcher_config, ReleaseInfo, SharedState};
+#[cfg(target_os = "windows")]
+use crate::state::hidden_cmd;
+use serde_json::Value;
+#[cfg(not(target_os = "windows"))]
+use std::process::Command;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
+
+pub fn parse_semver(tag: &str) -> (u64, u64, u64) {
+    let clean = tag.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn expected_asset_names() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        return &["NoLineLimit.exe", "NoLineLimit-windows-x86_64.exe"];
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        return &["NoLineLimit-macos-arm64", "NoLineLimit"];
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        return &["NoLineLimit-macos-x86_64", "NoLineLimit"];
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return &["NoLineLimit-linux-x86_64", "NoLineLimit"];
+    }
+    #[allow(unreachable_code)]
+    &[]
+}
+
+pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
+    let saved_stamp = {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.update_checking || st.update_downloading {
+            return;
+        }
+        st.update_checking = true;
+        st.update_error = None;
+        if manual {
+            st.push_log("Checking GitHub Releases for updates...");
+        } else {
+            st.wake_ui();
+        }
+        st.config.last_release_stamp.clone()
+    };
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            return;
+        };
+        let res: Result<ReleaseInfo, String> = rt.block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .map_err(|e| e.to_string())?;
+            let resp = client
+                .get("https://api.github.com/repos/KuroHere/NoLineLimit/releases/latest")
+                .header("User-Agent", "NoLineLimit")
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("HTTP {}", resp.status()));
+            }
+            let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+            let tag_name = val.get("tag_name").and_then(|v| v.as_str()).unwrap_or("v0.1.0").to_string();
+            let body = val.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let published_at = val
+                .get("published_at")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .chars()
+                .take(10)
+                .collect::<String>();
+
+            let mut asset_url = String::new();
+            let mut asset_stamp = String::new();
+            if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
+                for want in expected_asset_names() {
+                    if let Some(a) = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(*want)) {
+                        asset_url = a.get("browser_download_url").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                        asset_stamp = a.get("updated_at").and_then(|u| u.as_str()).unwrap_or("").to_string();
+                        break;
+                    }
+                }
+            }
+
+            let cur_ver = parse_semver(env!("CARGO_PKG_VERSION"));
+            let rem_ver = parse_semver(&tag_name);
+            let update_available = if rem_ver > cur_ver {
+                true
+            } else if rem_ver == cur_ver && !saved_stamp.is_empty() && !asset_stamp.is_empty() {
+                asset_stamp != saved_stamp
+            } else {
+                false
+            };
+
+            Ok(ReleaseInfo {
+                tag_name,
+                body,
+                published_at,
+                asset_url,
+                asset_stamp,
+                update_available,
+            })
+        });
+
+        if let Ok(mut st) = shared.lock() {
+            st.update_checking = false;
+            match res {
+                Ok(info) => {
+                    if st.config.last_release_stamp.is_empty() && !info.asset_stamp.is_empty() {
+                        st.config.last_release_stamp = info.asset_stamp.clone();
+                        save_launcher_config(&st.config);
+                    }
+                    if info.update_available {
+                        st.push_log(format!("Update available: {}", info.tag_name));
+                    } else if manual {
+                        st.push_log(format!("Up to date ({})", info.tag_name));
+                    }
+                    st.update_info = Some(info);
+                }
+                Err(e) => {
+                    st.update_error = Some(e.clone());
+                    if manual {
+                        st.push_log(format!("Update check failed: {e}"));
+                    }
+                }
+            }
+            st.wake_ui();
+        }
+    });
+}
+
+pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String, asset_stamp: String) {
+    if asset_url.is_empty() {
+        return;
+    }
+    {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.update_downloading {
+            return;
+        }
+        st.update_downloading = true;
+        st.update_error = None;
+        st.push_log("Downloading update...");
+    }
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            return;
+        };
+        let sh_inner = Arc::clone(&shared);
+        let res: Result<(), String> = rt.block_on(async move {
+            let cur_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let new_exe = if cfg!(target_os = "windows") {
+                std::env::temp_dir().join("NoLineLimit_update.exe")
+            } else {
+                std::env::temp_dir().join("NoLineLimit_update")
+            };
+
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(120))
+                .build()
+                .map_err(|e| e.to_string())?;
+            let resp = client
+                .get(&asset_url)
+                .header("User-Agent", "NoLineLimit")
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("Download HTTP {}", resp.status()));
+            }
+            let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&new_exe, &bytes).await.map_err(|e| e.to_string())?;
+
+            if let Ok(mut st) = sh_inner.lock() {
+                if !asset_stamp.is_empty() {
+                    st.config.last_release_stamp = asset_stamp.clone();
+                    save_launcher_config(&st.config);
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let cur_s = cur_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
+                let new_s = new_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
+                let ps_script = format!(
+                    "for ($i=0; $i -lt 20; $i++) {{ try {{ Move-Item -Force '{new_s}' '{cur_s}' -ErrorAction Stop; Start-Process '{cur_s}'; break }} catch {{ Start-Sleep -Milliseconds 250 }} }}"
+                );
+                hidden_cmd("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+                std::process::exit(0);
+            }
+
+            #[cfg(not(target_os = "windows"))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = std::fs::metadata(&new_exe).map_err(|e| e.to_string())?.permissions();
+                perms.set_mode(0o755);
+                std::fs::set_permissions(&new_exe, perms).map_err(|e| e.to_string())?;
+                std::fs::rename(&new_exe, &cur_exe).map_err(|e| e.to_string())?;
+                Command::new(&cur_exe).spawn().map_err(|e| e.to_string())?;
+                std::process::exit(0);
+            }
+
+            #[allow(unreachable_code)]
+            Ok(())
+        });
+
+        if let Err(e) = res {
+            if let Ok(mut st) = shared.lock() {
+                st.update_downloading = false;
+                st.update_error = Some(e.clone());
+                st.push_log(format!("Update failed: {e}"));
+            }
+        }
+    });
+}
