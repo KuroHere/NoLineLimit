@@ -37,6 +37,8 @@ function mapTvControl(el, clientX) {
     .toLowerCase();
 
   if (attrs.includes("stay-in-drawing") || attrs.includes("stay in drawing")) return { action: "stay" };
+  if (attrs.includes("strong-magnet") || attrs.includes("strong magnet")) return { action: "magnetStrong" };
+  if (attrs.includes("weak-magnet") || attrs.includes("weak magnet")) return { action: "magnetWeak" };
   if (attrs.includes("magnet")) return { action: "magnet" };
   if (attrs.includes("lock-all") || attrs.includes("lock all drawing") || attrs.includes("lock drawings")) return { action: "lockAll" };
   if (attrs.includes("hide-all") || attrs.includes("hide all drawing")) return { action: "hideAll" };
@@ -117,9 +119,26 @@ function handleTvToolbarEvent(e) {
     }
     return;
   }
+  if (mapped.action === "magnetWeak") {
+    if (e.type === "click" || e.type === "pointerdown") {
+      state.magnet = true;
+      state.magnetMode = "weak";
+      refreshStatus();
+    }
+    return;
+  }
+  if (mapped.action === "magnetStrong") {
+    if (e.type === "click" || e.type === "pointerdown") {
+      state.magnet = true;
+      state.magnetMode = "strong";
+      refreshStatus();
+    }
+    return;
+  }
   if (mapped.action === "magnet") {
     if (e.type === "pointerdown") {
       state.magnet = !state.magnet;
+      if (!state.magnetMode) state.magnetMode = "weak";
       refreshStatus();
     }
     return;
@@ -178,7 +197,7 @@ function selectTool(id) {
 function refreshStatus() {
   const toolLabel = state.nativeTvMode ? "TradingView" : trTool(state.tool);
   const flags = [];
-  if (state.magnet) flags.push(tr("magnetBadge"));
+  if (state.magnet) flags.push(state.magnetMode === "strong" ? "Strong Magnet" : tr("magnetBadge"));
   if (state.config.stayInDrawingMode) flags.push(tr("stayBadge"));
   if (state.config.lockAll) flags.push(tr("lockedBadge"));
   if (state.drawingsHidden) flags.push(tr("hiddenBadge"));
@@ -226,16 +245,20 @@ function clampToChart(x, y) {
 
 function applyMagnet(x, y, forceMagnet) {
   if (!state.magnet && !forceMagnet) return { x, y, snapped: false };
+  const isStrong = (state.magnet && state.magnetMode === "strong") || (!state.magnet && forceMagnet);
   let bestX = x;
   let bestY = y;
   let snapped = false;
   const ohlc = magnetPoint(x, y);
   if (ohlc) {
-    bestX = ohlc.x;
-    bestY = ohlc.y;
-    snapped = true;
+    const d = Math.hypot(ohlc.x - x, ohlc.y - y);
+    if (isStrong || d <= 28) {
+      bestX = ohlc.x;
+      bestY = ohlc.y;
+      snapped = true;
+    }
   }
-  let bestPtDist = 12;
+  let bestPtDist = isStrong ? 16 : 10;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
     for (const p of s.pts) {
