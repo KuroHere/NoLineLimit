@@ -8,7 +8,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=for-the-badge)
-![Windows](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-2962FF?style=for-the-badge)
 
 </div>
@@ -30,24 +30,33 @@
 https://github.com/user-attachments/assets/0ef28c39-309e-409c-8c5a-af0e3975793a
 
 ## Features
-- **Native Toolbar & Shortcut Sync**: Pick tools directly from TradingView's left drawing bar (or shortcuts like `Alt+T`, `Alt+H`, `Alt+F`), and draw onto the local `<canvas>` overlay.
-- **Unlimited Local Storage**: Drawings are saved per ticker in `tv-drawings.json` + `localStorage` — no 30-drawing cap.
-- **Full Toolset**: Trendline, Ray, Extended, Arrow, H-Line, H-Ray, V-Line, Cross, Box (50% midline), Parallel Channel, Fibonacci OTE, Long/Short R:R, Measure (% & Price), Brush, Path, Text, Eraser.
-- **Live Chart Sync**: Reads TradingView's Price Axis ticks and tracks pan/zoom/resize across Candles, Heikin Ashi, Line, Area, Renko, and Bar charts.
+- **Native Toolbar & Shortcut Sync**: Select tools from TradingView's left drawing bar or favorites bar (and use native shortcuts like `Alt+T`, `Alt+H`, `Alt+F`) to draw directly on the local `<canvas>` overlay.
+- **Local Storage & Cloud Template Sync**: Save unlimited drawings per ticker in `tv-drawings.json` and `localStorage`, and sync your saved TradingView drawing templates automatically.
+- **Complete TradingView Drawing Suite**:
+  - **Lines, Channels & Pitchforks**: Trend lines, rays, extended lines, parallel/flat/disjoint channels, Linear Regression Trend, and Standard/Schiff/Inside Pitchforks.
+  - **Fib, Gann & Cycles**: Retracements, extensions, fans, arcs, circles, spirals, wedges, Gann boxes/squares/fans, and time/sine cycles.
+  - **Shapes, Harmonic & Elliott Waves**: Geometric shapes, Sector, Path/Brush/Highlighter, XABCD/Cypher/ABCD/Head & Shoulders/Three Drives, and Elliott Wave impulse/correction/combo tools.
+  - **Trading, Volume & Measurers**: Long/Short R:R, Position Forecast, Anchored VWAP (with standard deviation bands), Fixed Range & Anchored Volume Profile, Bars Pattern, Ghost Feed, and price/date range measurers.
+- **Precision & Desktop Integration**: Weak and Strong Magnet snapping, `Shift` angle and 1-candle horizontal snapping, real-time inline text editing, background tray mode with OS autostart, and an in-app GitHub Releases updater.
+- **Live Chart Sync**: Tracks TradingView's price scale and time axis smoothly across zoom, pan, resize, and timeframe changes.
 
-## Setup & Run (Windows)
-1. Install Rust if not installed yet:
-   ```powershell
-   winget install Rustlang.Rustup
-   ```
-2. Launch TradingView Desktop (or Chrome/Edge) with CDP enabled:
-   ```powershell
-   # Chrome (isolated profile)
-   & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\NoLineLimit_Chrome" "https://www.tradingview.com/chart/"
-   ```
-3. Build and run the injector:
+## Download & Run
+### Option 1: Prebuilt Binary (Recommended)
+1. Download the binary for your OS from [GitHub Releases](https://github.com/KuroHere/NoLineLimit/releases/latest):
+   - **Windows**: `NoLineLimit.exe`
+   - **macOS (Apple Silicon / Intel)**: `NoLineLimit-macos-arm64` / `NoLineLimit-macos-x86_64`
+   - **Linux**: `NoLineLimit-linux-x86_64`
+2. Run `NoLineLimit` (on Windows, if TradingView Desktop was already open without remote debugging, click **Restart (Debug)** once inside the launcher).
+
+### Option 2: Build from Source
+1. Install Rust via [rustup.rs](https://rustup.rs) (or `winget install Rustlang.Rustup` on Windows).
+2. Build and run:
    ```powershell
    cargo run --release
+   ```
+3. Optional — launch Chrome/Edge manually with CDP enabled for TradingView Web:
+   ```powershell
+   & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\NoLineLimit_Chrome" "https://www.tradingview.com/chart/"
    ```
 
 ---
