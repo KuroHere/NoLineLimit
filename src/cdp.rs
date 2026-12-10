@@ -172,6 +172,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
             let mut auto_launched = false;
             let mut auto_restarted_for_session = false;
+            let mut last_connected_at: Option<std::time::Instant> = None;
 
             loop {
                 let (port, auto_inject, auto_launch_tv, is_launching) = {
@@ -183,7 +184,9 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
 
                 if let Ok(resp) = client.get(&endpoint).send().await {
                     connected_now = true;
+                    auto_launched = true;
                     auto_restarted_for_session = false;
+                    last_connected_at = Some(std::time::Instant::now());
                     if let Ok(mut st) = shared.lock() {
                         if !st.cdp_reachable {
                             st.cdp_reachable = true;
@@ -218,13 +221,16 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     if !tv_running {
                         auto_restarted_for_session = false;
                     }
-                    if !is_launching && auto_inject && tv_running {
+                    let recently_disconnected = last_connected_at
+                        .map(|t| t.elapsed() < Duration::from_secs(12))
+                        .unwrap_or(false);
+                    if !is_launching && auto_inject && tv_running && !recently_disconnected {
                         if !auto_restarted_for_session {
                             auto_restarted_for_session = true;
                             auto_launched = true;
                             spawn_launch_tradingview(Arc::clone(&shared), port, true, "Auto-restarted");
                         }
-                    } else if !is_launching && auto_launch_tv && !auto_launched {
+                    } else if !is_launching && auto_launch_tv && !auto_launched && !tv_running {
                         auto_launched = true;
                         auto_restarted_for_session = true;
                         spawn_launch_tradingview(Arc::clone(&shared), port, false, "Auto-launched");
