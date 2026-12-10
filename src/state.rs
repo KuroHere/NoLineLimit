@@ -63,8 +63,8 @@ impl SharedState {
     pub fn push_log(&mut self, msg: impl Into<String>) {
         let line = format!("[{}] {}", local_hms(), msg.into());
         self.logs.push(line);
-        if self.logs.len() > 40 {
-            let excess = self.logs.len() - 40;
+        if self.logs.len() > 200 {
+            let excess = self.logs.len() - 200;
             self.logs.drain(0..excess);
         }
         self.wake_ui();

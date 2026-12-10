@@ -537,9 +537,11 @@ impl NoLineLimitApp {
                 .rounding(8.0)
                 .inner_margin(9.0)
                 .show(ui, |ui| {
+                    let log_h = ui.available_height().max(130.0);
                     egui::ScrollArea::vertical()
-                        .max_height(82.0)
-                        .auto_shrink([false, true])
+                        .min_scrolled_height(log_h)
+                        .max_height(log_h)
+                        .auto_shrink([false, false])
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
                             ui.set_max_width(ui.available_width());
@@ -551,11 +553,10 @@ impl NoLineLimitApp {
                                 );
                             } else {
                                 for line in logs {
-                                    ui.horizontal(|ui| {
-                                        let (dr, _) = ui.allocate_exact_size(egui::vec2(6.0, 12.0), egui::Sense::hover());
+                                    ui.horizontal_top(|ui| {
+                                        let (dr, _) = ui.allocate_exact_size(egui::vec2(6.0, 14.0), egui::Sense::hover());
                                         ui.painter().circle_filled(dr.center(), 2.3, egui::Color32::from_rgb(59, 130, 246));
-                                        ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202))).truncate())
-                                            .on_hover_text(line);
+                                        ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202))).wrap());
                                     });
                                 }
                             }

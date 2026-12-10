@@ -41,7 +41,7 @@ fn main() -> eframe::Result<()> {
     spawn_check_updates(Arc::clone(&shared), false);
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([464.0, 678.0])
+        .with_inner_size([464.0, 748.0])
         .with_min_inner_size([430.0, 620.0])
         .with_visible(!start_hidden)
         .with_title("NoLineLimit");
