@@ -415,6 +415,13 @@
       fibext: "LineToolFibExtension",
       box: "LineToolRectangle",
       channel: "LineToolParallelChannel",
+      flatchannel: "LineToolFlatBottom",
+      disjointchannel: "LineToolDisjointAngle",
+      regression: "LineToolRegressionTrend",
+      pitchfork: "LineToolPitchfork",
+      schiff: "LineToolSchiffPitchfork",
+      modschiff: "LineToolSchiffPitchfork2",
+      inside: "LineToolInsidePitchfork",
       gannbox: "LineToolGannSquare",
       long: "LineToolRiskRewardLong",
       short: "LineToolRiskRewardShort",
@@ -811,7 +818,13 @@
     if (s.includes("extended") || s === "linetoolextended") return "ext";
     if (s.includes("linetoolray") || s === "ray") return "ray";
     if (s.includes("trendline")) return "trend";
-    if (s.includes("parallelchannel") || s.includes("regression") || s.includes("disjoint") || s.includes("flattop")) return "channel";
+    if (s.includes("flattop") || s.includes("flatbottom") || s.includes("flatchannel")) return "flatchannel";
+    if (s.includes("disjoint")) return "disjointchannel";
+    if (s.includes("regression")) return "regression";
+    if (s.includes("parallelchannel")) return "channel";
+    if (s.includes("modifiedschiff") || s.includes("schiffpitchfork2") || s.includes("modschiff")) return "modschiff";
+    if (s.includes("insidepitchfork") || s === "inside") return "inside";
+    if (s.includes("schiff")) return "schiff";
     if (s.includes("pitchfork")) return "pitchfork";
     if (s.includes("fibextension") || s.includes("trendbasedfibextension")) return "fibext";
     if (s.includes("fibtimezone")) return "fibtime";

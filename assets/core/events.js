@@ -57,7 +57,13 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("ray")) return { tool: "ray" };
   if (attrs.includes("trendline") || attrs.includes("trend-line") || attrs.includes("trend line")) return { tool: "trend" };
 
-  if (attrs.includes("parallel-channel") || attrs.includes("parallel channel") || attrs.includes("regression") || attrs.includes("disjoint") || attrs.includes("flat top") || attrs.includes("flat-top")) return { tool: "channel" };
+  if (attrs.includes("flat top") || attrs.includes("flat-top") || attrs.includes("flatbottom")) return { tool: "flatchannel" };
+  if (attrs.includes("disjoint")) return { tool: "disjointchannel" };
+  if (attrs.includes("regression")) return { tool: "regression" };
+  if (attrs.includes("parallel-channel") || attrs.includes("parallel channel")) return { tool: "channel" };
+  if (attrs.includes("modified schiff") || attrs.includes("modified-schiff") || attrs.includes("schiffpitchfork2")) return { tool: "modschiff" };
+  if (attrs.includes("inside pitchfork") || attrs.includes("inside-pitchfork")) return { tool: "inside" };
+  if (attrs.includes("schiff")) return { tool: "schiff" };
   if (attrs.includes("pitchfork")) return { tool: "pitchfork" };
 
   if (attrs.includes("fib-extension") || attrs.includes("fib extension")) return { tool: "fibext" };
@@ -227,7 +233,7 @@ function refreshPropBar() {
   }
   propBar.style.display = "flex";
   propColorSwatch.style.background = s.color || state.config.color;
-  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "fibo", "fibext", "gannbox", "pitchfork", "long", "short"].includes(s.tool);
+  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "long", "short"].includes(s.tool);
   propFillBtn.style.display = hasFill ? "inline-flex" : "none";
   propFillSwatch.style.background = s.fillColor || s.color || state.config.fillColor;
   propTextSwatch.style.background = s.textColor || "#d1d4dc";
@@ -443,7 +449,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  const THREE_PT_TOOLS = ["channel", "pitchfork", "fibext", "triangle"];
+  const THREE_PT_TOOLS = ["channel", "flatchannel", "disjointchannel", "pitchfork", "schiff", "modschiff", "inside", "fibext", "triangle"];
   if (state.draft) {
     const s = state.draft.shape;
     if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 1) {
@@ -774,7 +780,7 @@ window.addEventListener(
       if (Math.hypot(e.clientX - state.draft.startX, e.clientY - state.draft.startY) > 6) {
         state.draft.moved = true;
       }
-      if (["channel", "pitchfork", "fibext", "triangle"].includes(s.tool) && state.draft.step === 2) {
+      if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 2) {
         s.pts[2] = toChartPt(x, y);
       } else {
         const anchor = toScreenPt(s.pts[0]);
@@ -873,7 +879,7 @@ window.addEventListener(
       refreshPropBar();
       return;
     }
-    if (state.draft && state.draft.moved && !["channel", "pitchfork", "fibext", "triangle"].includes(state.draft.shape.tool)) {
+    if (state.draft && state.draft.moved && !THREE_PT_TOOLS.includes(state.draft.shape.tool)) {
       state.draft = null;
       saveDb();
       refreshStatus();

@@ -169,23 +169,141 @@
         break;
       }
 
-      case "channel": {
-        const dyOff = pts[2] ? pts[2].y - a.y : 50;
+      case "channel":
+      case "flatchannel":
+      case "disjointchannel": {
+        const c = pts[2] || { x: b.x, y: a.y + 50 };
+        const dy = b.y - a.y;
+        const p2a = { x: a.x, y: shape.tool === "channel" ? a.y + (c.y - a.y) : c.y };
+        const p2b = {
+          x: b.x,
+          y: shape.tool === "channel" ? b.y + (c.y - a.y) : shape.tool === "flatchannel" ? c.y : c.y - dy,
+        };
+        const dx = b.x - a.x;
+        const len1 = Math.hypot(dx, dy) || 1;
+        const len2 = Math.hypot(p2b.x - p2a.x, p2b.y - p2a.y) || 1;
+        const k1 = 4000 / len1;
+        const k2 = 4000 / len2;
+        const l1a = shape.extendLeft ? { x: a.x - dx * k1, y: a.y - dy * k1 } : a;
+        const l1b = shape.extendRight ? { x: b.x + dx * k1, y: b.y + dy * k1 } : b;
+        const l2a = shape.extendLeft ? { x: p2a.x - (p2b.x - p2a.x) * k2, y: p2a.y - (p2b.y - p2a.y) * k2 } : p2a;
+        const l2b = shape.extendRight ? { x: p2b.x + (p2b.x - p2a.x) * k2, y: p2b.y + (p2b.y - p2a.y) * k2 } : p2b;
+
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          ctx.beginPath();
+          ctx.moveTo(l1a.x, l1a.y);
+          ctx.lineTo(l1b.x, l1b.y);
+          ctx.lineTo(l2b.x, l2b.y);
+          ctx.lineTo(l2a.x, l2a.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.moveTo(a.x, a.y + dyOff);
-        ctx.lineTo(b.x, b.y + dyOff);
+        ctx.moveTo(l1a.x, l1a.y);
+        ctx.lineTo(l1b.x, l1b.y);
+        ctx.moveTo(l2a.x, l2a.y);
+        ctx.lineTo(l2b.x, l2b.y);
         ctx.stroke();
-        ctx.fillStyle = fillCol;
-        ctx.globalAlpha = fillOp;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.lineTo(b.x, b.y + dyOff);
-        ctx.lineTo(a.x, a.y + dyOff);
-        ctx.closePath();
-        ctx.fill();
+        if (shape.showMidline !== false) {
+          ctx.save();
+          setLineDash("dash");
+          ctx.beginPath();
+          ctx.moveTo((l1a.x + l2a.x) / 2, (l1a.y + l2a.y) / 2);
+          ctx.lineTo((l1b.x + l2b.x) / 2, (l1b.y + l2b.y) / 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case "regression": {
+        const tv = frameTv || tvChart();
+        let drawn = false;
+        if (tv && shape.pts[0]?.time != null && shape.pts[1]?.time != null) {
+          const i0 = tv.ts.timePointToIndex(shape.pts[0].time);
+          const i1 = tv.ts.timePointToIndex(shape.pts[1].time);
+          if (i0 != null && i1 != null) {
+            const sIdx = Math.min(i0, i1);
+            const eIdx = Math.max(i0, i1);
+            const xs = [];
+            const ys = [];
+            for (let idx = sIdx; idx <= eIdx; idx++) {
+              const bar = tv.series.bars().valueAt(idx);
+              if (bar && typeof bar[4] === "number") {
+                xs.push(idx - sIdx);
+                ys.push(bar[4]);
+              }
+            }
+            if (xs.length >= 2) {
+              const n = xs.length;
+              let sx = 0, sy = 0, sxx = 0, sxy = 0;
+              for (let i = 0; i < n; i++) {
+                sx += xs[i];
+                sy += ys[i];
+                sxx += xs[i] * xs[i];
+                sxy += xs[i] * ys[i];
+              }
+              const denom = n * sxx - sx * sx;
+              const slope = denom ? (n * sxy - sx * sy) / denom : 0;
+              const intercept = (sy - slope * sx) / n;
+              let sqErr = 0;
+              for (let i = 0; i < n; i++) {
+                const err = ys[i] - (slope * xs[i] + intercept);
+                sqErr += err * err;
+              }
+              const sigma = Math.sqrt(sqErr / n) * 2;
+              const pA = intercept;
+              const pB = slope * (eIdx - sIdx) + intercept;
+              const xStart = tv.ts.indexToCoordinate(sIdx);
+              const xEnd = tv.ts.indexToCoordinate(eIdx);
+              const yMidA = tv.ps.priceToCoordinate(pA, tv.fv);
+              const yMidB = tv.ps.priceToCoordinate(pB, tv.fv);
+              const yUpA = tv.ps.priceToCoordinate(pA + sigma, tv.fv);
+              const yUpB = tv.ps.priceToCoordinate(pB + sigma, tv.fv);
+              const yDnA = tv.ps.priceToCoordinate(pA - sigma, tv.fv);
+              const yDnB = tv.ps.priceToCoordinate(pB - sigma, tv.fv);
+              if ([xStart, xEnd, yMidA, yMidB, yUpA, yUpB, yDnA, yDnB].every(Number.isFinite)) {
+                if (shape.showFill !== false && fillOp > 0) {
+                  ctx.save();
+                  ctx.fillStyle = fillCol;
+                  ctx.globalAlpha = fillOp;
+                  ctx.beginPath();
+                  ctx.moveTo(xStart, yUpA);
+                  ctx.lineTo(xEnd, yUpB);
+                  ctx.lineTo(xEnd, yDnB);
+                  ctx.lineTo(xStart, yDnA);
+                  ctx.closePath();
+                  ctx.fill();
+                  ctx.restore();
+                }
+                ctx.beginPath();
+                ctx.moveTo(xStart, yUpA);
+                ctx.lineTo(xEnd, yUpB);
+                ctx.moveTo(xStart, yDnA);
+                ctx.lineTo(xEnd, yDnB);
+                ctx.stroke();
+                ctx.save();
+                setLineDash("dash");
+                ctx.beginPath();
+                ctx.moveTo(xStart, yMidA);
+                ctx.lineTo(xEnd, yMidB);
+                ctx.stroke();
+                ctx.restore();
+                drawn = true;
+              }
+            }
+          }
+        }
+        if (!drawn) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
         break;
       }
 
@@ -502,21 +620,51 @@
         break;
       }
 
-      case "pitchfork": {
+      case "pitchfork":
+      case "schiff":
+      case "modschiff":
+      case "inside": {
         const c = pts[2] || { x: b.x, y: b.y + 40 };
-        const mx = (b.x + c.x) / 2, my = (b.y + c.y) / 2;
-        const dx = mx - a.x, dy = my - a.y;
+        let origin = a;
+        let tine1 = b;
+        let tine2 = c;
+        let mid = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+        if (shape.tool === "schiff") {
+          origin = { x: a.x, y: (a.y + b.y) / 2 };
+        } else if (shape.tool === "modschiff") {
+          origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        } else if (shape.tool === "inside") {
+          origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          tine1 = a;
+          tine2 = b;
+          mid = c;
+        }
+        const dx = mid.x - origin.x;
+        const dy = mid.y - origin.y;
         const len = Math.hypot(dx, dy) || 1;
         const k = 4000 / len;
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(tine1.x, tine1.y);
+          ctx.lineTo(tine1.x + dx * k, tine1.y + dy * k);
+          ctx.lineTo(tine2.x + dx * k, tine2.y + dy * k);
+          ctx.lineTo(tine2.x, tine2.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(c.x, c.y);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(mx + dx * k, my + dy * k);
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x + dx * k, b.y + dy * k);
-        ctx.moveTo(c.x, c.y);
-        ctx.lineTo(c.x + dx * k, c.y + dy * k);
+        ctx.moveTo(tine1.x, tine1.y);
+        ctx.lineTo(tine2.x, tine2.y);
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(mid.x + dx * k, mid.y + dy * k);
+        ctx.moveTo(tine1.x, tine1.y);
+        ctx.lineTo(tine1.x + dx * k, tine1.y + dy * k);
+        ctx.moveTo(tine2.x, tine2.y);
+        ctx.lineTo(tine2.x + dx * k, tine2.y + dy * k);
         ctx.stroke();
         break;
       }

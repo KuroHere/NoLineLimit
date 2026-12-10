@@ -85,6 +85,38 @@
     if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
     if (shape.tool === "cross") return Math.abs(sx - a.x) < 8 || Math.abs(sy - a.y) < 8;
     if (["text", "callout", "pricelabel", "arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
+    if (["channel", "flatchannel", "disjointchannel"].includes(shape.tool)) {
+      const c = pts[2] || { x: b.x, y: a.y + 50 };
+      const dy = b.y - a.y;
+      const p2a = { x: a.x, y: shape.tool === "channel" ? a.y + (c.y - a.y) : c.y };
+      const p2b = { x: b.x, y: shape.tool === "channel" ? b.y + (c.y - a.y) : shape.tool === "flatchannel" ? c.y : c.y - dy };
+      if (distToSegment(sx, sy, a.x, a.y, b.x, b.y) < 8 || distToSegment(sx, sy, p2a.x, p2a.y, p2b.x, p2b.y) < 8) return true;
+      const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
+      const minY = Math.min(a.y, b.y, p2a.y, p2b.y), maxY = Math.max(a.y, b.y, p2a.y, p2b.y);
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (shape.tool === "regression") {
+      const minX = Math.min(a.x, b.x) - 6, maxX = Math.max(a.x, b.x) + 6;
+      const minY = Math.min(a.y, b.y) - 40, maxY = Math.max(a.y, b.y) + 40;
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (["pitchfork", "schiff", "modschiff", "inside"].includes(shape.tool)) {
+      const c = pts[2] || { x: b.x, y: b.y + 40 };
+      let origin = a, tine1 = b, tine2 = c, mid = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+      if (shape.tool === "schiff") origin = { x: a.x, y: (a.y + b.y) / 2 };
+      else if (shape.tool === "modschiff") origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      else if (shape.tool === "inside") {
+        origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        tine1 = a; tine2 = b; mid = c;
+      }
+      const dx = mid.x - origin.x, dy = mid.y - origin.y;
+      const k = 4000 / (Math.hypot(dx, dy) || 1);
+      if (distToSegment(sx, sy, tine1.x, tine1.y, tine2.x, tine2.y) < 8) return true;
+      if (distToSegment(sx, sy, origin.x, origin.y, mid.x + dx * k, mid.y + dy * k) < 8) return true;
+      if (distToSegment(sx, sy, tine1.x, tine1.y, tine1.x + dx * k, tine1.y + dy * k) < 8) return true;
+      if (distToSegment(sx, sy, tine2.x, tine2.y, tine2.x + dx * k, tine2.y + dy * k) < 8) return true;
+      return false;
+    }
     if (shape.tool === "ray" || shape.tool === "ext") {
       const dx = b.x - a.x;
       const dy = b.y - a.y;

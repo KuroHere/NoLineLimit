@@ -174,7 +174,13 @@
     if (n.includes("extended")) return "ext";
     if (n.includes("ray")) return "ray";
     if (n.includes("trend_line")) return "trend";
-    if (n.includes("parallel_channel") || n.includes("regression") || n.includes("disjoint") || n.includes("flat")) return "channel";
+    if (n.includes("flat")) return "flatchannel";
+    if (n.includes("disjoint")) return "disjointchannel";
+    if (n.includes("regression")) return "regression";
+    if (n.includes("parallel_channel")) return "channel";
+    if (n.includes("schiff_pitchfork_2") || n.includes("modified_schiff")) return "modschiff";
+    if (n.includes("inside_pitchfork")) return "inside";
+    if (n.includes("schiff")) return "schiff";
     if (n.includes("pitchfork")) return "pitchfork";
     if (n.includes("fib_trend_ext") || n.includes("fib_extension")) return "fibext";
     if (n.includes("fib_time")) return "fibtime";
