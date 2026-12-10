@@ -194,14 +194,20 @@
     return null;
   }
 
+  function parseRgba(c) {
+    if (typeof c !== "string") return null;
+    const m = c.trim().match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/i);
+    if (!m) return null;
+    return { rgb: `rgb(${m[1]}, ${m[2]}, ${m[3]})`, alpha: Math.max(0, Math.min(1, parseFloat(m[4]))) };
+  }
+
   function hasRgbaAlphaZero(c) {
-    if (typeof c !== "string") return false;
-    const m = c.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)$/i);
-    return m ? parseFloat(m[1]) === 0 : false;
+    const p = parseRgba(c);
+    return p ? p.alpha === 0 : false;
   }
 
   function hasRgbaExplicitAlpha(c) {
-    return typeof c === "string" && /^rgba\(/i.test(c.trim());
+    return !!parseRgba(c);
   }
 
   function tvPropsToOverlayProps(obj, toolId) {
@@ -210,10 +216,11 @@
     const mainCol = obj.linecolor || obj.color || obj.borderColor;
     if (mainCol) p.color = mainCol;
     const bgCol = obj.backgroundColor || obj.fillColor;
-    if (bgCol) p.fillColor = bgCol;
+    const bgRgba = parseRgba(bgCol);
+    if (bgCol) p.fillColor = bgRgba ? bgRgba.rgb : bgCol;
     if (typeof obj.fillBackground === "boolean") p.showFill = obj.fillBackground;
     if (obj.fillBackground === false) p.fillOpacity = 0;
-    else if (hasRgbaExplicitAlpha(bgCol)) p.fillOpacity = 1;
+    else if (bgRgba) p.fillOpacity = bgRgba.alpha;
     else if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
     else if (obj.fillBackground === true) p.fillOpacity = 0.2;
     if (typeof obj.showBorder === "boolean") {
@@ -318,7 +325,10 @@
       }
       if (pl.length) {
         p.gannPriceLevels = pl;
-        if (Object.keys(pc).length) p.gannPriceColors = pc;
+        if (Object.keys(pc).length) {
+          p.gannPriceColors = pc;
+          if (Object.values(pc).some(hasRgbaExplicitAlpha)) p.gannPriceBgOpacity = 1;
+        }
       }
       const tl = [];
       const tc = {};
@@ -339,7 +349,10 @@
       }
       if (tl.length) {
         p.gannTimeLevels = tl;
-        if (Object.keys(tc).length) p.gannTimeColors = tc;
+        if (Object.keys(tc).length) {
+          p.gannTimeColors = tc;
+          if (Object.values(tc).some(hasRgbaExplicitAlpha)) p.gannTimeBgOpacity = 1;
+        }
       }
     }
     return Object.keys(p).length ? p : null;

@@ -589,7 +589,7 @@
             const py1 = y1 + t1 * (y2 - y1);
             const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && shape.gannPriceColors[String(l0)]) || col);
             ctx.fillStyle = lc;
-            ctx.globalAlpha = pBgOp * (i % 2 === 0 ? 1 : 0.55);
+            ctx.globalAlpha = pBgOp;
             ctx.fillRect(x1, Math.min(py0, py1), x2 - x1, Math.abs(py1 - py0));
           }
         }
@@ -600,7 +600,7 @@
             const px1 = x1 + l1 * (x2 - x1);
             const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && shape.gannTimeColors[String(l0)]) || col);
             ctx.fillStyle = lc;
-            ctx.globalAlpha = tBgOp * (i % 2 === 0 ? 1 : 0.55);
+            ctx.globalAlpha = tBgOp;
             ctx.fillRect(px0, y1, px1 - px0, y2 - y1);
           }
         }
