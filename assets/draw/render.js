@@ -228,19 +228,32 @@
       case "regression": {
         const tv = frameTv || tvChart();
         let drawn = false;
+        shape._regHandles = null;
+        shape._regCorners = null;
         if (tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
           const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
           const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
           if (Number.isFinite(i0) && Number.isFinite(i1)) {
             const sIdx = Math.min(i0, i1);
             const eIdx = Math.max(i0, i1);
+            const src = shape.regSource || "open";
+            const pickVal = (bar) => {
+              if (!bar || typeof bar[1] !== "number") return null;
+              if (src === "high") return bar[2];
+              if (src === "low") return bar[3];
+              if (src === "close") return bar[4];
+              if (src === "hl2") return (bar[2] + bar[3]) / 2;
+              if (src === "hlc3") return (bar[2] + bar[3] + bar[4]) / 3;
+              if (src === "ohlc4") return (bar[1] + bar[2] + bar[3] + bar[4]) / 4;
+              return bar[1];
+            };
             const xs = [];
             const ys = [];
             for (let idx = sIdx; idx <= eIdx; idx++) {
-              const bar = tv.series.bars().valueAt(idx);
-              if (bar && typeof bar[1] === "number") {
+              const val = pickVal(tv.series.bars().valueAt(idx));
+              if (typeof val === "number" && Number.isFinite(val)) {
                 xs.push(idx - sIdx);
-                ys.push(bar[1]);
+                ys.push(val);
               }
             }
             if (xs.length >= 2) {
@@ -263,18 +276,25 @@
                 const err = ys[i] - (slope * xs[i] + intercept);
                 sqErr += err * err;
               }
-              const sigma = Math.sqrt(sqErr / n) * 2;
+              const stdDev = Math.sqrt(sqErr / n);
+              const uDev = shape.regUpperDev ?? 2;
+              const lDev = shape.regLowerDev ?? -2;
+              const useU = shape.regUseUpper !== false;
+              const useL = shape.regUseLower !== false;
               const pA = intercept;
               const pB = slope * (eIdx - sIdx) + intercept;
               const xStart = tv.ts.indexToCoordinate(sIdx);
               const xEnd = tv.ts.indexToCoordinate(eIdx);
               const yMidA = tv.ps.priceToCoordinate(pA, tv.fv);
               const yMidB = tv.ps.priceToCoordinate(pB, tv.fv);
-              const yUpA = tv.ps.priceToCoordinate(pA + sigma, tv.fv);
-              const yUpB = tv.ps.priceToCoordinate(pB + sigma, tv.fv);
-              const yDnA = tv.ps.priceToCoordinate(pA - sigma, tv.fv);
-              const yDnB = tv.ps.priceToCoordinate(pB - sigma, tv.fv);
+              const yUpA = tv.ps.priceToCoordinate(pA + stdDev * uDev, tv.fv);
+              const yUpB = tv.ps.priceToCoordinate(pB + stdDev * uDev, tv.fv);
+              const yDnA = tv.ps.priceToCoordinate(pA + stdDev * lDev, tv.fv);
+              const yDnB = tv.ps.priceToCoordinate(pB + stdDev * lDev, tv.fv);
               if ([xStart, xEnd, yMidA, yMidB, yUpA, yUpB, yDnA, yDnB].every(Number.isFinite)) {
+                const baseCol = shape.regBaseColor || "#f23645";
+                const upCol = shape.regUpColor || "#2962ff";
+                const dnCol = shape.regDownColor || "#2962ff";
                 const rdx = xEnd - xStart;
                 const rdy = yMidB - yMidA;
                 const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
@@ -285,42 +305,61 @@
                 if (shape.showFill !== false) {
                   ctx.save();
                   ctx.globalAlpha = 0.22;
-                  ctx.fillStyle = "#2962ff";
-                  ctx.beginPath();
-                  ctx.moveTo(x1e, yUpA + dyL);
-                  ctx.lineTo(x2e, yUpB + dyR);
-                  ctx.lineTo(x2e, yMidB + dyR);
-                  ctx.lineTo(x1e, yMidA + dyL);
-                  ctx.closePath();
-                  ctx.fill();
-                  ctx.fillStyle = "#f23645";
-                  ctx.beginPath();
-                  ctx.moveTo(x1e, yMidA + dyL);
-                  ctx.lineTo(x2e, yMidB + dyR);
-                  ctx.lineTo(x2e, yDnB + dyR);
-                  ctx.lineTo(x1e, yDnA + dyL);
-                  ctx.closePath();
-                  ctx.fill();
+                  if (useU) {
+                    ctx.fillStyle = upCol;
+                    ctx.beginPath();
+                    ctx.moveTo(x1e, yUpA + dyL);
+                    ctx.lineTo(x2e, yUpB + dyR);
+                    ctx.lineTo(x2e, yMidB + dyR);
+                    ctx.lineTo(x1e, yMidA + dyL);
+                    ctx.closePath();
+                    ctx.fill();
+                  }
+                  if (useL) {
+                    ctx.fillStyle = baseCol;
+                    ctx.beginPath();
+                    ctx.moveTo(x1e, yMidA + dyL);
+                    ctx.lineTo(x2e, yMidB + dyR);
+                    ctx.lineTo(x2e, yDnB + dyR);
+                    ctx.lineTo(x1e, yDnA + dyL);
+                    ctx.closePath();
+                    ctx.fill();
+                  }
                   ctx.restore();
                 }
                 ctx.save();
-                ctx.strokeStyle = "#2962ff";
-                ctx.beginPath();
-                ctx.moveTo(x1e, yUpA + dyL);
-                ctx.lineTo(x2e, yUpB + dyR);
-                ctx.moveTo(x1e, yDnA + dyL);
-                ctx.lineTo(x2e, yDnB + dyR);
-                ctx.stroke();
-                ctx.strokeStyle = "#f23645";
-                setLineDash("dash");
-                ctx.beginPath();
-                ctx.moveTo(x1e, yMidA + dyL);
-                ctx.lineTo(x2e, yMidB + dyR);
-                ctx.stroke();
-                ctx.fillStyle = "#2962ff";
-                ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
-                ctx.fillText(pearsonR.toFixed(6), xStart, Math.max(yUpA, yDnA) + 14);
+                if (useU && shape.regShowUp !== false) {
+                  ctx.strokeStyle = upCol;
+                  ctx.beginPath();
+                  ctx.moveTo(x1e, yUpA + dyL);
+                  ctx.lineTo(x2e, yUpB + dyR);
+                  ctx.stroke();
+                }
+                if (useL && shape.regShowDown !== false) {
+                  ctx.strokeStyle = dnCol;
+                  ctx.beginPath();
+                  ctx.moveTo(x1e, yDnA + dyL);
+                  ctx.lineTo(x2e, yDnB + dyR);
+                  ctx.stroke();
+                }
+                if (shape.regShowBase !== false) {
+                  ctx.strokeStyle = baseCol;
+                  setLineDash("dash");
+                  ctx.beginPath();
+                  ctx.moveTo(x1e, yMidA + dyL);
+                  ctx.lineTo(x2e, yMidB + dyR);
+                  ctx.stroke();
+                }
+                if (shape.regShowPearson !== false) {
+                  ctx.fillStyle = upCol;
+                  ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+                  ctx.fillText(pearsonR.toFixed(6), xStart, Math.max(yUpA, yDnA) + 14);
+                }
                 ctx.restore();
+                shape._regHandles = i0 <= i1
+                  ? [{ x: xStart, y: yMidA }, { x: xEnd, y: yMidB }]
+                  : [{ x: xEnd, y: yMidB }, { x: xStart, y: yMidA }];
+                shape._regCorners = [{ x: xStart, y: yUpA }, { x: xEnd, y: yUpB }];
                 drawn = true;
               }
             }
@@ -1321,7 +1360,24 @@
           ctx.stroke();
         }
       } else {
-        const handlePts = (shape.tool === "brush" || shape.tool === "highlighter") ? [pts[0], pts[pts.length - 1]] : pts.slice(0, 8);
+        const handlePts = shape.tool === "regression" && shape._regHandles
+          ? shape._regHandles
+          : (shape.tool === "brush" || shape.tool === "highlighter")
+            ? [pts[0], pts[pts.length - 1]]
+            : pts.slice(0, 8);
+        if (shape.tool === "regression" && shape._regCorners) {
+          ctx.save();
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#2962ff";
+          ctx.lineWidth = 1.4;
+          for (const cp of shape._regCorners) {
+            ctx.beginPath();
+            ctx.arc(cp.x, cp.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
         if (shape.tool === "long" || shape.tool === "short") {
           const riskPx = Math.max(Math.abs(b.y - a.y), 14);
           const tpPx = riskPx * (shape.rrRatio || 2);

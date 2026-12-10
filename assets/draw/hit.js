@@ -44,7 +44,7 @@
   }
 
   function hitTestPoint(shape, sx, sy) {
-    const pts = shape.pts.map(toScreenPt);
+    const pts = shape.tool === "regression" && shape._regHandles ? shape._regHandles : shape.pts.map(toScreenPt);
     for (let i = 0; i < pts.length; i++) {
       if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
     }

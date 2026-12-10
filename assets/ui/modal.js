@@ -894,7 +894,7 @@
     if (s && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(s.tool)) {
       tabDefs.push({ id: "text", label: tr("tabText") });
     }
-    if (s && !hasInputs) tabDefs.push({ id: "coords", label: tr("tabCoords") });
+    if (s && (!hasInputs || s.tool === "regression")) tabDefs.push({ id: "coords", label: tr("tabCoords") });
     tabDefs.push({ id: "vis", label: tr("tabVis") });
 
     for (const td of tabDefs) {

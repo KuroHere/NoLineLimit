@@ -113,6 +113,82 @@
     ctx.addCheckRow(tr("alwaysShowStats"), !!s.alwaysShowStats, (v) => { s.alwaysShowStats = v; }, tr("helpAlwaysShowStats"));
   }
 
-  for (const t of ["trend", "infoline", "trendangle", "ray", "ext", "hline", "hray", "vline", "cross", "channel", "pitchfork"]) {
+  for (const t of ["trend", "infoline", "trendangle", "ray", "ext", "hline", "hray", "vline", "cross", "channel", "flatchannel", "disjointchannel", "pitchfork", "schiff", "modschiff", "inside"]) {
     SHAPE_STYLE_PANELS[t] = renderLineFamilyPanel;
   }
+
+  function renderRegressionInputs(ctx, s) {
+    const mkNum = (val, onCh) => {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "0.1";
+      inp.className = "tvd-input";
+      inp.style.flex = "1";
+      inp.value = String(val);
+      inp.oninput = () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v)) onCh(v);
+      };
+      return inp;
+    };
+    ctx.addRow("Upper Deviation", (ctrl) => {
+      ctrl.appendChild(mkNum(s.regUpperDev ?? 2, (v) => { s.regUpperDev = v; }));
+    });
+    ctx.addRow("Lower Deviation", (ctrl) => {
+      ctrl.appendChild(mkNum(s.regLowerDev ?? -2, (v) => { s.regLowerDev = v; }));
+    });
+    ctx.addCheckRow("Use Upper Deviation", s.regUseUpper !== false, (v) => { s.regUseUpper = v; });
+    ctx.addCheckRow("Use Lower Deviation", s.regUseLower !== false, (v) => { s.regUseLower = v; });
+    ctx.addRow("Source", (ctrl) => {
+      ctx.addCustomSelect(
+        ctrl,
+        [
+          { value: "open", label: "Open" },
+          { value: "high", label: "High" },
+          { value: "low", label: "Low" },
+          { value: "close", label: "Close" },
+          { value: "hl2", label: "HL2" },
+          { value: "hlc3", label: "HLC3" },
+          { value: "ohlc4", label: "OHLC4" },
+        ],
+        s.regSource || "open",
+        (v) => { s.regSource = v; },
+        "flex:1;"
+      );
+    });
+  }
+
+  function renderRegressionStyle(ctx, s) {
+    ctx.addRow("Base", (ctrl) => {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "tvd-checkbox";
+      cb.checked = s.regShowBase !== false;
+      cb.onchange = () => { s.regShowBase = cb.checked; };
+      ctrl.appendChild(cb);
+      ctx.addColorInput(ctrl, s.regBaseColor || "#f23645", undefined, (c) => { s.regBaseColor = c; });
+    });
+    ctx.addRow("Up", (ctrl) => {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "tvd-checkbox";
+      cb.checked = s.regShowUp !== false;
+      cb.onchange = () => { s.regShowUp = cb.checked; };
+      ctrl.appendChild(cb);
+      ctx.addColorInput(ctrl, s.regUpColor || "#2962ff", undefined, (c) => { s.regUpColor = c; });
+    });
+    ctx.addRow("Down", (ctrl) => {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "tvd-checkbox";
+      cb.checked = s.regShowDown !== false;
+      cb.onchange = () => { s.regShowDown = cb.checked; };
+      ctrl.appendChild(cb);
+      ctx.addColorInput(ctrl, s.regDownColor || "#2962ff", undefined, (c) => { s.regDownColor = c; });
+    });
+    ctx.addCheckRow("Extend lines", !!s.extendRight, (v) => { s.extendRight = v; });
+    ctx.addCheckRow("Pearson's R", s.regShowPearson !== false, (v) => { s.regShowPearson = v; });
+  }
+
+  SHAPE_INPUT_PANELS.regression = renderRegressionInputs;
+  SHAPE_STYLE_PANELS.regression = renderRegressionStyle;
