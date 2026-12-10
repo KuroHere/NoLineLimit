@@ -1,5 +1,5 @@
 use crate::launcher::{is_tradingview_process_running, pick_tradingview_file, spawn_launch_tradingview};
-use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, LauncherConfig, ReleaseInfo, SharedState};
+use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, trim_working_set, LauncherConfig, ReleaseInfo, SharedState};
 #[cfg(target_os = "windows")]
 use crate::state::focus_existing_window;
 use crate::updater::{spawn_apply_update, spawn_check_updates};
@@ -147,7 +147,11 @@ fn draw_app_logo(ui: &mut egui::Ui) {
 }
 
 impl NoLineLimitApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, shared: Arc<StdMutex<SharedState>>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, shared: Arc<StdMutex<SharedState>>, start_hidden: bool) -> Self {
+        if start_hidden {
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            trim_working_set();
+        }
         load_system_font(&cc.egui_ctx);
         let mut visuals = egui::Visuals::dark();
         visuals.window_fill = egui::Color32::from_rgb(15, 17, 22);
@@ -676,6 +680,11 @@ impl eframe::App for NoLineLimitApp {
         if self.tray.is_some() && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            trim_working_set();
+            return;
+        }
+        let is_minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if is_minimized {
             return;
         }
         let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_info, upd_err, mut cfg, logs) = {

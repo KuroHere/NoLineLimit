@@ -57,7 +57,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "NoLineLimit",
         options,
-        Box::new(|cc| Ok(Box::new(NoLineLimitApp::new(cc, shared)))),
+        Box::new(move |cc| Ok(Box::new(NoLineLimitApp::new(cc, shared, start_hidden)))),
     )
 }
 

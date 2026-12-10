@@ -254,6 +254,21 @@ pub fn set_os_autostart(enabled: bool) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
+pub fn trim_working_set() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn SetProcessWorkingSetSize(hProcess: isize, dwMinimumWorkingSetSize: usize, dwMaximumWorkingSetSize: usize) -> i32;
+    }
+    unsafe {
+        SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn trim_working_set() {}
+
+#[cfg(target_os = "windows")]
 pub fn focus_existing_window() {
     #[link(name = "user32")]
     extern "system" {

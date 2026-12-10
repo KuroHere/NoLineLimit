@@ -178,6 +178,8 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
             let mut auto_restarted_for_session = false;
             let mut last_connected_at: Option<std::time::Instant> = None;
 
+            let mut idle_ticks: u32 = 0;
+
             loop {
                 let (port, auto_inject, auto_launch_tv, is_launching) = {
                     let st = shared.lock().unwrap();
@@ -185,43 +187,48 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                 };
                 let endpoint = format!("http://127.0.0.1:{port}/json");
                 let mut connected_now = false;
+                let tv_running = is_tradingview_process_running();
+                let should_probe = tv_running || idle_ticks % 2 == 0;
+                idle_ticks = idle_ticks.wrapping_add(1);
 
-                if let Ok(resp) = client.get(&endpoint).send().await {
-                    connected_now = true;
-                    auto_launched = true;
-                    auto_restarted_for_session = false;
-                    last_connected_at = Some(std::time::Instant::now());
-                    if let Ok(mut st) = shared.lock() {
-                        if !st.cdp_reachable {
-                            st.cdp_reachable = true;
-                            st.push_log(format!("CDP port {port} connected"));
+                if should_probe {
+                    if let Ok(resp) = client.get(&endpoint).send().await {
+                        connected_now = true;
+                        auto_launched = true;
+                        auto_restarted_for_session = false;
+                        last_connected_at = Some(std::time::Instant::now());
+                        if let Ok(mut st) = shared.lock() {
+                            if !st.cdp_reachable {
+                                st.cdp_reachable = true;
+                                st.push_log(format!("CDP port {port} connected"));
+                            }
                         }
-                    }
-                    if auto_inject {
-                        if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
-                            for t in targets {
-                                let mut guard = active_ids.lock().await;
-                                if is_tradingview_target(&t) && !guard.contains(&t.id) {
-                                    let id = t.id.clone();
-                                    guard.insert(id.clone());
-                                    drop(guard);
-                                    let sh = Arc::clone(&shared);
-                                    let ids = Arc::clone(&active_ids);
-                                    tokio::spawn(async move {
-                                        attach_and_inject(t, sh, ids).await;
-                                    });
+                        if auto_inject {
+                            if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                                for t in targets {
+                                    let mut guard = active_ids.lock().await;
+                                    if is_tradingview_target(&t) && !guard.contains(&t.id) {
+                                        let id = t.id.clone();
+                                        guard.insert(id.clone());
+                                        drop(guard);
+                                        let sh = Arc::clone(&shared);
+                                        let ids = Arc::clone(&active_ids);
+                                        tokio::spawn(async move {
+                                            attach_and_inject(t, sh, ids).await;
+                                        });
+                                    }
                                 }
                             }
                         }
                     }
-                } else {
+                }
+                if !connected_now {
                     if let Ok(mut st) = shared.lock() {
                         if st.cdp_reachable {
                             st.cdp_reachable = false;
                             st.push_log(format!("CDP port {port} disconnected"));
                         }
                     }
-                    let tv_running = is_tradingview_process_running();
                     if !tv_running {
                         auto_restarted_for_session = false;
                     }
@@ -241,7 +248,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                     }
                 }
 
-                tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else { 4 })).await;
+                tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else if tv_running { 4 } else { 8 })).await;
             }
         });
     });
