@@ -39,7 +39,7 @@
 
   const pillMagBtn = document.createElement("button");
   pillMagBtn.className = "tvd-btn";
-  pillMagBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15V9a6 6 0 0 1 12 0v6"/><path d="M6 15h3v4H6z"/><path d="M15 15h3v4h-3z"/></svg>`;
+  pillMagBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v7a7 7 0 0 0 14 0V5"/><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4"/><line x1="5" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="19" y2="9"/></svg>`;
   pillMagBtn.title = "Magnet (Off / Weak / Strong)";
   pillMagBtn.onclick = () => {
     if (!state.magnet) {
