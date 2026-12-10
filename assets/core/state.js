@@ -412,7 +412,7 @@
             fetchedKeys.add(cacheKey);
             let itemUrlStr;
             if (isPath) {
-              itemUrlStr = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/${encodeURIComponent(name)}/`;
+              itemUrlStr = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/?name=${encodeURIComponent(name)}`;
             } else {
               const itemUrl = new URL(u.toString());
               itemUrl.searchParams.set("name", name);
@@ -554,18 +554,20 @@
       }
       return origSend.apply(this, args);
     };
-    setTimeout(() => {
-      const autoTools = ["trend", "box", "fibo", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
-      let idx = 0;
-      const step = () => {
-        if (idx >= autoTools.length) return;
-        const tid = autoTools[idx++];
-        window.__nllSyncCloudTemplates(tid).finally(() => {
-          setTimeout(step, 180);
-        });
-      };
-      step();
-    }, 2500);
+    if (window === window.top && location.pathname.includes("/chart")) {
+      setTimeout(() => {
+        const autoTools = ["trend", "box", "fibo", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
+        let idx = 0;
+        const step = () => {
+          if (idx >= autoTools.length) return;
+          const tid = autoTools[idx++];
+          window.__nllSyncCloudTemplates(tid).finally(() => {
+            setTimeout(step, 180);
+          });
+        };
+        step();
+      }, 2500);
+    }
   })();
 
   function syncTvTemplates() {
