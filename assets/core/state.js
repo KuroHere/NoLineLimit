@@ -419,12 +419,20 @@
               itemUrlStr = itemUrl.toString();
             }
             fetchJsonWithAuth(itemUrlStr)
-              .then((res) => {
+              .then(async (res) => {
+                if (res && res.ok && Array.isArray(res.data) && isPath) {
+                  const noSlashUrl = `${parsed.baseOrigin}${encodeURIComponent(tvTool)}/${encodeURIComponent(name)}`;
+                  res = await fetchJsonWithAuth(noSlashUrl);
+                }
                 if (!res || !res.ok || !res.data) {
                   nllLog(`Template item (${toolId}/${name}): HTTP ${res ? res.status : 0}`);
                   return;
                 }
                 const d = res.data;
+                if (Array.isArray(d)) {
+                  nllLog(`Template item (${toolId}/${name}): got list instead of object`);
+                  return;
+                }
                 nllLog(`TV item raw (${toolId}/${name}): ${JSON.stringify(d).slice(0, 200)}`);
                 const inner = d && d.data !== undefined ? d.data : d;
                 let c = inner && (inner.content || inner.template) ? (inner.content || inner.template) : inner;
@@ -458,7 +466,7 @@
 
     function isTplUrl(url) {
       const l = String(url || "").toLowerCase();
-      return l.includes("drawing_templates") || l.includes("drawing-templates");
+      return l.includes("drawing-template") || l.includes("drawing_template");
     }
 
     function detectTvUserId() {
@@ -515,7 +523,7 @@
         if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
         if (isTplUrl(reqUrl)) {
-          nllLog(`Captured TV fetch: ${reqUrl.split("?")[0]}`);
+          nllLog(`Captured TV fetch: ${reqUrl.slice(0, 140)}`);
           p.then((resp) => {
             if (!resp || !resp.ok) {
               nllLog(`TV template fetch HTTP ${resp ? resp.status : "err"}`);
@@ -542,7 +550,7 @@
     };
     XMLHttpRequest.prototype.send = function (...args) {
       if (this.__nllUrl && isTplUrl(this.__nllUrl)) {
-        nllLog(`Captured TV XHR: ${this.__nllUrl.split("?")[0]}`);
+        nllLog(`Captured TV XHR: ${this.__nllUrl.slice(0, 140)}`);
         this.addEventListener("load", function () {
           try {
             if (this.status >= 200 && this.status < 300 && this.responseText) {
@@ -557,7 +565,7 @@
     };
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
-        const autoTools = ["trend", "box", "fibo", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
+        const autoTools = ["trend", "box", "fibo", "gannbox", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
         let idx = 0;
         const step = () => {
           if (idx >= autoTools.length) return;
