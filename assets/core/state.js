@@ -300,15 +300,7 @@
     }
 
     function detectAuthHeader() {
-      if (lastAuthHeader) return lastAuthHeader;
-      try {
-        const tok =
-          (window.user && window.user.auth_token) ||
-          (window.initData && window.initData.user && window.initData.user.auth_token) ||
-          "";
-        if (tok) return tok.startsWith("Bearer ") ? tok : `Bearer ${tok}`;
-      } catch {}
-      return "";
+      return lastAuthHeader || "";
     }
 
     function captureStorageParams(reqUrl) {
@@ -325,18 +317,20 @@
     }
 
     function fetchJsonWithAuth(url) {
-      const opts = { credentials: "include" };
+      if (!origFetch) return Promise.resolve({ ok: false, status: 0, data: null });
       const auth = detectAuthHeader();
-      if (auth) opts.headers = { Authorization: auth };
-      if (origFetch) {
-        return origFetch(url, opts).then(async (r) => {
+      const opts = auth ? { credentials: "include", headers: { Authorization: auth } } : { credentials: "include" };
+      return origFetch(url, opts)
+        .catch((err) => {
+          if (auth) return origFetch(url, { credentials: "include" });
+          throw err;
+        })
+        .then(async (r) => {
           if (!r) return { ok: false, status: 0, data: null };
           if (!r.ok) return { ok: false, status: r.status, data: null };
           const data = await r.json().catch(() => null);
           return { ok: true, status: r.status, data };
         });
-      }
-      return Promise.resolve({ ok: false, status: 0, data: null });
     }
 
     function handleTemplatePayload(reqUrl, data) {
