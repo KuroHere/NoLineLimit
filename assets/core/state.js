@@ -185,6 +185,84 @@
     return true;
   }
 
+  function tvPropsToOverlayProps(obj, toolId) {
+    if (!obj || typeof obj !== "object") return null;
+    const p = {};
+    if (obj.linecolor || obj.color) p.color = obj.linecolor || obj.color;
+    if (obj.backgroundColor || obj.fillColor) p.fillColor = obj.backgroundColor || obj.fillColor;
+    if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
+    if (obj.fillBackground === false) p.fillOpacity = 0;
+    if (typeof obj.linewidth === "number") p.lineWidth = Math.max(1, Math.min(4, obj.linewidth));
+    if (obj.linestyle === 1 || obj.linestyle === 2) p.lineStyle = obj.linestyle === 1 ? "dot" : "dash";
+    else if (obj.linestyle === 0) p.lineStyle = "solid";
+    if (typeof obj.extendLeft === "boolean") p.extendLeft = obj.extendLeft;
+    if (typeof obj.extendRight === "boolean") p.extendRight = obj.extendRight;
+    if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
+    if (typeof obj.fontsize === "number") p.fontSize = obj.fontsize;
+    if (typeof obj.bold === "boolean") p.boldText = obj.bold;
+    if (typeof obj.italic === "boolean") p.italicText = obj.italic;
+    if (obj.textcolor) p.textColor = obj.textcolor;
+    if (toolId === "fibo" || toolId === "fibext") {
+      if (typeof obj.showPrices === "boolean") p.showFibPrices = obj.showPrices;
+      if (typeof obj.showCoeffs === "boolean") p.showFibLevels = obj.showCoeffs;
+      if (typeof obj.reverse === "boolean") p.fibReverse = obj.reverse;
+      const lvls = [];
+      const cols = {};
+      for (let i = 1; i <= 24; i++) {
+        const lv = obj[`level${i}`];
+        if (lv && typeof lv === "object" && typeof lv.coeff === "number" && lv.visible) {
+          lvls.push(lv.coeff);
+          if (lv.color) cols[String(lv.coeff)] = lv.color;
+        }
+      }
+      if (lvls.length) {
+        p.fibLevels = lvls;
+        if (Object.keys(cols).length) p.fibColors = cols;
+      }
+    }
+    return Object.keys(p).length ? p : null;
+  }
+
+  function syncTvTemplates() {
+    let added = 0;
+    let existing = {};
+    try {
+      existing = JSON.parse(localStorage.getItem("tv_draw_templates_v1") || "{}");
+    } catch {}
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        const kl = k.toLowerCase();
+        if (!kl.includes("template")) continue;
+        if (kl === "tv_draw_templates_v1") continue;
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        let parsed = null;
+        try { parsed = JSON.parse(raw); } catch { continue; }
+        if (!parsed || typeof parsed !== "object") continue;
+        const keyTool = mapTvToolId(k);
+        const entries = Array.isArray(parsed)
+          ? parsed.map((it) => [it?.name, it?.content || it?.properties || it, mapTvToolId(it?.tool || it?.type || k)])
+          : Object.entries(parsed).map(([name, val]) => [name, val?.content || val?.properties || val, mapTvToolId(val?.tool || val?.type || k)]);
+        for (const [name, content, tid] of entries) {
+          const toolId = tid || keyTool;
+          if (!name || !toolId || !content || typeof content !== "object") continue;
+          const mapped = tvPropsToOverlayProps(content, toolId);
+          if (!mapped) continue;
+          if (!existing[toolId]) existing[toolId] = {};
+          if (!existing[toolId][name]) {
+            existing[toolId][name] = mapped;
+            added++;
+          }
+        }
+      }
+      if (added > 0) {
+        localStorage.setItem("tv_draw_templates_v1", JSON.stringify(existing));
+      }
+    } catch {}
+    return added;
+  }
+
   function syncTvPresets() {
     const TV_TOOL_MAP = {
       trendline: "trend",
@@ -217,19 +295,9 @@
           if (!raw) continue;
           try {
             const obj = JSON.parse(raw);
-            if (obj && typeof obj === "object") {
-              const p = presets[toolId] || {};
-              if (obj.linecolor || obj.color) p.color = obj.linecolor || obj.color;
-              if (obj.backgroundColor || obj.fillColor) p.fillColor = obj.backgroundColor || obj.fillColor;
-              if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
-              if (typeof obj.linewidth === "number") p.lineWidth = Math.max(1, Math.min(4, obj.linewidth));
-              if (obj.linestyle === 1 || obj.linestyle === 2) p.lineStyle = obj.linestyle === 1 ? "dot" : "dash";
-              else if (obj.linestyle === 0) p.lineStyle = "solid";
-              if (typeof obj.extendLeft === "boolean") p.extendLeft = obj.extendLeft;
-              if (typeof obj.extendRight === "boolean") p.extendRight = obj.extendRight;
-              if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
-              if (typeof obj.fontsize === "number") p.fontSize = obj.fontsize;
-              presets[toolId] = p;
+            const mapped = tvPropsToOverlayProps(obj, toolId);
+            if (mapped) {
+              presets[toolId] = Object.assign(presets[toolId] || {}, mapped);
             }
           } catch {}
         }
@@ -240,6 +308,7 @@
       savedPresets = JSON.parse(localStorage.getItem(PRESETS_STORAGE_KEY) || "{}");
     } catch {}
     state.toolPresets = Object.assign({}, presets, savedPresets);
+    syncTvTemplates();
     return Object.keys(state.toolPresets).length;
   }
 
