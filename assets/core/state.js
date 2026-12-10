@@ -317,7 +317,7 @@
     if (!saveCloudTemplate._loggedTools) saveCloudTemplate._loggedTools = new Set();
     if (!saveCloudTemplate._loggedTools.has(toolId)) {
       saveCloudTemplate._loggedTools.add(toolId);
-      nllLog(`TV tpl keys (${toolId}/${name}): ${Object.keys(content).join(",")}`);
+      nllLog(`TV tpl raw (${toolId}/${name}): ${JSON.stringify(content).slice(0, 400)}`);
     }
     return true;
   }

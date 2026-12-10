@@ -143,7 +143,7 @@
           ctx.save();
           ctx.strokeStyle = shape.midlineColor || col;
           ctx.lineWidth = shape.midlineWidth || 1;
-          ctx.globalAlpha = shape.midlineOpacity ?? lineOp;
+          ctx.globalAlpha = shape.midlineOpacity ?? 1;
           setLineDash(shape.midlineStyle || "dash");
           if (hasTextOrHint && vAlign === "middle") {
             strokeLineWithTextGap(
