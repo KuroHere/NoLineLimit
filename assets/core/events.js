@@ -215,16 +215,28 @@ function localXY(e) {
   return { x: e.clientX - chartRect.left, y: e.clientY - chartRect.top };
 }
 
+function clampToChart(x, y) {
+  const w = chartRect.width || 1;
+  const h = chartRect.height || 1;
+  return {
+    x: Math.max(0, Math.min(w, x)),
+    y: Math.max(0, Math.min(h, y)),
+  };
+}
+
 function applyMagnet(x, y, forceMagnet) {
-  if (!state.magnet && !forceMagnet) return { x, y };
+  if (!state.magnet && !forceMagnet) return { x, y, snapped: false };
   let bestX = x;
   let bestY = y;
+  let snapped = false;
+  const maxOhlcDist = forceMagnet ? 90 : 34;
   const ohlc = magnetPoint(x, y);
-  if (ohlc && Math.abs(ohlc.y - y) <= 32 && Math.abs(ohlc.x - x) <= 18) {
+  if (ohlc && ohlc.dist <= maxOhlcDist) {
     bestX = ohlc.x;
     bestY = ohlc.y;
+    snapped = true;
   }
-  let bestPtDist = 12;
+  let bestPtDist = 14;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
     for (const p of s.pts) {
@@ -234,10 +246,11 @@ function applyMagnet(x, y, forceMagnet) {
         bestPtDist = d;
         bestX = sp.x;
         bestY = sp.y;
+        snapped = true;
       }
     }
   }
-  return { x: bestX, y: bestY };
+  return { x: bestX, y: bestY, snapped };
 }
 
 function applyShiftSnap(anchor, x, y, shiftKey, tool) {
@@ -695,9 +708,15 @@ function resolveHoverCursor(shapes, sx, sy) {
 window.addEventListener(
   "mousemove",
   (e) => {
-    const { x: rawX, y: rawY } = localXY(e);
-    const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+    const raw = localXY(e);
+    const rawX = raw.x;
+    const rawY = raw.y;
+    const clamped = clampToChart(rawX, rawY);
+    const mag = applyMagnet(clamped.x, clamped.y, e.ctrlKey || e.metaKey);
+    const x = mag.x;
+    const y = mag.y;
     if (state.selectBox) {
+      state.magnetSnap = null;
       state.selectBox.curX = rawX;
       state.selectBox.curY = rawY;
       const minX = Math.min(state.selectBox.startX, rawX);
@@ -713,66 +732,86 @@ window.addEventListener(
       return;
     }
     if (state.pathDraft) {
+      state.magnetSnap = mag.snapped ? { x, y } : null;
       const pts = state.pathDraft.pts;
       pts[pts.length - 1] = toChartPt(x, y);
       return;
     }
     if (state.draft) {
       const s = state.draft.shape;
-      const mag = applyMagnet(x, y, e.ctrlKey || e.metaKey);
+      state.magnetSnap = mag.snapped ? { x, y } : null;
       if (Math.hypot(e.clientX - state.draft.startX, e.clientY - state.draft.startY) > 6) {
         state.draft.moved = true;
       }
       if (["channel", "pitchfork", "fibext", "triangle"].includes(s.tool) && state.draft.step === 2) {
-        s.pts[2] = toChartPt(mag.x, mag.y);
+        s.pts[2] = toChartPt(x, y);
       } else {
         const anchor = toScreenPt(s.pts[0]);
-        const snapped = applyShiftSnap(anchor, mag.x, mag.y, e.shiftKey, s.tool);
+        const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
         s.pts[1] = toChartPt(snapped.x, snapped.y);
       }
       return;
     }
     if (state.drag) {
       const s = state.drag.shape;
-      const mag = applyMagnet(x, y, e.ctrlKey || e.metaKey);
       if (state.drag.mode === "new") {
         if (s.tool === "brush" || s.tool === "highlighter") {
-          s.pts.push(toChartPt(x, y));
+          state.magnetSnap = null;
+          const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+          for (const ce of evs) {
+            const lp = clampToChart(ce.clientX - chartRect.left, ce.clientY - chartRect.top);
+            const lastPt = s.pts[s.pts.length - 1];
+            if (lastPt) {
+              const lsp = toScreenPt(lastPt);
+              if (Math.hypot(lp.x - lsp.x, lp.y - lsp.y) < 2.5) continue;
+            }
+            s.pts.push(toChartPt(lp.x, lp.y));
+          }
         } else {
+          state.magnetSnap = mag.snapped ? { x, y } : null;
           const anchor = toScreenPt(s.pts[0]);
-          const snapped = applyShiftSnap(anchor, mag.x, mag.y, e.shiftKey, s.tool);
+          const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
           s.pts[1] = toChartPt(snapped.x, snapped.y);
         }
       } else if (state.drag.mode === "tp") {
+        state.magnetSnap = mag.snapped ? { x, y } : null;
         const a = toScreenPt(s.pts[0]);
         const b = toScreenPt(s.pts[1] || s.pts[0]);
         const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-        const tpPx = s.tool === "long" ? Math.max(8, a.y - mag.y) : Math.max(8, mag.y - a.y);
+        const tpPx = s.tool === "long" ? Math.max(8, a.y - y) : Math.max(8, y - a.y);
         s.rrRatio = Math.max(0.1, Number((tpPx / riskPx).toFixed(2)));
       } else if (state.drag.mode === "boxHandle") {
+        state.magnetSnap = mag.snapped ? { x, y } : null;
         let x1 = state.drag.origMinX;
         let x2 = state.drag.origMaxX;
         let y1 = state.drag.origMinY;
         let y2 = state.drag.origMaxY;
         const k = state.drag.key;
-        if (k.includes("w")) x1 = mag.x;
-        if (k.includes("e")) x2 = mag.x;
-        if (k.includes("n")) y1 = mag.y;
-        if (k.includes("s")) y2 = mag.y;
+        if (k.includes("w")) x1 = x;
+        if (k.includes("e")) x2 = x;
+        if (k.includes("n")) y1 = y;
+        if (k.includes("s")) y2 = y;
         s.pts[0] = toChartPt(x1, y1);
         s.pts[1] = toChartPt(x2, y2);
       } else if (state.drag.mode === "pt") {
-        s.pts[state.drag.ptIdx] = toChartPt(mag.x, mag.y);
+        state.magnetSnap = mag.snapped ? { x, y } : null;
+        s.pts[state.drag.ptIdx] = toChartPt(x, y);
         setChartCursor("grabbing");
       } else if (state.drag.mode === "move") {
-        const dx = x - state.drag.startX;
-        const dy = y - state.drag.startY;
+        state.magnetSnap = null;
+        const dx = rawX - state.drag.startX;
+        const dy = rawY - state.drag.startY;
         for (const item of state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }]) {
           item.shape.pts = item.origScreenPts.map((p) => toChartPt(p.x + dx, p.y + dy));
         }
         setChartCursor("grabbing");
       }
       return;
+    }
+    if (!state.nativeTvMode && state.tool !== "cursor" && isInsideChart(e.clientX, e.clientY)) {
+      state.magnetSnap = mag.snapped ? { x, y } : null;
+    } else {
+      state.magnetSnap = null;
     }
     if (!state.nativeTvMode && state.tool === "cursor" && state.visible && !state.drawingsHidden && isInsideChart(e.clientX, e.clientY) && !isUiTarget(e.target)) {
       const shapes = getShapes();
@@ -797,6 +836,7 @@ window.addEventListener(
   "mouseup",
   () => {
     setChartCursor("");
+    state.magnetSnap = null;
     if (state.selectBox) {
       state.selectBox = null;
       refreshPropBar();
@@ -1089,6 +1129,17 @@ function frame() {
   if (state.visible && !state.drawingsHidden) {
     for (const s of getShapes()) {
       drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
+    }
+    if (state.magnetSnap) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(state.magnetSnap.x, state.magnetSnap.y, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(41, 98, 255, 0.22)";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#2962ff";
+      ctx.stroke();
+      ctx.restore();
     }
     if (state.selectBox) {
       const bx = Math.min(state.selectBox.startX, state.selectBox.curX);

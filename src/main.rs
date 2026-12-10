@@ -106,6 +106,40 @@ struct SharedState {
     egui_ctx: Option<egui::Context>,
 }
 
+fn local_hms() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct SystemTime {
+            w_year: u16,
+            w_month: u16,
+            w_day_of_week: u16,
+            w_day: u16,
+            w_hour: u16,
+            w_minute: u16,
+            w_second: u16,
+            w_milliseconds: u16,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetLocalTime(lpSystemTime: *mut SystemTime);
+        }
+        unsafe {
+            let mut st = std::mem::zeroed::<SystemTime>();
+            GetLocalTime(&mut st);
+            return format!("{:02}:{:02}:{:02}", st.w_hour, st.w_minute, st.w_second);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() % 86400)
+            .unwrap_or(0);
+        return format!("{:02}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60);
+    }
+}
+
 impl SharedState {
     fn wake_ui(&self) {
         if let Some(ctx) = &self.egui_ctx {
@@ -114,9 +148,10 @@ impl SharedState {
     }
 
     fn push_log(&mut self, msg: impl Into<String>) {
-        self.logs.push(msg.into());
-        if self.logs.len() > 14 {
-            let excess = self.logs.len() - 14;
+        let line = format!("[{}] {}", local_hms(), msg.into());
+        self.logs.push(line);
+        if self.logs.len() > 40 {
+            let excess = self.logs.len() - 40;
             self.logs.drain(0..excess);
         }
         self.wake_ui();
@@ -515,6 +550,7 @@ fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) -> R
             if Command::new(exe).arg(&flag).spawn().is_ok() {
                 return Ok(());
             }
+            last_err = format!("Direct EXE failed: {}", exe.display());
         }
 
         let aumid_opt = find_tradingview_aumid().or_else(|| {
@@ -533,17 +569,15 @@ fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) -> R
                     if out.status.success() {
                         return Ok(());
                     }
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    if !err.is_empty() {
+                        last_err = format!("InvokePackage: {err}");
+                    }
                 }
             }
             match activate_msix_app(&aumid, &flag) {
                 Ok(()) => return Ok(()),
                 Err(e) => last_err = e,
-            }
-            let ps_shell = format!("Start-Process -FilePath 'shell:AppsFolder\\{aumid}' -ArgumentList '{flag}'");
-            if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &ps_shell]).output() {
-                if out.status.success() {
-                    return Ok(());
-                }
             }
         }
 
@@ -715,7 +749,7 @@ async fn attach_and_inject(
 
     if let Ok(mut st) = shared.lock() {
         st.connected_count += 1;
-        st.push_log(format!("Injected: {}", target.title));
+        st.push_log(format!("Injected: {} ({})", target.title, target.url));
     }
 
     while let Some(msg) = read.next().await {
@@ -862,7 +896,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     if let Ok(mut st) = shared.lock() {
                         if !st.cdp_reachable {
                             st.cdp_reachable = true;
-                            st.wake_ui();
+                            st.push_log(format!("CDP port {port} connected"));
                         }
                     }
                     if auto_inject {
@@ -886,7 +920,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     if let Ok(mut st) = shared.lock() {
                         if st.cdp_reachable {
                             st.cdp_reachable = false;
-                            st.wake_ui();
+                            st.push_log(format!("CDP port {port} disconnected"));
                         }
                     }
                     let tv_running = is_tradingview_process_running();
@@ -1786,14 +1820,88 @@ impl eframe::App for NoLineLimitApp {
     }
 }
 
+#[cfg(target_os = "windows")]
+struct SingleInstanceGuard(isize);
+
+#[cfg(target_os = "windows")]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn CloseHandle(hObject: isize) -> i32;
+        }
+        if self.0 != 0 {
+            unsafe { CloseHandle(self.0); }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn acquire_single_instance(restore_if_exists: bool) -> Option<SingleInstanceGuard> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(lpMutexAttributes: *mut std::ffi::c_void, bInitialOwner: i32, lpName: *const u16) -> isize;
+        fn GetLastError() -> u32;
+        fn CloseHandle(hObject: isize) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+        fn ShowWindow(hWnd: isize, nCmdShow: i32) -> i32;
+        fn SetForegroundWindow(hWnd: isize) -> i32;
+    }
+    let name: Vec<u16> = "Local\\NoLineLimitSingleInstanceMutex\0".encode_utf16().collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+        if handle == 0 {
+            return Some(SingleInstanceGuard(0));
+        }
+        if GetLastError() == 183 {
+            CloseHandle(handle);
+            if restore_if_exists {
+                let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
+                let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+                if hwnd != 0 {
+                    ShowWindow(hwnd, 5);
+                    ShowWindow(hwnd, 9);
+                    SetForegroundWindow(hwnd);
+                }
+            }
+            return None;
+        }
+        Some(SingleInstanceGuard(handle))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+struct SingleInstanceGuard;
+
+#[cfg(not(target_os = "windows"))]
+fn acquire_single_instance(_restore_if_exists: bool) -> Option<SingleInstanceGuard> {
+    let lock_path = app_data_dir().join("nolinelimit.pid");
+    if let Ok(pid_str) = std::fs::read_to_string(&lock_path) {
+        if let Ok(pid) = pid_str.trim().parse::<u32>() {
+            if Command::new("kill").args(["-0", &pid.to_string()]).output().map(|o| o.status.success()).unwrap_or(false) {
+                return None;
+            }
+        }
+    }
+    let _ = std::fs::write(&lock_path, std::process::id().to_string());
+    Some(SingleInstanceGuard)
+}
+
 fn main() -> eframe::Result<()> {
     let start_hidden = std::env::args().any(|a| a == "--background");
+    let Some(_instance_guard) = acquire_single_instance(!start_hidden) else {
+        return Ok(());
+    };
     let cfg = load_launcher_config();
+    let init_port = cfg.cdp_port;
     let shared = Arc::new(StdMutex::new(SharedState {
         config: cfg,
         cdp_reachable: false,
         connected_count: 0,
-        logs: vec!["NoLineLimit started".to_string()],
+        logs: vec![format!("[{}] NoLineLimit v{} started (CDP port {})", local_hms(), env!("CARGO_PKG_VERSION"), init_port)],
         launching: false,
         update_checking: false,
         update_downloading: false,

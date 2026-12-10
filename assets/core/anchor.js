@@ -105,13 +105,23 @@
   function magnetPoint(sx, sy) {
     const tv = frameTv || tvChart();
     if (!tv) return null;
-    const idx = Math.round(tv.ts.coordinateToFloatIndex(sx));
-    const bar = tv.series.bars().valueAt(idx);
-    if (!bar) return null;
+    const centerIdx = Math.round(tv.ts.coordinateToFloatIndex(sx));
     let best = null;
-    for (const p of [bar[1], bar[2], bar[3], bar[4]]) {
-      const y = tv.ps.priceToCoordinate(p, tv.fv);
-      if (!best || Math.abs(y - sy) < Math.abs(best.y - sy)) best = { x: tv.ts.indexToCoordinate(idx), y };
+    let bestDist = Infinity;
+    for (let idx = centerIdx - 1; idx <= centerIdx + 1; idx++) {
+      const bar = tv.series.bars().valueAt(idx);
+      if (!bar) continue;
+      const bx = tv.ts.indexToCoordinate(idx);
+      if (!Number.isFinite(bx)) continue;
+      for (const p of [bar[1], bar[2], bar[3], bar[4]]) {
+        const y = tv.ps.priceToCoordinate(p, tv.fv);
+        if (!Number.isFinite(y)) continue;
+        const d = Math.hypot(bx - sx, y - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { x: bx, y, dist: d };
+        }
+      }
     }
     return best;
   }
