@@ -961,43 +961,49 @@
   function openInlineShapeTextEditor(shape, clientX, clientY) {
     if (!shape) return;
     const preSnap = JSON.stringify(getShapes());
+    const origText = shape.text || "";
+    shape._editingText = true;
     const fontFamily = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
     const fSize = shape.fontSize || 14;
     const fWeight = shape.boldText ? "700" : "400";
     const fStyle = shape.italicText ? "italic" : "normal";
     const inp = document.createElement("input");
     inp.type = "text";
-    inp.placeholder = "Text...";
-    inp.value = shape.text || "";
+    inp.placeholder = "";
+    inp.value = origText;
     Object.assign(inp.style, {
       position: "fixed",
       left: `${Math.max(40, Math.min(clientX, window.innerWidth - 40))}px`,
       top: `${Math.max(24, Math.min(clientY, window.innerHeight - 24))}px`,
       transform: "translate(-50%, -50%)",
       zIndex: "100030",
-      background: "rgba(19, 23, 34, 0.55)",
+      background: "transparent",
       color: shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc",
-      border: "1px dashed rgba(41, 98, 255, 0.8)",
-      borderRadius: "3px",
-      padding: "2px 6px",
+      border: "none",
+      padding: "0",
+      margin: "0",
       fontSize: `${fSize}px`,
       fontWeight: fWeight,
       fontStyle: fStyle,
       fontFamily,
+      lineHeight: "1.25",
       textAlign: shape.textAlign || "center",
       outline: "none",
-      width: "64px",
+      width: "40px",
     });
     const measureCtx = document.createElement("canvas").getContext("2d");
     const fitWidth = () => {
-      const txt = inp.value || inp.placeholder;
+      const txt = inp.value || " ";
       if (measureCtx) {
         measureCtx.font = `${fStyle} ${fWeight} ${fSize}px ${fontFamily}`;
-        const w = Math.ceil(measureCtx.measureText(txt).width) + 18;
-        inp.style.width = `${Math.max(54, Math.min(360, w))}px`;
+        const w = Math.ceil(measureCtx.measureText(txt).width) + 12;
+        inp.style.width = `${Math.max(28, Math.min(420, w))}px`;
       }
     };
-    inp.addEventListener("input", fitWidth);
+    inp.addEventListener("input", () => {
+      shape.text = inp.value;
+      fitWidth();
+    });
     document.body.appendChild(inp);
     fitWidth();
     setTimeout(() => { inp.focus(); inp.select(); }, 0);
@@ -1005,11 +1011,17 @@
     const commit = (save) => {
       if (done) return;
       done = true;
+      delete shape._editingText;
       const val = inp.value;
       inp.remove();
-      if (save && val !== (shape.text || "")) {
-        pushHistory(preSnap);
+      if (!save) {
+        shape.text = origText;
+        refreshPropBar();
+        return;
+      }
+      if (val !== origText) {
         shape.text = val;
+        pushHistory(preSnap);
         saveDb();
         refreshPropBar();
       }

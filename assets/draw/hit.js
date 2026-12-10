@@ -207,6 +207,7 @@
   }
 
   function drawShapeTextLayout(shape, lay) {
+    if (shape._editingText) return;
     ctx.save();
     ctx.translate(lay.tx, lay.ty);
     if (lay.rot) ctx.rotate(lay.rot);
