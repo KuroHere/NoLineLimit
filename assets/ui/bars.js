@@ -843,6 +843,10 @@
 
       mkItem(tr("saveAsDefault"), () => {
         const props = extractTemplateProps(primary);
+        if (!tpls[tool]) tpls[tool] = {};
+        tpls[tool].__default__ = props;
+        saveTemplates(tpls);
+        rememberToolPreset(primary);
         for (const k of ["color", "fillColor", "fillOpacity", "lineOpacity", "lineWidth", "lineStyle", "textColor", "fontSize", "showMidline", "rrRatio", "showPriceLabels"]) {
           if (props[k] !== undefined) state.config[k] = props[k];
         }
@@ -851,26 +855,32 @@
       });
 
       mkItem(tr("applyDefaultTemplate"), () => {
+        const savedDef = toolTpls.__default__;
         for (const sh of list) {
-          applyTemplateProps(sh, {
-            color: state.config.color,
-            fillColor: state.config.fillColor,
-            fillOpacity: state.config.fillOpacity,
-            lineOpacity: state.config.lineOpacity,
-            lineWidth: state.config.lineWidth,
-            lineStyle: state.config.lineStyle,
-            textColor: state.config.textColor,
-            fontSize: state.config.fontSize,
-            showMidline: state.config.showMidline,
-            rrRatio: state.config.rrRatio,
-            showPriceLabels: state.config.showPriceLabels,
-          });
+          if (savedDef) {
+            applyTemplateProps(sh, savedDef);
+          } else {
+            applyTemplateProps(sh, {
+              color: state.config.color,
+              fillColor: state.config.fillColor,
+              fillOpacity: state.config.fillOpacity,
+              lineOpacity: state.config.lineOpacity,
+              lineWidth: state.config.lineWidth,
+              lineStyle: state.config.lineStyle,
+              textColor: state.config.textColor,
+              fontSize: state.config.fontSize,
+              showMidline: state.config.showMidline,
+              rrRatio: state.config.rrRatio,
+              showPriceLabels: state.config.showPriceLabels,
+            });
+          }
+          rememberToolPreset(sh);
         }
         if (onApplied) onApplied();
         closePopover();
       });
 
-      const names = Object.keys(toolTpls);
+      const names = Object.keys(toolTpls).filter((n) => n !== "__default__");
       if (names.length) {
         const hr = document.createElement("div");
         hr.style.cssText = "height:1px;background:#2e2e2e;margin:4px 0;";
@@ -912,7 +922,10 @@
           item.appendChild(acts);
           item.onclick = (ev) => {
             ev.stopPropagation();
-            for (const sh of list) applyTemplateProps(sh, toolTpls[name]);
+            for (const sh of list) {
+              applyTemplateProps(sh, toolTpls[name]);
+              rememberToolPreset(sh);
+            }
             if (onApplied) onApplied();
             closePopover();
           };

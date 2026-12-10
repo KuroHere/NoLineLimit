@@ -22,14 +22,19 @@
 
     if (s.tool === "fibo" || s.tool === "fibext") {
 
-      const defaultPool = s.fibPool || (s.tool === "fibext"
+      const basePool = s.tool === "fibext"
         ? [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236]
-        : [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1, 1.272, 1.414, 1.618, 2.618, -0.236, -0.5]);
+        : [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1, 1.272, 1.414, 1.618, 2.618, -0.236, -0.5];
       const allLvls = s.fibLevels || (s.tool === "fibext" ? [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618] : state.config.fibLevels);
+      const pool = (s.fibPool ? s.fibPool.slice() : basePool.slice());
+      for (const lv of allLvls) {
+        if (!pool.includes(lv)) pool.push(lv);
+      }
+      s.fibPool = pool;
 
       const grid = document.createElement("div");
       grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;margin:6px 0;width:100%;";
-      defaultPool.forEach((lvl, idx) => {
+      pool.forEach((lvl, idx) => {
         let curLvl = lvl;
         const cell = document.createElement("div");
         const isChecked = allLvls.includes(curLvl);
@@ -57,9 +62,8 @@
             box.value = String(curLvl);
             return;
           }
-          const poolCopy = defaultPool.slice();
-          poolCopy[idx] = nv;
-          s.fibPool = poolCopy;
+          pool[idx] = nv;
+          s.fibPool = pool.slice();
           const cur = new Set(s.fibLevels || allLvls);
           const wasOn = cur.has(curLvl);
           cur.delete(curLvl);
@@ -129,8 +133,12 @@
       ctx.body.appendChild(h);
     };
     const addLevelGrid = (levelsKey, colorsKey, poolKey) => {
-      const pool = s[poolKey] || [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+      const pool = (s[poolKey] || [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]).slice();
       const active = s[levelsKey] || pool;
+      for (const lv of active) {
+        if (!pool.includes(lv)) pool.push(lv);
+      }
+      s[poolKey] = pool;
       const grid = document.createElement("div");
       grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;margin:4px 0;width:100%;";
       pool.forEach((lvl, idx) => {
@@ -161,9 +169,8 @@
             box.value = String(curLvl);
             return;
           }
-          const poolCopy = pool.slice();
-          poolCopy[idx] = nv;
-          s[poolKey] = poolCopy;
+          pool[idx] = nv;
+          s[poolKey] = pool.slice();
           const cur = new Set(s[levelsKey] || pool);
           const wasOn = cur.has(curLvl);
           cur.delete(curLvl);
