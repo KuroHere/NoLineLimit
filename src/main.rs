@@ -450,14 +450,50 @@ async fn attach_and_inject(
 fn is_tradingview_process_running() -> bool {
     #[cfg(target_os = "windows")]
     {
-        if let Ok(out) = hidden_cmd("tasklist")
-            .args(["/FI", "IMAGENAME eq TradingView.exe", "/NH"])
-            .output()
-        {
-            let txt = String::from_utf8_lossy(&out.stdout).to_lowercase();
-            return txt.contains("tradingview.exe");
+        #[repr(C)]
+        struct ProcessEntry32W {
+            dw_size: u32,
+            cnt_usage: u32,
+            th32_process_id: u32,
+            th32_default_heap_id: usize,
+            th32_module_id: u32,
+            cnt_threads: u32,
+            th32_parent_process_id: u32,
+            pc_pri_class_base: i32,
+            dw_flags: u32,
+            sz_exe_file: [u16; 260],
         }
-        return false;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn CreateToolhelp32Snapshot(dwFlags: u32, th32ProcessID: u32) -> isize;
+            fn Process32FirstW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+            fn Process32NextW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+            fn CloseHandle(hObject: isize) -> i32;
+        }
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(0x00000002, 0);
+            if snap == -1 || snap == 0 {
+                return false;
+            }
+            let mut pe = std::mem::zeroed::<ProcessEntry32W>();
+            pe.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+            let mut found = false;
+            if Process32FirstW(snap, &mut pe) != 0 {
+                loop {
+                    let len = pe.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
+                    let name = String::from_utf16_lossy(&pe.sz_exe_file[..len]);
+                    if name.eq_ignore_ascii_case("TradingView.exe") {
+                        found = true;
+                        break;
+                    }
+                    if Process32NextW(snap, &mut pe) == 0 {
+                        break;
+                    }
+                }
+            }
+            CloseHandle(snap);
+            return found;
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -558,7 +594,7 @@ fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                     }
                 }
 
-                tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else { 2 })).await;
+                tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else { 4 })).await;
             }
         });
     });
@@ -731,6 +767,11 @@ fn draw_app_logo(ui: &mut egui::Ui) {
 
 impl eframe::App for NoLineLimitApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.tray.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            return;
+        }
         let (vi, cdp_ok, count, mut cfg, logs) = {
             let st = self.shared.lock().unwrap();
             (
@@ -759,18 +800,11 @@ impl eframe::App for NoLineLimitApp {
                         open_data_folder();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(
-                            egui::Button::new(egui::RichText::new(t("Minimize to Background", "Thu nhỏ chạy nền")).color(egui::Color32::WHITE).strong())
-                                .fill(egui::Color32::from_rgb(41, 98, 255))
-                                .rounding(9.0)
-                                .min_size(egui::vec2(156.0, 34.0))
-                        ).clicked() {
-                            if self.tray.is_some() {
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-                            } else {
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                            }
-                        }
+                        ui.label(
+                            egui::RichText::new(t("Close (X) hides to system tray", "Bấm X để thu gọn chạy nền"))
+                                .size(11.0)
+                                .color(egui::Color32::from_rgb(100, 116, 139)),
+                        );
                     });
                 });
             });

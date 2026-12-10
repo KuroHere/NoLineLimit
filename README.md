@@ -36,7 +36,7 @@ Because `NoLineLimit.exe` is an unsigned indie build, Windows may show a **Windo
 ### 4. Draw & run in the background
 
 - Use TradingView's drawing bar or the floating **Overlay** toolbar directly on the chart.
-- Click **Minimize to Background** (`Thu nhỏ chạy nền`) to hide the launcher from the taskbar into the system tray. Left-click the tray icon to reopen the window, or right-click it for **Open NoLineLimit** / **Quit**.
+- Close the window (`X`) at any time to hide the launcher from the taskbar into the system tray. Left-click the tray icon to reopen the window, or right-click it for **Open NoLineLimit** / **Quit**.
 - If you run into an issue, click **Copy Log** (`Sao chép nhật ký`) in the Activity panel to copy the log lines for bug reports.
 
 ### TradingView Web (Browser)
