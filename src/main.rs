@@ -893,40 +893,39 @@ impl eframe::App for NoLineLimitApp {
                 ui.add_space(12.0);
 
                 let avail_w = ui.available_width();
-                let btn_w = (avail_w - 10.0) * 0.5;
-                ui.horizontal(|ui| {
-                    let launch_btn = egui::Button::new(
-                        egui::RichText::new(t("Launch TradingView (Debug)", "Mở TradingView (Debug)")).size(12.5).color(egui::Color32::WHITE).strong()
+                let (btn_text, btn_fill, btn_fg) = if cdp_ok {
+                    (
+                        t("Restart TradingView", "Khởi động lại TradingView"),
+                        egui::Color32::from_rgb(26, 31, 43),
+                        egui::Color32::from_rgb(226, 232, 240),
                     )
-                    .fill(egui::Color32::from_rgb(41, 98, 255))
-                    .rounding(9.0)
-                    .min_size(egui::vec2(btn_w, 38.0));
-                    if ui.add(launch_btn).clicked() {
-                        let res = launch_tradingview_debug(cfg.cdp_port, false);
-                        if let Ok(mut st) = self.shared.lock() {
-                            match res {
-                                Ok(()) => st.push_log("Launched TradingView (Debug Mode)"),
-                                Err(e) => st.push_log(e),
-                            }
+                } else {
+                    (
+                        t("Open TradingView", "Mở TradingView"),
+                        egui::Color32::from_rgb(41, 98, 255),
+                        egui::Color32::WHITE,
+                    )
+                };
+                let smart_btn = egui::Button::new(
+                    egui::RichText::new(btn_text).size(13.0).color(btn_fg).strong(),
+                )
+                .fill(btn_fill)
+                .rounding(9.0)
+                .min_size(egui::vec2(avail_w, 38.0));
+                if ui.add(smart_btn).clicked() {
+                    let need_restart = cdp_ok || is_tradingview_process_running();
+                    let res = launch_tradingview_debug(cfg.cdp_port, need_restart);
+                    if let Ok(mut st) = self.shared.lock() {
+                        match res {
+                            Ok(()) => st.push_log(if need_restart {
+                                "Restarted TradingView (Debug Mode)"
+                            } else {
+                                "Launched TradingView (Debug Mode)"
+                            }),
+                            Err(e) => st.push_log(e),
                         }
                     }
-
-                    let restart_btn = egui::Button::new(
-                        egui::RichText::new(t("Restart (Debug)", "Khởi động lại (Debug)")).size(12.5).color(egui::Color32::from_rgb(226, 232, 240))
-                    )
-                    .fill(egui::Color32::from_rgb(26, 31, 43))
-                    .rounding(9.0)
-                    .min_size(egui::vec2(btn_w, 38.0));
-                    if ui.add(restart_btn).clicked() {
-                        let res = launch_tradingview_debug(cfg.cdp_port, true);
-                        if let Ok(mut st) = self.shared.lock() {
-                            match res {
-                                Ok(()) => st.push_log("Restarted TradingView (Debug Mode)"),
-                                Err(e) => st.push_log(e),
-                            }
-                        }
-                    }
-                });
+                }
 
                 ui.add_space(12.0);
 
