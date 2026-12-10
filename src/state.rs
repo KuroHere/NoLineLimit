@@ -20,7 +20,7 @@ impl Default for LauncherConfig {
         Self {
             cdp_port: 9222,
             auto_inject: true,
-            auto_launch_tv: true,
+            auto_launch_tv: false,
             auto_start_os: true,
             language: "vi".to_string(),
             custom_tv_path: String::new(),

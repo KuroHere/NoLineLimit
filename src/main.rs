@@ -37,7 +37,7 @@ fn main() -> eframe::Result<()> {
         update_error: None,
         egui_ctx: None,
     }));
-    start_cdp_watcher(Arc::clone(&shared));
+    start_cdp_watcher(Arc::clone(&shared), start_hidden);
     spawn_check_updates(Arc::clone(&shared), false);
 
     let mut viewport = egui::ViewportBuilder::default()

@@ -159,7 +159,7 @@ async fn attach_and_inject(
     }
 }
 
-pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
+pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool) {
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
             return;
@@ -170,7 +170,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
-            let mut auto_launched = false;
+            let mut auto_launched = start_hidden;
             let mut auto_restarted_for_session = false;
             let mut last_connected_at: Option<std::time::Instant> = None;
 
