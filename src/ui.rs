@@ -441,6 +441,10 @@ impl NoLineLimitApp {
                 *cfg_changed = true;
             }
             ui.add_space(5.0);
+            if ui.checkbox(&mut cfg.auto_launch_tv_on_os_boot, tr(vi, "Also auto-launch TradingView on OS reboot", "Tự mở luôn TradingView khi khởi động lại máy")).changed() {
+                *cfg_changed = true;
+            }
+            ui.add_space(5.0);
             if ui.checkbox(&mut cfg.auto_start_os, tr(vi, "Start NoLineLimit automatically with OS", "Tự khởi động NoLineLimit cùng hệ điều hành")).changed() {
                 let res = set_os_autostart(cfg.auto_start_os);
                 if let Ok(mut st) = self.shared.lock() {

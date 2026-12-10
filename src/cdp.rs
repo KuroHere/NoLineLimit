@@ -170,7 +170,11 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
-            let mut auto_launched = start_hidden;
+            let boot_tv_allowed = shared
+                .lock()
+                .map(|st| st.config.auto_launch_tv_on_os_boot)
+                .unwrap_or(false);
+            let mut auto_launched = start_hidden && !boot_tv_allowed;
             let mut auto_restarted_for_session = false;
             let mut last_connected_at: Option<std::time::Instant> = None;
 
