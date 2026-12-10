@@ -194,18 +194,37 @@
     return null;
   }
 
+  function hasRgbaAlphaZero(c) {
+    if (typeof c !== "string") return false;
+    const m = c.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)$/i);
+    return m ? parseFloat(m[1]) === 0 : false;
+  }
+
+  function hasRgbaExplicitAlpha(c) {
+    return typeof c === "string" && /^rgba\(/i.test(c.trim());
+  }
+
   function tvPropsToOverlayProps(obj, toolId) {
     if (!obj || typeof obj !== "object") return null;
     const p = {};
-    if (obj.linecolor || obj.color || obj.borderColor) p.color = obj.linecolor || obj.color || obj.borderColor;
-    if (obj.backgroundColor || obj.fillColor) p.fillColor = obj.backgroundColor || obj.fillColor;
+    const mainCol = obj.linecolor || obj.color || obj.borderColor;
+    if (mainCol) p.color = mainCol;
+    const bgCol = obj.backgroundColor || obj.fillColor;
+    if (bgCol) p.fillColor = bgCol;
     if (typeof obj.fillBackground === "boolean") p.showFill = obj.fillBackground;
     if (obj.fillBackground === false) p.fillOpacity = 0;
+    else if (hasRgbaExplicitAlpha(bgCol)) p.fillOpacity = 1;
     else if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
     else if (obj.fillBackground === true) p.fillOpacity = 0.2;
     if (typeof obj.showBorder === "boolean") {
       p.showBorder = obj.showBorder;
       p.lineOpacity = obj.showBorder ? 1 : 0;
+    } else if (hasRgbaAlphaZero(mainCol)) {
+      p.showBorder = false;
+      p.lineOpacity = 0;
+    } else if (mainCol) {
+      p.showBorder = true;
+      p.lineOpacity = 1;
     }
     const lw = typeof obj.linewidth === "number" ? obj.linewidth : obj.borderWidth;
     if (typeof lw === "number") p.lineWidth = Math.max(1, Math.min(4, lw));
@@ -213,13 +232,21 @@
     if (ls) p.lineStyle = ls;
     if (typeof obj.extendLeft === "boolean") p.extendLeft = obj.extendLeft;
     if (typeof obj.extendRight === "boolean") p.extendRight = obj.extendRight;
-    if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
-    else if (typeof obj.middleLine === "boolean") p.showMidline = obj.middleLine;
-    if (obj.midlineColor || obj.middleLineColor) p.midlineColor = obj.midlineColor || obj.middleLineColor;
-    const mw = obj.midlineWidth ?? obj.middleLineWidth;
-    if (typeof mw === "number") p.midlineWidth = mw;
-    const ms = mapTvLineStyle(obj.midlineStyle !== undefined ? obj.midlineStyle : obj.middleLineStyle);
-    if (ms) p.midlineStyle = ms;
+    if (obj.middleLine && typeof obj.middleLine === "object") {
+      if (typeof obj.middleLine.showLine === "boolean") p.showMidline = obj.middleLine.showLine;
+      if (obj.middleLine.lineColor) p.midlineColor = obj.middleLine.lineColor;
+      if (typeof obj.middleLine.lineWidth === "number") p.midlineWidth = obj.middleLine.lineWidth;
+      const ms = mapTvLineStyle(obj.middleLine.lineStyle);
+      if (ms) p.midlineStyle = ms;
+    } else {
+      if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
+      else if (typeof obj.middleLine === "boolean") p.showMidline = obj.middleLine;
+      if (obj.midlineColor || obj.middleLineColor) p.midlineColor = obj.midlineColor || obj.middleLineColor;
+      const mw = obj.midlineWidth ?? obj.middleLineWidth;
+      if (typeof mw === "number") p.midlineWidth = mw;
+      const ms = mapTvLineStyle(obj.midlineStyle !== undefined ? obj.midlineStyle : obj.middleLineStyle);
+      if (ms) p.midlineStyle = ms;
+    }
     if (typeof obj.text === "string") p.text = obj.text;
     if (typeof obj.showLabel === "boolean") p.showLabel = obj.showLabel;
     const fs = typeof obj.fontsize === "number" ? obj.fontsize : obj.fontSize;
@@ -253,35 +280,57 @@
       if (typeof obj.showRightLabels === "boolean") p.gannRightLabels = obj.showRightLabels;
       if (typeof obj.showTopLabels === "boolean") p.gannTopLabels = obj.showTopLabels;
       if (typeof obj.showBottomLabels === "boolean") p.gannBottomLabels = obj.showBottomLabels;
+      if (typeof obj.fillHorzBackground === "boolean") p.gannPriceBg = obj.fillHorzBackground;
+      if (typeof obj.horzTransparency === "number") p.gannPriceBgOpacity = Math.max(0, Math.min(1, 1 - obj.horzTransparency / 100));
+      if (typeof obj.fillVertBackground === "boolean") p.gannTimeBg = obj.fillVertBackground;
+      if (typeof obj.vertTransparency === "number") p.gannTimeBgOpacity = Math.max(0, Math.min(1, 1 - obj.vertTransparency / 100));
+      if (obj.fans && typeof obj.fans === "object") {
+        if (typeof obj.fans.visible === "boolean") p.gannAngles = obj.fans.visible;
+        if (obj.fans.color) p.gannAnglesColor = obj.fans.color;
+      }
       if (typeof obj.useOneColor === "boolean") p.gannOneColor = obj.useOneColor;
       if (obj.oneColor) p.gannOneColorVal = obj.oneColor;
+      const pl = [];
+      const pc = {};
+      for (let i = 1; i <= 24; i++) {
+        const lv = obj[`hlevel${i}`];
+        if (lv && typeof lv.coeff === "number" && lv.visible) {
+          pl.push(lv.coeff);
+          if (lv.color) pc[String(lv.coeff)] = lv.color;
+        }
+      }
       if (Array.isArray(obj.priceLevels)) {
-        const pl = [];
-        const pc = {};
         for (const lv of obj.priceLevels) {
           if (lv && typeof lv.coeff === "number" && lv.visible !== false) {
             pl.push(lv.coeff);
             if (lv.color) pc[String(lv.coeff)] = lv.color;
           }
         }
-        if (pl.length) {
-          p.gannPriceLevels = pl;
-          if (Object.keys(pc).length) p.gannPriceColors = pc;
+      }
+      if (pl.length) {
+        p.gannPriceLevels = pl;
+        if (Object.keys(pc).length) p.gannPriceColors = pc;
+      }
+      const tl = [];
+      const tc = {};
+      for (let i = 1; i <= 24; i++) {
+        const lv = obj[`vlevel${i}`];
+        if (lv && typeof lv.coeff === "number" && lv.visible) {
+          tl.push(lv.coeff);
+          if (lv.color) tc[String(lv.coeff)] = lv.color;
         }
       }
       if (Array.isArray(obj.timeLevels)) {
-        const tl = [];
-        const tc = {};
         for (const lv of obj.timeLevels) {
           if (lv && typeof lv.coeff === "number" && lv.visible !== false) {
             tl.push(lv.coeff);
             if (lv.color) tc[String(lv.coeff)] = lv.color;
           }
         }
-        if (tl.length) {
-          p.gannTimeLevels = tl;
-          if (Object.keys(tc).length) p.gannTimeColors = tc;
-        }
+      }
+      if (tl.length) {
+        p.gannTimeLevels = tl;
+        if (Object.keys(tc).length) p.gannTimeColors = tc;
       }
     }
     return Object.keys(p).length ? p : null;
@@ -314,10 +363,8 @@
       localStorage.setItem("tv_draw_templates_v1", JSON.stringify(existing));
     } catch {}
     if (isNew) nllLog(`Synced TV template: ${toolId} / ${name}`);
-    if (!saveCloudTemplate._loggedTools) saveCloudTemplate._loggedTools = new Set();
-    if (!saveCloudTemplate._loggedTools.has(toolId)) {
-      saveCloudTemplate._loggedTools.add(toolId);
-      nllLog(`TV tpl raw (${toolId}/${name}): ${JSON.stringify(content).slice(0, 400)}`);
+    if (toolId === "trend" && name === "CISD") {
+      nllLog(`CISD tail: ${JSON.stringify(content).slice(350, 900)}`);
     }
     return true;
   }
