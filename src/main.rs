@@ -1123,9 +1123,11 @@ fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String, ass
         let sh_inner = Arc::clone(&shared);
         let res: Result<(), String> = rt.block_on(async move {
             let cur_exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            let new_exe = cur_exe.with_extension("new.exe");
-            #[cfg(not(target_os = "windows"))]
-            let new_exe = cur_exe.with_extension("new");
+            let new_exe = if cfg!(target_os = "windows") {
+                std::env::temp_dir().join("NoLineLimit_update.exe")
+            } else {
+                std::env::temp_dir().join("NoLineLimit_update")
+            };
 
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(120))
@@ -1152,10 +1154,15 @@ fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String, ass
 
             #[cfg(target_os = "windows")]
             {
-                let cur_s = cur_exe.to_string_lossy().to_string();
-                let new_s = new_exe.to_string_lossy().to_string();
-                let script = format!("timeout /t 1 /nobreak >nul & move /y \"{new_s}\" \"{cur_s}\" & start \"\" \"{cur_s}\"");
-                hidden_cmd("cmd").args(["/C", &script]).spawn().map_err(|e| e.to_string())?;
+                let cur_s = cur_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
+                let new_s = new_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
+                let ps_script = format!(
+                    "for ($i=0; $i -lt 20; $i++) {{ try {{ Move-Item -Force '{new_s}' '{cur_s}' -ErrorAction Stop; Start-Process '{cur_s}'; break }} catch {{ Start-Sleep -Milliseconds 250 }} }}"
+                );
+                hidden_cmd("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
                 std::process::exit(0);
             }
 
