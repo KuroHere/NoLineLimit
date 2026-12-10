@@ -1064,8 +1064,8 @@ window.addEventListener(
 })();
 
 loadDb();
-syncTvPresets();
-if (typeof syncTvFavorites === "function" && syncTvFavorites() && typeof refreshFavBar === "function") refreshFavBar();
+try { syncTvPresets(); } catch {}
+try { if (typeof syncTvFavorites === "function" && syncTvFavorites() && typeof refreshFavBar === "function") refreshFavBar(); } catch {}
 let legacyMigrated = migrateLegacyShapes();
 state.ticker = detectTicker();
 refreshStatus();

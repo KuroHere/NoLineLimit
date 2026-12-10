@@ -634,8 +634,10 @@ fn is_tradingview_target(t: &CdpTarget) -> bool {
         return false;
     }
     let u = t.url.to_lowercase();
-    let title = t.title.to_lowercase();
-    u.contains("tradingview.com") || title.contains("tradingview")
+    if !(u.starts_with("http://") || u.starts_with("https://")) || u.contains("splashdata") {
+        return false;
+    }
+    u.contains("tradingview.com") || t.title.to_lowercase().contains("tradingview")
 }
 
 async fn attach_and_inject(
