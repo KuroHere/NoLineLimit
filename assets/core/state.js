@@ -172,6 +172,7 @@
     if (!state.redoStack[t]) state.redoStack[t] = [];
     state.redoStack[t].push(JSON.stringify(getShapes()));
     applyHistorySnapshot(h.pop());
+    nllLog(`Undo (${getShapes().length} shapes)`);
     return true;
   }
 
@@ -182,6 +183,7 @@
     if (!state.history[t]) state.history[t] = [];
     state.history[t].push(JSON.stringify(getShapes()));
     applyHistorySnapshot(r.pop());
+    nllLog(`Redo (${getShapes().length} shapes)`);
     return true;
   }
 
@@ -234,9 +236,15 @@
   }
 
   function saveCloudTemplate(toolId, name, content) {
-    if (!toolId || !name || !content || typeof content !== "object") return false;
+    if (!toolId || !name || !content || typeof content !== "object") {
+      nllLog(`Template skipped (${toolId}/${name}): invalid content (${typeof content})`);
+      return false;
+    }
     const mapped = tvPropsToOverlayProps(content, toolId);
-    if (!mapped) return false;
+    if (!mapped) {
+      nllLog(`Template skipped (${toolId}/${name}): unmapped keys=${Object.keys(content).slice(0, 10).join(",")}`);
+      return false;
+    }
     let existing = {};
     try {
       existing = JSON.parse(localStorage.getItem("tv_draw_templates_v1") || "{}");
@@ -370,16 +378,27 @@
         const { u, isPath, tvTool, tplName } = parsed;
         const toolId = mapTvToolId(tvTool);
         if (!toolId) return;
-        const payload = data && data.data !== undefined ? data.data : data;
+        let payload = data && data.data !== undefined ? data.data : data;
+        if (payload && !Array.isArray(payload) && typeof payload === "object") {
+          if (Array.isArray(payload.results)) payload = payload.results;
+          else if (Array.isArray(payload.templates)) payload = payload.templates;
+          else if (Array.isArray(payload.items)) payload = payload.items;
+        }
+        const shapeInfo = Array.isArray(payload)
+          ? `array[${payload.length}]`
+          : payload && typeof payload === "object"
+            ? `obj(${Object.keys(payload).slice(0, 8).join(",")})`
+            : String(typeof payload);
+        nllLog(`TV template payload (${toolId}${tplName ? "/" + tplName : ""}): ${shapeInfo}`);
         if (tplName && payload && typeof payload === "object" && !Array.isArray(payload)) {
-          let parsedContent = payload.content || payload;
+          let parsedContent = payload.content || payload.template || payload;
           if (typeof parsedContent === "string") {
             try { parsedContent = JSON.parse(parsedContent); } catch {}
           }
           saveCloudTemplate(toolId, tplName, parsedContent);
         } else if (Array.isArray(payload)) {
           for (const item of payload) {
-            const name = typeof item === "string" ? item : item && item.name;
+            const name = typeof item === "string" ? item : item && (item.name || item.title);
             if (!name) continue;
             if (item && typeof item === "object" && (item.content || item.template)) {
               let c = item.content || item.template;
@@ -402,18 +421,31 @@
             fetchJsonWithAuth(itemUrlStr)
               .then((res) => {
                 if (!res || !res.ok || !res.data) {
-                  if (res && res.status) nllLog(`Template item (${toolId}/${name}): HTTP ${res.status}`);
+                  nllLog(`Template item (${toolId}/${name}): HTTP ${res ? res.status : 0}`);
                   return;
                 }
                 const d = res.data;
                 const inner = d && d.data !== undefined ? d.data : d;
-                let c = inner && inner.content ? inner.content : inner;
+                let c = inner && (inner.content || inner.template) ? (inner.content || inner.template) : inner;
                 if (typeof c === "string") {
                   try { c = JSON.parse(c); } catch {}
                 }
                 saveCloudTemplate(toolId, name, c);
               })
-              .catch(() => {});
+              .catch((err) => {
+                nllLog(`Template item (${toolId}/${name}) err: ${err && err.message ? err.message : err}`);
+              });
+          }
+        } else if (payload && typeof payload === "object") {
+          for (const [k, v] of Object.entries(payload)) {
+            if (k === "status" || k === "ok" || k === "code") continue;
+            let c = v && typeof v === "object" && (v.content || v.template) ? (v.content || v.template) : v;
+            if (typeof c === "string") {
+              try { c = JSON.parse(c); } catch {}
+            }
+            if (c && typeof c === "object") {
+              saveCloudTemplate(toolId, k, c);
+            }
           }
         }
       } catch {}
@@ -518,6 +550,18 @@
       }
       return origSend.apply(this, args);
     };
+    setTimeout(() => {
+      const autoTools = ["trend", "box", "fibo", "fibext", "hline", "hray", "ray", "ext", "arrow", "channel", "long", "short", "text"];
+      let idx = 0;
+      const step = () => {
+        if (idx >= autoTools.length) return;
+        const tid = autoTools[idx++];
+        window.__nllSyncCloudTemplates(tid).finally(() => {
+          setTimeout(step, 180);
+        });
+      };
+      step();
+    }, 2500);
   })();
 
   function syncTvTemplates() {

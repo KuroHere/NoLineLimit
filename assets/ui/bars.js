@@ -926,6 +926,7 @@
               applyTemplateProps(sh, toolTpls[name]);
               rememberToolPreset(sh);
             }
+            nllLog(`Template applied: ${tool} / ${name}`);
             if (onApplied) onApplied();
             closePopover();
           };

@@ -116,6 +116,7 @@ function handleTvToolbarEvent(e) {
       state.config.stayInDrawingMode = !state.config.stayInDrawingMode;
       saveConfig();
       refreshStatus();
+      nllLog(`Stay in drawing mode: ${state.config.stayInDrawingMode ? "on" : "off"}`);
     }
     return;
   }
@@ -124,6 +125,7 @@ function handleTvToolbarEvent(e) {
       state.magnet = true;
       state.magnetMode = "weak";
       refreshStatus();
+      nllLog("Magnet: weak");
     }
     return;
   }
@@ -132,6 +134,7 @@ function handleTvToolbarEvent(e) {
       state.magnet = true;
       state.magnetMode = "strong";
       refreshStatus();
+      nllLog("Magnet: strong");
     }
     return;
   }
@@ -140,6 +143,7 @@ function handleTvToolbarEvent(e) {
       state.magnet = !state.magnet;
       if (!state.magnetMode) state.magnetMode = "weak";
       refreshStatus();
+      nllLog(`Magnet: ${state.magnet ? state.magnetMode : "off"}`);
     }
     return;
   }
@@ -148,6 +152,7 @@ function handleTvToolbarEvent(e) {
       state.config.lockAll = !state.config.lockAll;
       saveConfig();
       refreshStatus();
+      nllLog(`Lock all: ${state.config.lockAll ? "on" : "off"}`);
     }
     return;
   }
@@ -166,6 +171,7 @@ function handleTvToolbarEvent(e) {
         saveDb();
         refreshStatus();
         refreshPropBar();
+        nllLog(`Deleted ${delSet.size} shape(s)`);
       }
     }
     return;
@@ -184,6 +190,7 @@ for (const evtName of ["pointerdown", "mousedown", "pointerup", "mouseup", "clic
 }
 
 function selectTool(id) {
+  if (state.tool !== id) nllLog(`Tool: ${id}`);
   state.tool = id;
   state.pathDraft = null;
   state.draft = null;
@@ -346,6 +353,7 @@ overlay.addEventListener("mousedown", (e) => {
         saveDb();
         refreshStatus();
         refreshPropBar();
+        nllLog(`Deleted ${delSet.size} shape(s)`);
         break;
       }
     }
@@ -397,6 +405,7 @@ overlay.addEventListener("mousedown", (e) => {
         saveDb();
         refreshStatus();
         refreshPropBar();
+        nllLog(`Deleted ${delSet.size} shape(s)`);
         if (!state.config.stayInDrawingMode) selectTool("cursor");
       }
     };
@@ -988,6 +997,7 @@ window.addEventListener(
         saveDb();
         refreshStatus();
         refreshPropBar();
+        nllLog(`Deleted ${delSet.size} shape(s)`);
       }
       return;
     }
