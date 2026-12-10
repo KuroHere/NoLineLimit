@@ -385,7 +385,7 @@
           else if (Array.isArray(payload.items)) payload = payload.items;
         }
         const shapeInfo = Array.isArray(payload)
-          ? `array[${payload.length}]`
+          ? `array[${payload.length}] sample=${JSON.stringify(payload.slice(0, 2)).slice(0, 120)}`
           : payload && typeof payload === "object"
             ? `obj(${Object.keys(payload).slice(0, 8).join(",")})`
             : String(typeof payload);
@@ -425,6 +425,7 @@
                   return;
                 }
                 const d = res.data;
+                nllLog(`TV item raw (${toolId}/${name}): ${JSON.stringify(d).slice(0, 200)}`);
                 const inner = d && d.data !== undefined ? d.data : d;
                 let c = inner && (inner.content || inner.template) ? (inner.content || inner.template) : inner;
                 if (typeof c === "string") {
