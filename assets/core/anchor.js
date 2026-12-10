@@ -105,25 +105,29 @@
   function magnetPoint(sx, sy) {
     const tv = frameTv || tvChart();
     if (!tv) return null;
-    const centerIdx = Math.round(tv.ts.coordinateToFloatIndex(sx));
-    let best = null;
-    let bestDist = Infinity;
-    for (let idx = centerIdx - 1; idx <= centerIdx + 1; idx++) {
-      const bar = tv.series.bars().valueAt(idx);
-      if (!bar) continue;
-      const bx = tv.ts.indexToCoordinate(idx);
-      if (!Number.isFinite(bx)) continue;
-      for (const p of [bar[1], bar[2], bar[3], bar[4]]) {
-        const y = tv.ps.priceToCoordinate(p, tv.fv);
-        if (!Number.isFinite(y)) continue;
-        const d = Math.hypot(bx - sx, y - sy);
-        if (d < bestDist) {
-          bestDist = d;
-          best = { x: bx, y, dist: d };
-        }
+    const idx = Math.round(tv.ts.coordinateToFloatIndex(sx));
+    const bar = tv.series.bars().valueAt(idx);
+    if (!bar) return null;
+    const bx = tv.ts.indexToCoordinate(idx);
+    if (!Number.isFinite(bx)) return null;
+    const ys = [bar[1], bar[2], bar[3], bar[4]]
+      .map((p) => tv.ps.priceToCoordinate(p, tv.fv))
+      .filter((y) => Number.isFinite(y));
+    if (!ys.length) return null;
+    const yHigh = Math.min(...ys);
+    const yLow = Math.max(...ys);
+    if (sy <= yHigh) return { x: bx, y: yHigh };
+    if (sy >= yLow) return { x: bx, y: yLow };
+    let bestY = ys[0];
+    let bestDy = Math.abs(ys[0] - sy);
+    for (let i = 1; i < ys.length; i++) {
+      const dy = Math.abs(ys[i] - sy);
+      if (dy < bestDy) {
+        bestDy = dy;
+        bestY = ys[i];
       }
     }
-    return best;
+    return { x: bx, y: bestY };
   }
 
   function migrateLegacyShapes() {

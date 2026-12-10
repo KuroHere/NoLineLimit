@@ -229,14 +229,13 @@ function applyMagnet(x, y, forceMagnet) {
   let bestX = x;
   let bestY = y;
   let snapped = false;
-  const maxOhlcDist = forceMagnet ? 90 : 34;
   const ohlc = magnetPoint(x, y);
-  if (ohlc && ohlc.dist <= maxOhlcDist) {
+  if (ohlc) {
     bestX = ohlc.x;
     bestY = ohlc.y;
     snapped = true;
   }
-  let bestPtDist = 14;
+  let bestPtDist = 12;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
     for (const p of s.pts) {
