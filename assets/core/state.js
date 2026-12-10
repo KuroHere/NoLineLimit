@@ -242,7 +242,7 @@
     }
     const mapped = tvPropsToOverlayProps(content, toolId);
     if (!mapped) {
-      nllLog(`Template skipped (${toolId}/${name}): unmapped keys=${Object.keys(content).slice(0, 10).join(",")}`);
+      nllLog(`Template skipped (${toolId}/${name}): raw=${JSON.stringify(content).slice(0, 160)}`);
       return false;
     }
     let existing = {};
@@ -429,6 +429,10 @@
                 let c = inner && (inner.content || inner.template) ? (inner.content || inner.template) : inner;
                 if (typeof c === "string") {
                   try { c = JSON.parse(c); } catch {}
+                }
+                if (!c || (typeof c === "object" && !Object.keys(c).length)) {
+                  nllLog(`Template item (${toolId}/${name}) rawResp=${JSON.stringify(d).slice(0, 160)}`);
+                  return;
                 }
                 saveCloudTemplate(toolId, name, c);
               })
