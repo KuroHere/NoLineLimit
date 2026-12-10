@@ -325,10 +325,7 @@
       }
       if (pl.length) {
         p.gannPriceLevels = pl;
-        if (Object.keys(pc).length) {
-          p.gannPriceColors = pc;
-          if (Object.values(pc).some(hasRgbaExplicitAlpha)) p.gannPriceBgOpacity = 1;
-        }
+        if (Object.keys(pc).length) p.gannPriceColors = pc;
       }
       const tl = [];
       const tc = {};
@@ -349,10 +346,7 @@
       }
       if (tl.length) {
         p.gannTimeLevels = tl;
-        if (Object.keys(tc).length) {
-          p.gannTimeColors = tc;
-          if (Object.values(tc).some(hasRgbaExplicitAlpha)) p.gannTimeBgOpacity = 1;
-        }
+        if (Object.keys(tc).length) p.gannTimeColors = tc;
       }
     }
     return Object.keys(p).length ? p : null;

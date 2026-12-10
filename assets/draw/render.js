@@ -881,8 +881,8 @@
 
       case "gannbox": {
         const x1 = a.x, x2 = b.x;
-        const yStart = shape.gannReverse ? a.y : b.y;
-        const yEnd = shape.gannReverse ? b.y : a.y;
+        const yStart = shape.gannReverse ? b.y : a.y;
+        const yEnd = shape.gannReverse ? a.y : b.y;
         const defLvls = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
         const pLvls = (shape.gannPriceLevels || defLvls).slice().sort((m, n) => m - n);
         const tLvls = (shape.gannTimeLevels || defLvls).slice().sort((m, n) => m - n);

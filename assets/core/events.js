@@ -11,7 +11,7 @@ function mapTvControl(el, clientX) {
     return null;
   }
 
-  const btn = el.closest('button, [role="button"], [role="menuitem"], [data-name]');
+  const btn = el.closest('button, [role="button"], [role="menuitem"]') || el.closest('[data-name]');
   if (!btn) return null;
 
   const leftToolbar = btn.closest('[data-name="left-toolbar"], .layout__area--left, [class*="drawingToolbar"]');
@@ -34,7 +34,8 @@ function mapTvControl(el, clientX) {
     btn.textContent || "",
   ]
     .join(" ")
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[_-]+/g, " ");
 
   if (attrs.includes("stay-in-drawing") || attrs.includes("stay in drawing")) return { action: "stay" };
   if (attrs.includes("strong-magnet") || attrs.includes("strong magnet")) return { action: "magnetStrong" };
@@ -49,9 +50,9 @@ function mapTvControl(el, clientX) {
 
   if (attrs.includes("info-line") || attrs.includes("info line")) return { tool: "infoline" };
   if (attrs.includes("trend-angle") || attrs.includes("trend angle")) return { tool: "trendangle" };
-  if (attrs.includes("horizontal-ray") || attrs.includes("horizontal ray") || attrs.includes("horzray") || attrs.includes("horz-ray")) return { tool: "hray" };
-  if (attrs.includes("horizontal-line") || attrs.includes("horizontal line") || attrs.includes("horzline") || attrs.includes("horz-line")) return { tool: "hline" };
-  if (attrs.includes("vertical-line") || attrs.includes("vertical line") || attrs.includes("vertline") || attrs.includes("vert-line")) return { tool: "vline" };
+  if (attrs.includes("horizontal ray") || attrs.includes("horzray") || attrs.includes("horz ray")) return { tool: "hray" };
+  if (attrs.includes("horizontal line") || attrs.includes("horzline") || attrs.includes("horz line")) return { tool: "hline" };
+  if (attrs.includes("vertical line") || attrs.includes("vertline") || attrs.includes("vert line")) return { tool: "vline" };
   if (attrs.includes("cross-line") || attrs.includes("crossline") || attrs.includes("cross line")) return { tool: "cross" };
   if (attrs.includes("extended")) return { tool: "ext" };
   if (attrs.includes("ray")) return { tool: "ray" };
