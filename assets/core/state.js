@@ -260,6 +260,7 @@
     let lastBaseOrigin = "https://charts-storage.tradingview.com/charts-storage/get/1.1/drawing_templates";
     let lastClient = "tradingview.com";
     let lastUser = "";
+    let calibratedOrigin = false;
 
     const TV_REVERSE_TOOL_MAP = {
       trend: "LineToolTrendLine",
@@ -312,6 +313,7 @@
         }
         if (u.pathname.includes("drawing_templates")) {
           lastBaseOrigin = `${u.origin}${u.pathname}`;
+          calibratedOrigin = true;
         }
       } catch {}
     }
@@ -409,8 +411,8 @@
         .then((res) => {
           if (!res || !res.ok || !res.data) {
             const code = res && res.status ? `HTTP ${res.status}` : "empty/blocked";
-            const hasAuth = detectAuthHeader() ? "with auth" : "no auth";
-            nllLog(`Template sync (${toolId}): ${code} (${hasAuth})`);
+            const hint = res && res.status === 404 && !calibratedOrigin ? " - open TV native template menu once" : "";
+            nllLog(`Template sync (${toolId}): ${code}${hint}`);
             return false;
           }
           handleTemplatePayload(u.toString(), res.data);
