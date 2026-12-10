@@ -107,7 +107,8 @@
     if (["fibfan", "fibarcs", "fibcircles", "sineline", "timecycles"].includes(shape.tool)) {
       if (shape.tool === "fibarcs" || shape.tool === "fibcircles") {
         const r = Math.hypot(b.x - a.x, b.y - a.y);
-        return Math.hypot(sx - a.x, sy - a.y) <= r * 1.65 + 8;
+        const center = shape.tool === "fibarcs" ? b : a;
+        return Math.hypot(sx - center.x, sy - center.y) <= r * 1.65 + 8;
       }
       if (shape.tool === "timecycles") return Math.abs(sy - a.y) < 40;
       const minX = Math.min(a.x, b.x) - 10, maxX = Math.max(a.x, b.x) + 10;
@@ -132,8 +133,8 @@
     if (["pitchfork", "schiff", "modschiff", "inside"].includes(shape.tool)) {
       const c = pts[2] || { x: b.x, y: b.y + 40 };
       let origin = a, tine1 = b, tine2 = c, mid = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
-      if (shape.tool === "schiff") origin = { x: a.x, y: (a.y + b.y) / 2 };
-      else if (shape.tool === "modschiff") origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (shape.tool === "schiff") origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      else if (shape.tool === "modschiff") origin = { x: a.x, y: (a.y + b.y) / 2 };
       else if (shape.tool === "inside") {
         origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         tine1 = a; tine2 = b; mid = c;

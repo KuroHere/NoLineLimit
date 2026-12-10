@@ -228,10 +228,10 @@
       case "regression": {
         const tv = frameTv || tvChart();
         let drawn = false;
-        if (tv && shape.pts[0]?.time != null && shape.pts[1]?.time != null) {
-          const i0 = tv.ts.timePointToIndex(shape.pts[0].time);
-          const i1 = tv.ts.timePointToIndex(shape.pts[1].time);
-          if (i0 != null && i1 != null) {
+        if (tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+          const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
+          const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
+          if (Number.isFinite(i0) && Number.isFinite(i1)) {
             const sIdx = Math.min(i0, i1);
             const eIdx = Math.max(i0, i1);
             const xs = [];
@@ -658,9 +658,9 @@
         let tine2 = c;
         let mid = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
         if (shape.tool === "schiff") {
-          origin = { x: a.x, y: (a.y + b.y) / 2 };
-        } else if (shape.tool === "modschiff") {
           origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        } else if (shape.tool === "modschiff") {
+          origin = { x: a.x, y: (a.y + b.y) / 2 };
         } else if (shape.tool === "inside") {
           origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
           tine1 = a;
@@ -773,11 +773,12 @@
         ctx.stroke();
         ctx.restore();
         const isArc = shape.tool === "fibarcs";
-        const startA = b.y >= a.y ? 0 : Math.PI;
-        const endA = b.y >= a.y ? Math.PI : Math.PI * 2;
+        const center = isArc ? b : a;
+        const startA = b.y >= a.y ? Math.PI : 0;
+        const endA = b.y >= a.y ? Math.PI * 2 : Math.PI;
         for (const l of lvls) {
           ctx.beginPath();
-          ctx.arc(a.x, a.y, Math.max(2, rad * l), isArc ? startA : 0, isArc ? endA : Math.PI * 2);
+          ctx.arc(center.x, center.y, Math.max(2, rad * l), isArc ? startA : 0, isArc ? endA : Math.PI * 2);
           ctx.stroke();
         }
         break;
