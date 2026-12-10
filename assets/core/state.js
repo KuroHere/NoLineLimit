@@ -479,7 +479,7 @@
     function isTplUrl(url) {
       const l = String(url || "").toLowerCase();
       if (l.endsWith(".js") || l.endsWith(".css") || l.endsWith(".svg") || l.endsWith(".png") || l.endsWith(".woff2")) return false;
-      return l.includes("template") || l.includes("drawing") || l.includes("charts-storage");
+      return l.includes("template") || l.includes("drawing") || l.includes("charts-storage") || l.includes("saveload");
     }
 
     function detectTvUserId() {
@@ -588,111 +588,61 @@
       return origSend.apply(this, args);
     };
 
-    async function scanIndexedDbForTemplates() {
-      if (!window.indexedDB || typeof indexedDB.databases !== "function") {
-        nllLog("IDB: databases() unavailable");
-        return;
-      }
-      try {
-        const dbs = await indexedDB.databases();
-        const dbNames = dbs.map((d) => d && d.name).filter(Boolean);
-        nllLog(`IDB dbs: ${dbNames.join(", ") || "none"}`);
-        for (const name of dbNames) {
-          await new Promise((resolve) => {
-            try {
-              const req = indexedDB.open(name);
-              req.onerror = () => resolve();
-              req.onsuccess = () => {
-                const db = req.result;
-                const stores = Array.from(db.objectStoreNames || []);
-                if (stores.length) nllLog(`IDB[${name}] stores: ${stores.join(", ")}`);
-                let pending = stores.length;
-                if (!pending) {
-                  db.close();
-                  resolve();
-                  return;
-                }
-                for (const sName of stores) {
-                  try {
-                    const tx = db.transaction(sName, "readonly");
-                    const store = tx.objectStore(sName);
-                    const allReq = store.getAll();
-                    allReq.onsuccess = () => {
-                      const vals = allReq.result || [];
-                      let hits = 0;
-                      for (const v of vals) {
-                        if (!v || typeof v !== "object") continue;
-                        const s = JSON.stringify(v);
-                        if (s.includes("LineTool") || s.includes("linecolor") || s.includes("drawingTemplate") || s.includes("FVG") || s.includes("CISD")) {
-                          if (hits < 3) nllLog(`IDB match [${name}/${sName}]: ${s.slice(0, 200)}`);
-                          hits++;
-                        }
-                      }
-                      if (hits > 3) nllLog(`IDB[${name}/${sName}] total matches: ${hits}`);
-                      if (--pending === 0) {
-                        db.close();
-                        resolve();
-                      }
-                    };
-                    allReq.onerror = () => {
-                      if (--pending === 0) {
-                        db.close();
-                        resolve();
-                      }
-                    };
-                  } catch {
-                    if (--pending === 0) {
-                      db.close();
-                      resolve();
-                    }
-                  }
-                }
-              };
-            } catch {
-              resolve();
-            }
-          });
-        }
-      } catch (e) {
-        nllLog(`IDB scan err: ${e && e.message ? e.message : e}`);
-      }
-    }
-
-    function inspectTvApiTemplates() {
+    async function syncViaChartStorage() {
       try {
         const api = window.TradingViewApi;
-        if (!api) {
-          nllLog("TVApi: not found");
-          return;
+        if (!api || typeof api.getChartStorage !== "function") {
+          nllLog("ChartStorage: getChartStorage() missing");
+          return false;
         }
-        const apiKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(api) || {})
-          .concat(Object.keys(api))
-          .filter((k) => /templ|draw|tool|stor/i.test(k));
-        nllLog(`TVApi keys: ${apiKeys.join(", ") || "none"}`);
-        const ch = api.activeChart && api.activeChart();
-        if (ch) {
-          const chKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(ch) || {})
-            .concat(Object.keys(ch))
-            .filter((k) => /templ|draw|shape|tool|stor/i.test(k));
-          nllLog(`TVChart keys: ${chKeys.join(", ") || "none"}`);
+        const cs = await api.getChartStorage();
+        if (!cs) {
+          nllLog("ChartStorage: null");
+          return false;
         }
-      } catch {}
+        const protoKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(cs) || {});
+        const ownKeys = Object.keys(cs);
+        const allKeys = Array.from(new Set(protoKeys.concat(ownKeys))).filter((k) => k !== "constructor");
+        nllLog(`ChartStorage keys: ${allKeys.join(", ")}`);
+        if (typeof cs.getDrawingTemplates !== "function" || typeof cs.loadDrawingTemplate !== "function") {
+          return false;
+        }
+        let synced = 0;
+        for (const [toolId, tvTool] of Object.entries(TV_REVERSE_TOOL_MAP)) {
+          let names = null;
+          try {
+            names = await cs.getDrawingTemplates(tvTool);
+          } catch {}
+          if (!Array.isArray(names) || !names.length) continue;
+          nllLog(`ChartStorage(${toolId}): ${names.length} templates`);
+          for (const name of names) {
+            try {
+              const raw = await cs.loadDrawingTemplate(tvTool, name);
+              let obj = raw;
+              if (typeof obj === "string") {
+                try { obj = JSON.parse(obj); } catch {}
+              }
+              if (obj && obj.content) {
+                obj = typeof obj.content === "string" ? JSON.parse(obj.content) : obj.content;
+              }
+              if (synced < 2) nllLog(`ChartStorage sample(${toolId}/${name}): ${JSON.stringify(obj).slice(0, 180)}`);
+              if (saveCloudTemplate(toolId, name, obj)) synced++;
+            } catch (e) {
+              nllLog(`ChartStorage load err(${toolId}/${name}): ${e && e.message ? e.message : e}`);
+            }
+          }
+        }
+        if (synced > 0) nllLog(`ChartStorage synced total: ${synced}`);
+        return synced > 0;
+      } catch (e) {
+        nllLog(`ChartStorage err: ${e && e.message ? e.message : e}`);
+        return false;
+      }
     }
 
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
-        scanIndexedDbForTemplates();
-        inspectTvApiTemplates();
-        try {
-          const resUrls = performance
-            .getEntriesByType("resource")
-            .map((r) => r.name)
-            .filter((u) => {
-              const l = u.toLowerCase();
-              return (l.includes("template") || l.includes("charts-storage")) && !l.endsWith(".js") && !l.endsWith(".css");
-            });
-          if (resUrls.length) nllLog(`Perf urls: ${resUrls.slice(0, 6).join(" | ")}`);
-        } catch {}
+        syncViaChartStorage();
       }, 2500);
     }
   })();
