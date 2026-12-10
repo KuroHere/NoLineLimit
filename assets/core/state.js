@@ -527,6 +527,16 @@
     };
 
     const seenNetUrls = new Set();
+    let traceAllUntil = 0;
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-name="menu-inner"], [role="menu"], [data-role="menuitem"]')) {
+          traceAllUntil = Date.now() + 3000;
+        }
+      },
+      true
+    );
     if (origFetch) {
       window.fetch = function (input, init) {
         const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
@@ -537,18 +547,23 @@
           (typeof Request !== "undefined" && input instanceof Request ? extractAuthFromHeaders(input.headers) : "");
         if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
-        if (isTplUrl(reqUrl)) {
+        if (isTplUrl(reqUrl) || Date.now() < traceAllUntil) {
           const shortUrl = reqUrl.slice(0, 160);
-          if (!seenNetUrls.has(shortUrl)) {
+          if (!seenNetUrls.has(shortUrl) || Date.now() < traceAllUntil) {
             seenNetUrls.add(shortUrl);
             nllLog(`TV fetch (${method}): ${shortUrl}`);
           }
           p.then((resp) => {
             if (!resp || !resp.ok) {
-              nllLog(`TV fetch HTTP ${resp ? resp.status : "err"} (${shortUrl})`);
+              if (isTplUrl(reqUrl)) nllLog(`TV fetch HTTP ${resp ? resp.status : "err"} (${shortUrl})`);
               return;
             }
-            resp.clone().json().then((data) => handleTemplatePayload(reqUrl, data)).catch(() => {});
+            resp.clone().json().then((data) => {
+              if (Date.now() < traceAllUntil && !isTplUrl(reqUrl)) {
+                nllLog(`TV menu resp (${shortUrl}): ${JSON.stringify(data).slice(0, 160)}`);
+              }
+              handleTemplatePayload(reqUrl, data);
+            }).catch(() => {});
           }).catch(() => {});
         }
         return p;
@@ -588,61 +603,9 @@
       return origSend.apply(this, args);
     };
 
-    async function syncViaChartStorage() {
-      try {
-        const api = window.TradingViewApi;
-        if (!api || typeof api.getChartStorage !== "function") {
-          nllLog("ChartStorage: getChartStorage() missing");
-          return false;
-        }
-        const cs = await api.getChartStorage();
-        if (!cs) {
-          nllLog("ChartStorage: null");
-          return false;
-        }
-        const protoKeys = Object.getOwnPropertyNames(Object.getPrototypeOf(cs) || {});
-        const ownKeys = Object.keys(cs);
-        const allKeys = Array.from(new Set(protoKeys.concat(ownKeys))).filter((k) => k !== "constructor");
-        nllLog(`ChartStorage keys: ${allKeys.join(", ")}`);
-        if (typeof cs.getDrawingTemplates !== "function" || typeof cs.loadDrawingTemplate !== "function") {
-          return false;
-        }
-        let synced = 0;
-        for (const [toolId, tvTool] of Object.entries(TV_REVERSE_TOOL_MAP)) {
-          let names = null;
-          try {
-            names = await cs.getDrawingTemplates(tvTool);
-          } catch {}
-          if (!Array.isArray(names) || !names.length) continue;
-          nllLog(`ChartStorage(${toolId}): ${names.length} templates`);
-          for (const name of names) {
-            try {
-              const raw = await cs.loadDrawingTemplate(tvTool, name);
-              let obj = raw;
-              if (typeof obj === "string") {
-                try { obj = JSON.parse(obj); } catch {}
-              }
-              if (obj && obj.content) {
-                obj = typeof obj.content === "string" ? JSON.parse(obj.content) : obj.content;
-              }
-              if (synced < 2) nllLog(`ChartStorage sample(${toolId}/${name}): ${JSON.stringify(obj).slice(0, 180)}`);
-              if (saveCloudTemplate(toolId, name, obj)) synced++;
-            } catch (e) {
-              nllLog(`ChartStorage load err(${toolId}/${name}): ${e && e.message ? e.message : e}`);
-            }
-          }
-        }
-        if (synced > 0) nllLog(`ChartStorage synced total: ${synced}`);
-        return synced > 0;
-      } catch (e) {
-        nllLog(`ChartStorage err: ${e && e.message ? e.message : e}`);
-        return false;
-      }
-    }
-
     if (window === window.top && location.pathname.includes("/chart")) {
       setTimeout(() => {
-        syncViaChartStorage();
+        nllLog("Ready: click any TV template in TV menu to capture its load URL");
       }, 2500);
     }
   })();
