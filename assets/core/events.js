@@ -1011,8 +1011,26 @@ window.addEventListener(
     const oRect = overlay.getBoundingClientRect();
     if (!cRect.width || !oRect.width || !oRect.height) return;
     const scale = targetCanvas.width / cRect.width;
+    const extraH = targetCanvas.height / scale - cRect.height;
+    let topOffsetPx = 0;
+    if (extraH > 10) {
+      topOffsetPx = Math.round((extraH >= 50 ? 27 : extraH * 0.4) * scale);
+      try {
+        const scanX = Math.floor(targetCanvas.width * 0.5);
+        const maxScanY = Math.min(Math.ceil(80 * scale), targetCanvas.height - 1);
+        const img = tctx.getImageData(scanX, 0, 1, maxScanY).data;
+        const r0 = img[0], g0 = img[1], b0 = img[2];
+        for (let py = 1; py < maxScanY; py++) {
+          const idx = py * 4;
+          if (Math.abs(img[idx] - r0) + Math.abs(img[idx + 1] - g0) + Math.abs(img[idx + 2] - b0) > 6) {
+            topOffsetPx = py;
+            break;
+          }
+        }
+      } catch {}
+    }
     const dx = (oRect.left - cRect.left) * scale;
-    const dy = (oRect.top - cRect.top) * scale;
+    const dy = (oRect.top - cRect.top) * scale + topOffsetPx;
     const dw = oRect.width * scale;
     const dh = oRect.height * scale;
     try {
