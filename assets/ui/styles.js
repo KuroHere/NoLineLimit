@@ -593,7 +593,7 @@
         return clone.outerHTML;
       }
     }
-    return `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${fallbackPaths}</svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${fallbackPaths}</svg>`;
   }
 
   const ICONS = {
@@ -623,46 +623,46 @@
 
   function getToolIconSvg(toolId) {
     const map = {
-      trend: [['[data-name*="TrendLine" i] svg', '[data-name="trend-line"] svg'], `<line x1="6" y1="22" x2="22" y2="6"/><circle cx="6" cy="22" r="2.2"/><circle cx="22" cy="6" r="2.2"/>`],
-      ray: [['[data-name*="Ray" i] svg'], `<circle cx="7" cy="21" r="2.2"/><line x1="8.5" y1="19.5" x2="22" y2="6"/><polyline points="17 6 22 6 22 11"/>`],
-      infoline: [['[data-name*="InfoLine" i] svg'], `<line x1="5" y1="20" x2="23" y2="10"/><rect x="10" y="6" width="8" height="5" rx="1"/>`],
-      ext: [['[data-name*="Extended" i] svg'], `<line x1="4" y1="22" x2="24" y2="6"/><circle cx="10" cy="17.2" r="2"/><circle cx="18" cy="10.8" r="2"/>`],
-      trendangle: [['[data-name*="Angle" i] svg'], `<line x1="5" y1="21" x2="23" y2="21"/><line x1="5" y1="21" x2="20" y2="8"/><path d="M13 21a8 8 0 00-2-5.5"/>`],
-      hline: [['[data-name*="HorzLine" i] svg', '[data-name="horizontal-line"] svg'], `<line x1="4" y1="14" x2="24" y2="14"/><circle cx="14" cy="14" r="2.2"/>`],
-      hray: [['[data-name*="HorzRay" i] svg', '[data-name="horizontal-ray"] svg'], `<circle cx="7" cy="14" r="2.2"/><line x1="9" y1="14" x2="24" y2="14"/>`],
-      vline: [['[data-name*="VertLine" i] svg', '[data-name="vertical-line"] svg'], `<line x1="14" y1="4" x2="14" y2="24"/><circle cx="14" cy="14" r="2.2"/>`],
-      cross: [['[data-name*="CrossLine" i] svg', '[data-name="cross-line"] svg'], `<line x1="4" y1="14" x2="24" y2="14"/><line x1="14" y1="4" x2="14" y2="24"/>`],
-      channel: [['[data-name*="ParallelChannel" i] svg'], `<line x1="5" y1="18" x2="21" y2="6"/><line x1="7" y1="22" x2="23" y2="10"/>`],
-      pitchfork: [['[data-name*="Pitchfork" i] svg'], `<line x1="5" y1="22" x2="18" y2="9"/><line x1="12" y1="7" x2="22" y2="17"/><line x1="10" y1="12" x2="20" y2="22"/>`],
-      fibo: [['[data-name*="FibRetracement" i] svg', '[data-name="fib-retracement"] svg'], `<line x1="5" y1="7" x2="23" y2="7"/><line x1="5" y1="14" x2="23" y2="14"/><line x1="5" y1="21" x2="23" y2="21"/>`],
-      fibext: [['[data-name*="FibExtension" i] svg'], `<line x1="5" y1="8" x2="23" y2="8"/><line x1="5" y1="15" x2="23" y2="15"/><polyline points="5 22 12 12 18 18"/>`],
-      fibtime: [['[data-name*="FibTime" i] svg'], `<line x1="6" y1="5" x2="6" y2="23"/><line x1="12" y1="5" x2="12" y2="23"/><line x1="20" y1="5" x2="20" y2="23"/>`],
-      gannbox: [['[data-name*="Gann" i] svg'], `<rect x="5" y="5" width="18" height="18"/><line x1="5" y1="14" x2="23" y2="14"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="5" y1="5" x2="23" y2="23"/>`],
-      gannfan: [['[data-name*="GannFan" i] svg'], `<line x1="5" y1="22" x2="23" y2="6"/><line x1="5" y1="22" x2="23" y2="14"/><line x1="5" y1="22" x2="15" y2="5"/>`],
-      cyclic: [['[data-name*="Cyclic" i] svg'], `<line x1="7" y1="5" x2="7" y2="23"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="21" y1="5" x2="21" y2="23"/><path d="M7 18a3.5 3.5 0 017 0a3.5 3.5 0 017 0"/>`],
-      box: [['[data-name*="Rectangle" i] svg', '[data-name="rectangle"] svg'], `<rect x="5" y="7" width="18" height="14" rx="1"/>`],
-      circle: [['[data-name*="Circle" i] svg'], `<circle cx="14" cy="14" r="8"/>`],
-      ellipse: [['[data-name*="Ellipse" i] svg'], `<ellipse cx="14" cy="14" rx="9" ry="6"/>`],
-      triangle: [['[data-name*="Triangle" i] svg'], `<polygon points="14,5 23,22 5,22"/>`],
-      path: [['[data-name*="Path" i] svg'], `<polyline points="5 20 11 10 17 16 23 7"/>`],
-      brush: [['[data-name*="Brush" i] svg'], `<path d="M18 5l5 5-10 10H8v-5L18 5z"/>`],
-      highlighter: [['[data-name*="Highlighter" i] svg'], `<path d="M16 5l7 7-9 9H7v-7l9-9z"/><line x1="5" y1="23" x2="23" y2="23"/>`],
-      pattern: [['[data-name*="XABCD" i] svg'], `<polyline points="4 20 9 8 15 17 20 6 24 15"/>`],
-      long: [['[data-name*="LongPosition" i] svg'], `<rect x="5" y="6" width="18" height="9" rx="1"/><rect x="5" y="15" width="18" height="7" rx="1"/>`],
-      short: [['[data-name*="ShortPosition" i] svg'], `<rect x="5" y="6" width="18" height="7" rx="1"/><rect x="5" y="13" width="18" height="9" rx="1"/>`],
-      measure: [['[data-name*="PriceRange" i] svg'], `<line x1="14" y1="5" x2="14" y2="23"/><polyline points="10 9 14 5 18 9"/><polyline points="10 19 14 23 18 19"/>`],
-      daterange: [['[data-name*="DateRange" i] svg'], `<line x1="5" y1="14" x2="23" y2="14"/><polyline points="9 10 5 14 9 18"/><polyline points="19 10 23 14 19 18"/>`],
-      datepricerange: [['[data-name*="DateAndPrice" i] svg'], `<rect x="6" y="6" width="16" height="16" rx="1"/><line x1="6" y1="22" x2="22" y2="6"/>`],
-      text: [['[data-name*="Text" i] svg'], `<path d="M7 7h14M14 7v14M10 21h8"/>`],
-      callout: [['[data-name*="Callout" i] svg'], `<path d="M5 6h18v12H11l-4 4v-4H5z"/>`],
-      pricelabel: [['[data-name*="PriceLabel" i] svg'], `<path d="M5 14l6-6h12v12H11l-6-6z"/><circle cx="11" cy="14" r="1.5"/>`],
-      arrow: [['[data-name*="Arrow" i] svg'], `<line x1="6" y1="22" x2="21" y2="7"/><polyline points="14 7 21 7 21 14"/>`],
-      arrowup: [['[data-name*="ArrowMarkUp" i] svg'], `<line x1="14" y1="22" x2="14" y2="6"/><polyline points="8 12 14 6 20 12"/>`],
-      arrowdown: [['[data-name*="ArrowMarkDown" i] svg'], `<line x1="14" y1="6" x2="14" y2="22"/><polyline points="8 16 14 22 20 16"/>`],
-      eraser: [['[data-name*="Eraser" i] svg'], `<path d="M7 20h14M6 15l7-7 6 6-5 5H9l-3-4z"/>`],
+      trend: [['[data-name*="TrendLine" i] svg', '[aria-label*="Trend line" i] svg', '[aria-label*="Trendline" i] svg'], `<line x1="8.4" y1="19.6" x2="19.6" y2="8.4"/><circle cx="7" cy="21" r="2"/><circle cx="21" cy="7" r="2"/>`],
+      ray: [['[data-name*="LineToolRay" i] svg', '[aria-label="Ray" i] svg'], `<circle cx="7" cy="21" r="2"/><line x1="8.5" y1="19.5" x2="22" y2="6"/><circle cx="14.5" cy="13.5" r="2"/>`],
+      infoline: [['[data-name*="InfoLine" i] svg', '[aria-label*="Info line" i] svg'], `<line x1="6.5" y1="19.5" x2="21.5" y2="8.5"/><circle cx="6.5" cy="19.5" r="1.8"/><circle cx="21.5" cy="8.5" r="1.8"/><rect x="11" y="6" width="6" height="4" rx="1"/>`],
+      ext: [['[data-name*="Extended" i] svg', '[aria-label*="Extended line" i] svg'], `<line x1="4.5" y1="22.5" x2="23.5" y2="5.5"/><circle cx="10" cy="17.5" r="2"/><circle cx="18" cy="10.5" r="2"/>`],
+      trendangle: [['[data-name*="TrendAngle" i] svg', '[aria-label*="Trend angle" i] svg'], `<line x1="7" y1="21" x2="23" y2="21"/><line x1="8.4" y1="19.6" x2="20" y2="8"/><circle cx="7" cy="21" r="2"/><circle cx="20" cy="8" r="2"/><path d="M14 21a7 7 0 00-2-5"/>`],
+      hline: [['[data-name*="HorzLine" i] svg', '[aria-label*="Horizontal line" i] svg'], `<line x1="4" y1="14" x2="12" y2="14"/><line x1="16" y1="14" x2="24" y2="14"/><circle cx="14" cy="14" r="2"/>`],
+      hray: [['[data-name*="HorzRay" i] svg', '[aria-label*="Horizontal ray" i] svg'], `<circle cx="7" cy="14" r="2"/><line x1="9" y1="14" x2="23.5" y2="14"/>`],
+      vline: [['[data-name*="VertLine" i] svg', '[aria-label*="Vertical line" i] svg'], `<line x1="14" y1="4" x2="14" y2="12"/><line x1="14" y1="16" x2="14" y2="24"/><circle cx="14" cy="14" r="2"/>`],
+      cross: [['[data-name*="CrossLine" i] svg', '[aria-label*="Crossline" i] svg'], `<line x1="4" y1="14" x2="12" y2="14"/><line x1="16" y1="14" x2="24" y2="14"/><line x1="14" y1="4" x2="14" y2="12"/><line x1="14" y1="16" x2="14" y2="24"/><circle cx="14" cy="14" r="2"/>`],
+      channel: [['[data-name*="ParallelChannel" i] svg', '[aria-label*="Parallel channel" i] svg'], `<line x1="8" y1="16" x2="19" y2="6"/><line x1="9" y1="22" x2="20" y2="12"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="20.5" cy="5" r="1.8"/><circle cx="12.5" cy="19" r="1.8"/>`],
+      pitchfork: [['[data-name*="Pitchfork" i] svg', '[aria-label*="Pitchfork" i] svg'], `<line x1="6" y1="22" x2="21" y2="7"/><line x1="10" y1="8" x2="20" y2="18"/><circle cx="6" cy="22" r="1.8"/><circle cx="11.5" cy="9.5" r="1.8"/><circle cx="18.5" cy="16.5" r="1.8"/>`],
+      fibo: [['[data-name*="FibRetracement" i] svg', '[aria-label*="Fib retracement" i] svg'], `<line x1="5" y1="7.5" x2="18.5" y2="7.5"/><line x1="22" y1="7.5" x2="23.5" y2="7.5"/><circle cx="20.2" cy="7.5" r="1.8"/><line x1="5" y1="12" x2="23.5" y2="12"/><line x1="5" y1="16.5" x2="23.5" y2="16.5"/><line x1="5" y1="21" x2="7.2" y2="21"/><line x1="10.8" y1="21" x2="23.5" y2="21"/><circle cx="9" cy="21" r="1.8"/>`],
+      fibext: [['[data-name*="FibExtension" i] svg', '[aria-label*="Trend-based fib extension" i] svg'], `<polyline points="8.5 11.5 18.5 6.5 11.5 14"/><circle cx="7" cy="12.5" r="1.8"/><circle cx="20" cy="6" r="1.8"/><circle cx="10" cy="15" r="1.8"/><line x1="12" y1="15" x2="23.5" y2="15"/><line x1="6" y1="19" x2="23.5" y2="19"/><line x1="6" y1="23" x2="23.5" y2="23"/>`],
+      fibtime: [['[data-name*="FibTime" i] svg', '[aria-label*="Fib time zone" i] svg'], `<line x1="7.5" y1="5" x2="7.5" y2="23"/><line x1="11.5" y1="5" x2="11.5" y2="23"/><line x1="16" y1="5" x2="16" y2="23"/><line x1="21" y1="5" x2="21" y2="23"/><circle cx="7.5" cy="11" r="1.8"/><circle cx="16" cy="17" r="1.8"/>`],
+      gannbox: [['[data-name*="GannSquare" i] svg', '[aria-label*="Gann box" i] svg'], `<rect x="6" y="6" width="16" height="16"/><line x1="6" y1="11.3" x2="22" y2="11.3"/><line x1="6" y1="16.7" x2="22" y2="16.7"/><line x1="11.3" y1="6" x2="11.3" y2="22"/><line x1="16.7" y1="6" x2="16.7" y2="22"/><circle cx="6" cy="22" r="2" fill="#181a20"/><circle cx="22" cy="6" r="2" fill="#181a20"/>`],
+      gannfan: [['[data-name*="GannFan" i] svg', '[aria-label*="Gann fan" i] svg'], `<line x1="7.5" y1="20.5" x2="22" y2="6"/><line x1="7.5" y1="20.5" x2="23" y2="13"/><line x1="7.5" y1="20.5" x2="14" y2="5"/><circle cx="6" cy="22" r="2"/><circle cx="17" cy="11" r="1.8"/>`],
+      cyclic: [['[data-name*="Cyclic" i] svg', '[aria-label*="Cyclic lines" i] svg'], `<line x1="7.5" y1="5" x2="7.5" y2="23"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="20.5" y1="5" x2="20.5" y2="23"/><circle cx="7.5" cy="14" r="1.8"/><circle cx="14" cy="14" r="1.8"/>`],
+      box: [['[data-name*="Rectangle" i] svg', '[aria-label*="Rectangle" i] svg'], `<rect x="6.5" y="7.5" width="15" height="13"/><circle cx="6.5" cy="7.5" r="2" fill="#181a20"/><circle cx="21.5" cy="7.5" r="2" fill="#181a20"/><circle cx="6.5" cy="20.5" r="2" fill="#181a20"/><circle cx="21.5" cy="20.5" r="2" fill="#181a20"/>`],
+      circle: [['[data-name*="Circle" i] svg', '[aria-label*="Circle" i] svg'], `<circle cx="14" cy="14" r="8"/><circle cx="14" cy="6" r="1.8" fill="#181a20"/>`],
+      ellipse: [['[data-name*="Ellipse" i] svg', '[aria-label*="Ellipse" i] svg'], `<ellipse cx="14" cy="14" rx="9" ry="5.5"/><circle cx="5" cy="14" r="1.8" fill="#181a20"/><circle cx="23" cy="14" r="1.8" fill="#181a20"/>`],
+      triangle: [['[data-name*="Triangle" i] svg', '[aria-label*="Triangle" i] svg'], `<polygon points="14,6 22,21 6,21"/><circle cx="14" cy="6" r="1.8" fill="#181a20"/><circle cx="22" cy="21" r="1.8" fill="#181a20"/><circle cx="6" cy="21" r="1.8" fill="#181a20"/>`],
+      path: [['[data-name*="Path" i] svg', '[aria-label="Path" i] svg'], `<polyline points="6 20 11 10 17 16 22 7"/><polyline points="18 7 22 7 22 11"/><circle cx="6" cy="20" r="1.8" fill="#181a20"/><circle cx="11" cy="10" r="1.8" fill="#181a20"/><circle cx="17" cy="16" r="1.8" fill="#181a20"/>`],
+      brush: [['[data-name*="Brush" i] svg', '[aria-label*="Brush" i] svg'], `<path d="M19 5l4 4-9.5 9.5c-1.5 1.5-4.5 2-6 1 .5-1.5 1-4.5 2.5-6L19 5z"/>`],
+      highlighter: [['[data-name*="Highlighter" i] svg', '[aria-label*="Highlighter" i] svg'], `<path d="M16 5l7 7-9 9H7v-7l9-9z"/><line x1="5" y1="23" x2="23" y2="23"/>`],
+      pattern: [['[data-name*="XABCD" i] svg', '[aria-label*="XABCD" i] svg'], `<polyline points="5 19 9.5 8 14.5 17 19.5 6 23.5 15"/><circle cx="5" cy="19" r="1.6" fill="#181a20"/><circle cx="9.5" cy="8" r="1.6" fill="#181a20"/><circle cx="14.5" cy="17" r="1.6" fill="#181a20"/><circle cx="19.5" cy="6" r="1.6" fill="#181a20"/>`],
+      long: [['[data-name*="RiskRewardLong" i] svg', '[aria-label*="Long position" i] svg'], `<line x1="5.5" y1="7" x2="22.5" y2="7"/><line x1="5.5" y1="14" x2="22.5" y2="14"/><line x1="5.5" y1="21" x2="22.5" y2="21"/><circle cx="5.5" cy="7" r="1.8" fill="#181a20"/><circle cx="5.5" cy="21" r="1.8" fill="#181a20"/><path d="M12.5 10.5v5.5h3" stroke-width="1.4"/>`],
+      short: [['[data-name*="RiskRewardShort" i] svg', '[aria-label*="Short position" i] svg'], `<line x1="5.5" y1="7" x2="22.5" y2="7"/><line x1="5.5" y1="14" x2="22.5" y2="14"/><line x1="5.5" y1="21" x2="22.5" y2="21"/><circle cx="5.5" cy="7" r="1.8" fill="#181a20"/><circle cx="5.5" cy="21" r="1.8" fill="#181a20"/><path d="M15.5 11.2c0-.7-.7-1-1.5-1s-1.5.4-1.5 1c0 1.4 3 1.1 3 2.6 0 .7-.7 1.2-1.5 1.2s-1.5-.4-1.5-1.1" stroke-width="1.3"/>`],
+      measure: [['[data-name*="PriceRange" i] svg', '[aria-label*="Price range" i] svg'], `<line x1="14" y1="5" x2="14" y2="23"/><polyline points="10.5 8.5 14 5 17.5 8.5"/><polyline points="10.5 19.5 14 23 17.5 19.5"/>`],
+      daterange: [['[data-name*="DateRange" i] svg', '[aria-label*="Date range" i] svg'], `<line x1="5" y1="14" x2="23" y2="14"/><polyline points="8.5 10.5 5 14 8.5 17.5"/><polyline points="19.5 10.5 23 14 19.5 17.5"/>`],
+      datepricerange: [['[data-name*="DateAndPrice" i] svg', '[aria-label*="Date and price" i] svg'], `<rect x="6" y="6" width="16" height="16"/><line x1="6" y1="22" x2="22" y2="6"/>`],
+      text: [['[data-name*="LineToolText" i] svg', '[aria-label="Text" i] svg'], `<path d="M8 7h12M14 7v14M10.5 21h7"/>`],
+      callout: [['[data-name*="Callout" i] svg', '[aria-label*="Callout" i] svg'], `<path d="M5.5 6.5h17v11h-11l-4 4v-4h-2z"/>`],
+      pricelabel: [['[data-name*="PriceLabel" i] svg', '[aria-label*="Price label" i] svg'], `<path d="M5.5 14l5.5-5.5h11.5v11H11l-5.5-5.5z"/><circle cx="11" cy="14" r="1.5"/>`],
+      arrow: [['[data-name*="LineToolArrow" i] svg', '[aria-label="Arrow" i] svg'], `<line x1="7" y1="21" x2="21" y2="7"/><polyline points="14.5 7 21 7 21 13.5"/>`],
+      arrowup: [['[data-name*="ArrowMarkUp" i] svg', '[aria-label*="Arrow mark up" i] svg'], `<line x1="14" y1="22" x2="14" y2="6"/><polyline points="8.5 11.5 14 6 19.5 11.5"/>`],
+      arrowdown: [['[data-name*="ArrowMarkDown" i] svg', '[aria-label*="Arrow mark down" i] svg'], `<line x1="14" y1="6" x2="14" y2="22"/><polyline points="8.5 16.5 14 22 19.5 16.5"/>`],
+      eraser: [['[data-name*="Eraser" i] svg', '[aria-label*="Eraser" i] svg'], `<path d="M7 20.5h14M6.5 15.5l7-7 6 6-5 5H9l-2.5-4z"/>`],
     };
     const def = map[toolId];
-    return def ? tvIcon(def[0], def[1], 16) : `<svg width="16" height="16" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="14" cy="14" r="5"/></svg>`;
+    return def ? tvIcon(def[0], def[1], 17) : `<svg width="17" height="17" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.25"><circle cx="14" cy="14" r="5"/></svg>`;
   }
 
   const TOOL_NAMES = {
