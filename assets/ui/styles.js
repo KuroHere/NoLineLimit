@@ -616,7 +616,7 @@
 
   const TOOL_GROUPS = [
     { key: "grpLines", tools: ["trend", "ray", "infoline", "ext", "trendangle", "hline", "hray", "vline", "cross", "channel", "flatchannel", "disjointchannel", "regression", "pitchfork", "schiff", "modschiff", "inside"] },
-    { key: "grpFibGann", tools: ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibspiral", "fibwedge", "fibtimeext", "pitchfan", "fibtime", "gannbox", "gannfan", "cyclic", "timecycles", "sineline"] },
+    { key: "grpFibGann", tools: ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibspiral", "fibwedge", "fibtimeext", "pitchfan", "fibtime", "gannbox", "gannfixed", "gannsquare", "gannfan", "cyclic", "timecycles", "sineline"] },
     { key: "grpShapes", tools: ["box", "circle", "ellipse", "triangle", "sector", "path", "brush", "highlighter", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz"] },
     { key: "grpTrading", tools: ["long", "short", "forecast", "anchoredvwap", "frvp", "anchoredvp", "barspattern", "ghostfeed", "measure", "daterange", "datepricerange"] },
     { key: "grpAnnotation", tools: ["text", "callout", "pricelabel", "arrow", "arrowup", "arrowdown", "eraser"] },
@@ -667,6 +667,8 @@
       pitchfan: [['[data-name*="Pitchfan" i] svg', '[aria-label*="Pitchfan" i] svg'], `<line x1="6" y1="21" x2="22" y2="7"/><line x1="6" y1="21" x2="22" y2="14"/><line x1="6" y1="21" x2="14" y2="6"/><circle cx="6" cy="21" r="1.7"/>`],
       fibtime: [['[data-name*="FibTime" i] svg', '[aria-label*="Fib time zone" i] svg'], `<line x1="7.5" y1="5" x2="7.5" y2="23"/><line x1="11.5" y1="5" x2="11.5" y2="23"/><line x1="16" y1="5" x2="16" y2="23"/><line x1="21" y1="5" x2="21" y2="23"/><circle cx="7.5" cy="11" r="1.8"/><circle cx="16" cy="17" r="1.8"/>`],
       gannbox: [['[data-name*="GannSquare" i] svg', '[aria-label*="Gann box" i] svg'], `<rect x="6" y="6" width="16" height="16"/><line x1="6" y1="11.3" x2="22" y2="11.3"/><line x1="6" y1="16.7" x2="22" y2="16.7"/><line x1="11.3" y1="6" x2="11.3" y2="22"/><line x1="16.7" y1="6" x2="16.7" y2="22"/><circle cx="6" cy="22" r="2" fill="#181a20"/><circle cx="22" cy="6" r="2" fill="#181a20"/>`],
+      gannfixed: [['[data-name*="GannFixed" i] svg', '[aria-label*="Gann square fixed" i] svg'], `<rect x="6" y="6" width="16" height="16"/><path d="M6 22A16 16 0 0122 6"/><line x1="6" y1="22" x2="22" y2="6"/><line x1="6" y1="14" x2="22" y2="14"/>`],
+      gannsquare: [['[data-name*="GannComplex" i] svg', '[aria-label="Gann square" i] svg'], `<rect x="6" y="6" width="16" height="16"/><path d="M6 22A16 16 0 0122 6"/><line x1="6" y1="22" x2="22" y2="6"/><line x1="14" y1="6" x2="14" y2="22"/>`],
       gannfan: [['[data-name*="GannFan" i] svg', '[aria-label*="Gann fan" i] svg'], `<line x1="7.5" y1="20.5" x2="22" y2="6"/><line x1="7.5" y1="20.5" x2="23" y2="13"/><line x1="7.5" y1="20.5" x2="14" y2="5"/><circle cx="6" cy="22" r="2"/><circle cx="17" cy="11" r="1.8"/>`],
       cyclic: [['[data-name*="Cyclic" i] svg', '[aria-label*="Cyclic lines" i] svg'], `<line x1="7.5" y1="5" x2="7.5" y2="23"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="20.5" y1="5" x2="20.5" y2="23"/><circle cx="7.5" cy="14" r="1.8"/><circle cx="14" cy="14" r="1.8"/>`],
       timecycles: [['[data-name*="TimeCycles" i] svg', '[aria-label*="Time cycles" i] svg'], `<path d="M5 17a4.5 4.5 0 019 0"/><path d="M14 17a4.5 4.5 0 019 0"/><circle cx="5" cy="17" r="1.5"/><circle cx="14" cy="17" r="1.5"/>`],
@@ -717,6 +719,8 @@
     fibext: "Trend-based fib extension",
     fibtime: "Fib time zone",
     gannbox: "Gann box",
+    gannfixed: "Gann square fixed",
+    gannsquare: "Gann square",
     gannfan: "Gann fan",
     box: "Rectangle",
     circle: "Circle",

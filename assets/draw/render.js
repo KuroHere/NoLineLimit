@@ -807,26 +807,46 @@
       }
 
       case "fibfan": {
-        const lvls = [0.25, 0.382, 0.5, 0.618, 0.75, 1];
+        const lvls = [
+          [0, "#808080"], [0.25, "#FF9800"], [0.382, "#00bcd4"],
+          [0.5, "#4caf50"], [0.618, "#089981"], [0.75, "#2962FF"], [1, "#808080"],
+        ];
         const dx = b.x - a.x;
         const dy = b.y - a.y;
+        const xMin = Math.min(a.x, b.x);
+        const yMin = Math.min(a.y, b.y);
         ctx.save();
-        setLineDash("dash");
-        ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(dx), Math.abs(dy));
+        ctx.fillStyle = fillCol || "#2962ff";
+        ctx.globalAlpha = 0.08;
+        ctx.fillRect(xMin, yMin, Math.abs(dx), Math.abs(dy));
+        ctx.globalAlpha = 0.7;
+        ctx.strokeStyle = "rgba(21, 56, 153, 0.8)";
+        ctx.lineWidth = 1;
+        for (const [l] of lvls) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y + dy * l);
+          ctx.lineTo(b.x, a.y + dy * l);
+          ctx.moveTo(a.x + dx * l, a.y);
+          ctx.lineTo(a.x + dx * l, b.y);
+          ctx.stroke();
+        }
         ctx.restore();
-        for (const l of lvls) {
-          for (const target of [
-            { x: b.x, y: a.y + dy * l },
-            { x: a.x + dx * l, y: b.y },
-          ]) {
-            const rdx = target.x - a.x;
-            const rdy = target.y - a.y;
-            const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(a.x + rdx * rk, a.y + rdy * rk);
-            ctx.stroke();
+        ctx.font = "11px sans-serif";
+        for (const [l, lc] of lvls) {
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
+          if (l > 0) {
+            for (const target of [{ x: b.x, y: a.y + dy * l }, { x: a.x + dx * l, y: b.y }]) {
+              const rdx = target.x - a.x;
+              const rdy = target.y - a.y;
+              const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(a.x + rdx * rk, a.y + rdy * rk);
+              ctx.stroke();
+            }
           }
+          ctx.fillText(String(l), b.x + 4, a.y + dy * l + 4);
         }
         break;
       }
@@ -834,8 +854,12 @@
       case "fibarcs":
       case "fibcircles": {
         const rad = Math.hypot(b.x - a.x, b.y - a.y);
-        const lvls = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+        const lvls = [
+          [0.236, "#F23645"], [0.382, "#FF9800"], [0.5, "#089981"],
+          [0.618, "#4caf50"], [0.786, "#00bcd4"], [1, "#808080"], [1.618, "#2962FF"],
+        ];
         ctx.save();
+        ctx.strokeStyle = "#808080";
         setLineDash("dash");
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -846,10 +870,15 @@
         const center = isArc ? b : a;
         const startA = b.y >= a.y ? Math.PI : 0;
         const endA = b.y >= a.y ? Math.PI * 2 : Math.PI;
-        for (const l of lvls) {
+        ctx.font = "11px sans-serif";
+        for (const [l, lc] of lvls) {
+          const r = Math.max(2, rad * l);
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
           ctx.beginPath();
-          ctx.arc(center.x, center.y, Math.max(2, rad * l), isArc ? startA : 0, isArc ? endA : Math.PI * 2);
+          ctx.arc(center.x, center.y, r, isArc ? startA : 0, isArc ? endA : Math.PI * 2);
           ctx.stroke();
+          ctx.fillText(String(l), center.x + 3, center.y + (isArc && b.y >= a.y ? -r - 3 : r + 11));
         }
         break;
       }
@@ -860,12 +889,14 @@
         ctx.moveTo(b.x, b.y);
         ctx.lineTo(c.x, c.y);
         ctx.stroke();
-        for (const f of [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]) {
+        const pLvls = [[0, "#F23645"], [0.5, "#00bcd4"], [1, "#2962FF"]];
+        for (const [f, lc] of pLvls) {
           const tx = b.x + (c.x - b.x) * f;
           const ty = b.y + (c.y - b.y) * f;
           const rdx = tx - a.x;
           const rdy = ty - a.y;
           const rk = 4000 / (Math.hypot(rdx, rdy) || 1);
+          ctx.strokeStyle = lc;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(a.x + rdx * rk, a.y + rdy * rk);
@@ -878,11 +909,59 @@
         const step = Math.max(Math.abs(b.x - a.x), 12);
         const r = step / 2;
         const startX = Math.min(a.x, b.x) % step;
+        ctx.save();
+        ctx.strokeStyle = shape.color || "#159980";
+        ctx.fillStyle = "rgba(106, 168, 79, 0.28)";
         for (let cx = startX; cx < chartRect.width + step; cx += step) {
           ctx.beginPath();
           ctx.arc(cx + r, a.y, r, Math.PI, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
         }
+        ctx.restore();
+        break;
+      }
+
+      case "gannfixed":
+      case "gannsquare": {
+        const x = Math.min(a.x, b.x);
+        const y = Math.min(a.y, b.y);
+        const w = Math.max(12, Math.abs(b.x - a.x));
+        const h = Math.max(12, Math.abs(b.y - a.y));
+        const fanRatios = [
+          [1, 8, "#B39DDB"], [1, 4, "#808080"], [1, 3, "#FF9800"], [1, 2, "#00bcd4"],
+          [1, 1, "#4caf50"], [2, 1, "#089981"], [3, 1, "#2962FF"], [4, 1, "#9c27b0"], [8, 1, "#F23645"],
+        ];
+        const arcFracs = [
+          [0.25, "#FF9800"], [0.382, "#00bcd4"], [0.5, "#4caf50"], [0.618, "#089981"], [1, "#808080"],
+        ];
+        ctx.save();
+        ctx.strokeStyle = shape.color || "#787b86";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x, y, w, h);
+        for (const [f, fc] of arcFracs) {
+          ctx.strokeStyle = fc;
+          ctx.globalAlpha = 0.65;
+          ctx.beginPath();
+          ctx.ellipse(x, y + h, w * f, h * f, 0, -Math.PI / 2, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x + w * f, y);
+          ctx.lineTo(x + w * f, y + h);
+          ctx.moveTo(x, y + h * f);
+          ctx.lineTo(x + w, y + h * f);
+          ctx.stroke();
+        }
+        for (const [rx, ry, fc] of fanRatios) {
+          ctx.strokeStyle = fc;
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(x, y + h);
+          if (rx >= ry) ctx.lineTo(x + w, y + h - (h * ry) / rx);
+          else ctx.lineTo(x + (w * rx) / ry, y);
+          ctx.stroke();
+        }
+        ctx.restore();
         break;
       }
 
@@ -1104,8 +1183,13 @@
       case "fibtimeext": {
         const c = pts[2] || b;
         const dx = b.x - a.x;
-        const lvls = [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618];
+        const lvls = [
+          [0, "#808080"], [0.382, "#F23645"], [0.618, "#4caf50"], [1, "#089981"],
+          [1.382, "#00bcd4"], [1.618, "#808080"], [2, "#2962FF"],
+          [2.382, "#e91e63"], [2.618, "#9c27b0"], [3, "#673ab7"],
+        ];
         ctx.save();
+        ctx.strokeStyle = "#808080";
         setLineDash("dash");
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -1113,8 +1197,10 @@
         ctx.stroke();
         ctx.restore();
         ctx.font = "11px sans-serif";
-        for (const l of lvls) {
+        for (const [l, lc] of lvls) {
           const tx = c.x + dx * l;
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
           ctx.beginPath();
           ctx.moveTo(tx, 0);
           ctx.lineTo(tx, chartRect.height);
@@ -1148,18 +1234,35 @@
         const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
         const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
         const r = Math.max(20, Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - a.x, c.y - a.y));
+        const sweep = Math.atan2(Math.sin(ang2 - ang1), Math.cos(ang2 - ang1));
+        const ccw = sweep < 0;
+        ctx.save();
+        ctx.fillStyle = fillCol || "#2962ff";
+        ctx.globalAlpha = 0.1;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
         ctx.lineTo(a.x, a.y);
         ctx.lineTo(c.x, c.y);
         ctx.stroke();
-        let diff = ang2 - ang1;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        for (const l of [0.236, 0.382, 0.5, 0.618, 0.786, 1]) {
+        const wLvls = [
+          [0.236, "#F23645"], [0.382, "#FF9800"], [0.5, "#4caf50"],
+          [0.618, "#089981"], [0.786, "#00bcd4"], [1, "#808080"],
+        ];
+        ctx.font = "11px sans-serif";
+        for (const [l, lc] of wLvls) {
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
           ctx.beginPath();
-          ctx.arc(a.x, a.y, r * l, diff >= 0 ? ang1 : ang2, diff >= 0 ? ang2 : ang1);
+          ctx.arc(a.x, a.y, r * l, ang1, ang2, ccw);
           ctx.stroke();
+          const midA = ang1 + sweep * 0.5;
+          ctx.fillText(String(l), a.x + Math.cos(midA) * r * l + 3, a.y + Math.sin(midA) * r * l);
         }
         break;
       }

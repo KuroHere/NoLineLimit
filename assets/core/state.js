@@ -406,7 +406,7 @@
       vline: "LineToolVertLine",
       cross: "LineToolCrossLine",
       fibo: "LineToolFibRetracement",
-      fibext: "LineToolFibExtension",
+      fibext: "LineToolTrendBasedFibExtension",
       fibchannel: "LineToolFibChannel",
       fibfan: "LineToolFibSpeedResistanceFan",
       fibarcs: "LineToolFibSpeedResistanceArcs",
@@ -417,11 +417,12 @@
       pitchfan: "LineToolPitchfan",
       sineline: "LineToolSineLine",
       timecycles: "LineToolTimeCycles",
+      cyclic: "LineToolCircleLines",
       xabcd: "LineTool5PointsPattern",
       cypher: "LineToolCypherPattern",
       abcd: "LineToolABCD",
       headshoulders: "LineToolHeadAndShoulders",
-      threedrives: "LineToolThreeDrives",
+      threedrives: "LineToolThreeDrivers",
       elliott12345: "LineToolElliottImpulse",
       elliottabc: "LineToolElliottCorrection",
       elliottabcde: "LineToolElliottTriangle",
@@ -444,9 +445,14 @@
       modschiff: "LineToolSchiffPitchfork2",
       inside: "LineToolInsidePitchfork",
       gannbox: "LineToolGannSquare",
+      gannfixed: "LineToolGannFixed",
+      gannsquare: "LineToolGannComplex",
+      gannfan: "LineToolGannFan",
       long: "LineToolRiskRewardLong",
       short: "LineToolRiskRewardShort",
       measure: "LineToolPriceRange",
+      daterange: "LineToolDateRange",
+      datepricerange: "LineToolDateAndPriceRange",
       brush: "LineToolBrush",
       path: "LineToolPath",
       text: "LineToolText",
@@ -882,13 +888,15 @@
     if (s.includes("fibtimezone")) return "fibtime";
     if (s.includes("fib")) return "fibo";
     if (s.includes("gannfan")) return "gannfan";
+    if (s.includes("gannfixed")) return "gannfixed";
+    if (s.includes("ganncomplex")) return "gannsquare";
     if (s.includes("gann")) return "gannbox";
-    if (s.includes("cyclic")) return "cyclic";
+    if (s.includes("cyclic") || s.includes("circlelines")) return "cyclic";
     if (s.includes("xabcd") || s.includes("5pointspattern")) return "xabcd";
     if (s.includes("cypher")) return "cypher";
     if (s.includes("abcd")) return "abcd";
     if (s.includes("headandshoulders")) return "headshoulders";
-    if (s.includes("threedrives")) return "threedrives";
+    if (s.includes("threedrives") || s.includes("threedrivers") || s.includes("3divers")) return "threedrives";
     if (s.includes("elliottimpulse")) return "elliott12345";
     if (s.includes("elliottcorrection")) return "elliottabc";
     if (s.includes("elliotttriangle")) return "elliottabcde";

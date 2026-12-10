@@ -79,6 +79,8 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("fib time")) return { tool: "fibtime" };
   if (attrs.includes("fib")) return { tool: "fibo" };
   if (attrs.includes("gann fan")) return { tool: "gannfan" };
+  if (attrs.includes("gann square fixed") || attrs.includes("gannfixed")) return { tool: "gannfixed" };
+  if (attrs.includes("ganncomplex") || attrs.includes("gann square")) return { tool: "gannsquare" };
   if (attrs.includes("gann")) return { tool: "gannbox" };
 
   if (attrs.includes("time cycles") || attrs.includes("timecycles")) return { tool: "timecycles" };
@@ -88,7 +90,7 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("cypher")) return { tool: "cypher" };
   if (attrs.includes("abcd")) return { tool: "abcd" };
   if (attrs.includes("head and shoulders")) return { tool: "headshoulders" };
-  if (attrs.includes("three drives")) return { tool: "threedrives" };
+  if (attrs.includes("three drives") || attrs.includes("three drivers")) return { tool: "threedrives" };
   if (attrs.includes("elliott impulse")) return { tool: "elliott12345" };
   if (attrs.includes("elliott correction")) return { tool: "elliottabc" };
   if (attrs.includes("elliott triangle")) return { tool: "elliottabcde" };

@@ -191,6 +191,8 @@
     tool_pitchfan: "Quạt Pitchfan",
     tool_fibtime: "Vùng thời gian Fibonacci",
     tool_gannbox: "Hộp Gann",
+    tool_gannfixed: "Ô vuông Gann cố định",
+    tool_gannsquare: "Ô vuông Gann",
     tool_gannfan: "Quạt Gann",
     tool_cyclic: "Đường chu kỳ",
     tool_timecycles: "Chu kỳ thời gian",

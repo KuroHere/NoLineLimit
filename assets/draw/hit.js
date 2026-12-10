@@ -14,7 +14,7 @@
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
-  const BOX_HANDLE_TOOLS = new Set(["box", "ellipse", "fibo", "gannbox", "measure", "daterange", "datepricerange"]);
+  const BOX_HANDLE_TOOLS = new Set(["box", "ellipse", "fibo", "gannbox", "gannfixed", "gannsquare", "measure", "daterange", "datepricerange"]);
 
   function getBoxHandleDefs(shape) {
     const pts = shape.pts.map(toScreenPt);
@@ -75,7 +75,7 @@
       const rb = shape._regBounds;
       return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
     }
-    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
+    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox", "gannfixed", "gannsquare"].includes(shape.tool)) {
       const minX = Math.min(a.x, b.x) - 6;
       const maxX = Math.max(a.x, b.x) + 6;
       const minY = Math.min(a.y, b.y) - 6;
@@ -236,7 +236,7 @@
       const rb = shape._regBounds;
       return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
     }
-    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
+    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox", "gannfixed", "gannsquare"].includes(shape.tool)) {
       const sx1 = Math.min(a.x, b.x), sx2 = Math.max(a.x, b.x);
       const sy1 = Math.min(a.y, b.y), sy2 = Math.max(a.y, b.y);
       return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;

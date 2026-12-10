@@ -191,6 +191,8 @@
     tool_pitchfan: "Pitchfan",
     tool_fibtime: "Fib Time Zone",
     tool_gannbox: "Gann Box",
+    tool_gannfixed: "Gann Square Fixed",
+    tool_gannsquare: "Gann Square",
     tool_gannfan: "Gann Fan",
     tool_cyclic: "Cyclic Lines",
     tool_timecycles: "Time Cycles",
