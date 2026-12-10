@@ -283,13 +283,60 @@
       text: "LineToolText",
     };
 
+    function extractAuthFromHeaders(headers) {
+      if (!headers) return "";
+      if (typeof Headers !== "undefined" && headers instanceof Headers) {
+        return headers.get("authorization") || "";
+      }
+      if (Array.isArray(headers)) {
+        for (const pair of headers) {
+          if (pair && pair[0] && String(pair[0]).toLowerCase() === "authorization" && pair[1]) {
+            return String(pair[1]);
+          }
+        }
+        return "";
+      }
+      return headers.Authorization || headers.authorization || "";
+    }
+
+    function detectAuthHeader() {
+      if (lastAuthHeader) return lastAuthHeader;
+      try {
+        const tok =
+          (window.user && window.user.auth_token) ||
+          (window.initData && window.initData.user && window.initData.user.auth_token) ||
+          "";
+        if (tok) return tok.startsWith("Bearer ") ? tok : `Bearer ${tok}`;
+      } catch {}
+      return "";
+    }
+
+    function captureStorageParams(reqUrl) {
+      try {
+        const u = new URL(reqUrl, location.origin);
+        if (u.hostname.includes("charts-storage") || u.pathname.includes("charts-storage")) {
+          if (u.searchParams.get("client")) lastClient = u.searchParams.get("client");
+          if (u.searchParams.get("user")) lastUser = u.searchParams.get("user");
+        }
+        if (u.pathname.includes("drawing_templates")) {
+          lastBaseOrigin = `${u.origin}${u.pathname}`;
+        }
+      } catch {}
+    }
+
     function fetchJsonWithAuth(url) {
       const opts = { credentials: "include" };
-      if (lastAuthHeader) opts.headers = { Authorization: lastAuthHeader };
+      const auth = detectAuthHeader();
+      if (auth) opts.headers = { Authorization: auth };
       if (origFetch) {
-        return origFetch(url, opts).then((r) => (r && r.ok ? r.json() : null));
+        return origFetch(url, opts).then(async (r) => {
+          if (!r) return { ok: false, status: 0, data: null };
+          if (!r.ok) return { ok: false, status: r.status, data: null };
+          const data = await r.json().catch(() => null);
+          return { ok: true, status: r.status, data };
+        });
       }
-      return Promise.resolve(null);
+      return Promise.resolve({ ok: false, status: 0, data: null });
     }
 
     function handleTemplatePayload(reqUrl, data) {
@@ -321,7 +368,9 @@
             const itemUrl = new URL(u.toString());
             itemUrl.searchParams.set("name", name);
             fetchJsonWithAuth(itemUrl.toString())
-              .then((d) => {
+              .then((res) => {
+                if (!res || !res.ok || !res.data) return;
+                const d = res.data;
                 const inner = d && d.data !== undefined ? d.data : d;
                 let c = inner && inner.content ? inner.content : inner;
                 if (typeof c === "string") {
@@ -363,12 +412,14 @@
       u.searchParams.set("user", uid);
       u.searchParams.set("tool", tvTool);
       return fetchJsonWithAuth(u.toString())
-        .then((data) => {
-          if (!data) {
-            nllLog(`Template sync (${toolId}): empty/blocked response`);
+        .then((res) => {
+          if (!res || !res.ok || !res.data) {
+            const code = res && res.status ? `HTTP ${res.status}` : "empty/blocked";
+            const hasAuth = detectAuthHeader() ? "with auth" : "no auth";
+            nllLog(`Template sync (${toolId}): ${code} (${hasAuth})`);
             return false;
           }
-          handleTemplatePayload(u.toString(), data);
+          handleTemplatePayload(u.toString(), res.data);
           return true;
         })
         .catch((e) => {
@@ -380,10 +431,11 @@
     if (origFetch) {
       window.fetch = function (input, init) {
         const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
-        if (init && init.headers) {
-          const auth = init.headers.Authorization || init.headers.authorization;
-          if (auth) lastAuthHeader = auth;
-        }
+        captureStorageParams(reqUrl);
+        const auth =
+          extractAuthFromHeaders(init && init.headers) ||
+          (typeof Request !== "undefined" && input instanceof Request ? extractAuthFromHeaders(input.headers) : "");
+        if (auth) lastAuthHeader = auth;
         const p = origFetch(input, init);
         if (isTplUrl(reqUrl)) {
           nllLog(`Captured TV fetch: ${reqUrl.split("?")[0]}`);
@@ -404,6 +456,7 @@
     const origSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
       this.__nllUrl = typeof url === "string" ? url : "";
+      captureStorageParams(this.__nllUrl);
       return origOpen.apply(this, [method, url, ...rest]);
     };
     XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
