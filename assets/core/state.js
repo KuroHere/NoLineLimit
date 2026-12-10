@@ -411,9 +411,26 @@
       fibfan: "LineToolFibSpeedResistanceFan",
       fibarcs: "LineToolFibSpeedResistanceArcs",
       fibcircles: "LineToolFibCircles",
+      fibspiral: "LineToolFibSpiral",
+      fibwedge: "LineToolFibWedge",
+      fibtimeext: "LineToolTrendBasedFibTime",
       pitchfan: "LineToolPitchfan",
       sineline: "LineToolSineLine",
       timecycles: "LineToolTimeCycles",
+      xabcd: "LineTool5PointsPattern",
+      cypher: "LineToolCypherPattern",
+      abcd: "LineToolABCD",
+      headshoulders: "LineToolHeadAndShoulders",
+      threedrives: "LineToolThreeDrives",
+      elliott12345: "LineToolElliottImpulse",
+      elliottabc: "LineToolElliottCorrection",
+      elliottabcde: "LineToolElliottTriangle",
+      elliottwxy: "LineToolElliottDoubleCombo",
+      elliottwxyxz: "LineToolElliottTripleCombo",
+      sector: "LineToolSector",
+      anchoredvwap: "LineToolAnchoredVWAP",
+      barspattern: "LineToolBarsPattern",
+      ghostfeed: "LineToolGhostFeed",
       box: "LineToolRectangle",
       channel: "LineToolParallelChannel",
       flatchannel: "LineToolFlatBottom",
@@ -828,6 +845,9 @@
     if (s.includes("schiff")) return "schiff";
     if (s.includes("pitchfork")) return "pitchfork";
     if (s.includes("fibextension") || s.includes("trendbasedfibextension")) return "fibext";
+    if (s.includes("trendbasedfibtime") || s.includes("fibtimeext")) return "fibtimeext";
+    if (s.includes("fibspiral")) return "fibspiral";
+    if (s.includes("fibwedge")) return "fibwedge";
     if (s.includes("fibchannel")) return "fibchannel";
     if (s.includes("fibspeedresistancefan")) return "fibfan";
     if (s.includes("fibspeedresistancearcs")) return "fibarcs";
@@ -840,7 +860,21 @@
     if (s.includes("gannfan")) return "gannfan";
     if (s.includes("gann")) return "gannbox";
     if (s.includes("cyclic")) return "cyclic";
-    if (s.includes("xabcd") || s.includes("cypher") || s.includes("abcd") || s.includes("elliott") || s.includes("pattern")) return "pattern";
+    if (s.includes("xabcd") || s.includes("5pointspattern")) return "xabcd";
+    if (s.includes("cypher")) return "cypher";
+    if (s.includes("abcd")) return "abcd";
+    if (s.includes("headandshoulders")) return "headshoulders";
+    if (s.includes("threedrives")) return "threedrives";
+    if (s.includes("elliottimpulse")) return "elliott12345";
+    if (s.includes("elliottcorrection")) return "elliottabc";
+    if (s.includes("elliotttriangle")) return "elliottabcde";
+    if (s.includes("elliottdouble")) return "elliottwxy";
+    if (s.includes("elliotttriple")) return "elliottwxyxz";
+    if (s.includes("sector")) return "sector";
+    if (s.includes("anchoredvwap")) return "anchoredvwap";
+    if (s.includes("barspattern")) return "barspattern";
+    if (s.includes("ghostfeed")) return "ghostfeed";
+    if (s.includes("elliott") || s.includes("pattern")) return "pattern";
     if (s.includes("longposition") || s.includes("riskrewardlong")) return "long";
     if (s.includes("shortposition") || s.includes("riskrewardshort")) return "short";
     if (s.includes("dateandprice")) return "datepricerange";

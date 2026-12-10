@@ -1030,21 +1030,252 @@
         ctx.stroke();
         break;
 
+      case "fibtimeext": {
+        const c = pts[2] || b;
+        const dx = b.x - a.x;
+        const lvls = [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618];
+        ctx.save();
+        setLineDash("dash");
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.restore();
+        ctx.font = "11px sans-serif";
+        for (const l of lvls) {
+          const tx = c.x + dx * l;
+          ctx.beginPath();
+          ctx.moveTo(tx, 0);
+          ctx.lineTo(tx, chartRect.height);
+          ctx.stroke();
+          ctx.fillText(String(l), tx + 4, 24);
+        }
+        break;
+      }
+
+      case "fibspiral": {
+        const baseR = Math.max(8, Math.hypot(b.x - a.x, b.y - a.y));
+        const baseAng = Math.atan2(b.y - a.y, b.x - a.x);
+        const phi = 1.61803398875;
+        const bCoef = Math.log(phi) / (Math.PI / 2);
+        ctx.beginPath();
+        for (let i = 0; i <= 140; i++) {
+          const theta = (i / 140) * Math.PI * 3.5;
+          const r = (baseR / phi) * Math.exp(bCoef * theta);
+          if (r > 2400) break;
+          const px = a.x + r * Math.cos(baseAng + theta);
+          const py = a.y + r * Math.sin(baseAng + theta);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        break;
+      }
+
+      case "fibwedge": {
+        const c = pts[2] || { x: b.x, y: a.y + 60 };
+        const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
+        const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
+        const r = Math.max(20, Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - a.x, c.y - a.y));
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(a.x, a.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.stroke();
+        let diff = ang2 - ang1;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        for (const l of [0.236, 0.382, 0.5, 0.618, 0.786, 1]) {
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, r * l, diff >= 0 ? ang1 : ang2, diff >= 0 ? ang2 : ang1);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "sector": {
+        const c = pts[2] || { x: b.x, y: b.y + 40 };
+        const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+        const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
+        const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.arc(a.x, a.y, r, ang1, ang2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.arc(a.x, a.y, r, ang1, ang2);
+        ctx.closePath();
+        ctx.stroke();
+        break;
+      }
+
+      case "anchoredvwap": {
+        const tv = frameTv || tvChart();
+        let drawn = false;
+        if (tv && Number.isFinite(a.x)) {
+          const startIdx = Math.round(tv.ts.coordinateToFloatIndex(a.x));
+          const bars = tv.series.bars();
+          const lastIdx = bars.lastIndex();
+          if (Number.isFinite(startIdx) && Number.isFinite(lastIdx) && lastIdx >= startIdx) {
+            let sumPV = 0;
+            let sumV = 0;
+            ctx.beginPath();
+            let started = false;
+            for (let idx = startIdx; idx <= lastIdx; idx++) {
+              const bar = bars.valueAt(idx);
+              if (!bar || typeof bar[2] !== "number" || typeof bar[3] !== "number" || typeof bar[4] !== "number") continue;
+              const hlc3 = (bar[2] + bar[3] + bar[4]) / 3;
+              const vol = typeof bar[5] === "number" && bar[5] > 0 ? bar[5] : 1;
+              sumPV += hlc3 * vol;
+              sumV += vol;
+              const vwap = sumPV / sumV;
+              const vx = tv.ts.indexToCoordinate(idx);
+              const vy = tv.ps.priceToCoordinate(vwap, tv.fv);
+              if (Number.isFinite(vx) && Number.isFinite(vy)) {
+                if (!started) {
+                  ctx.moveTo(vx, vy);
+                  started = true;
+                } else {
+                  ctx.lineTo(vx, vy);
+                }
+              }
+            }
+            if (started) {
+              ctx.stroke();
+              drawn = true;
+            }
+          }
+        }
+        if (!drawn) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(chartRect.width, a.y);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        break;
+      }
+
+      case "barspattern":
+      case "ghostfeed": {
+        const tv = frameTv || tvChart();
+        const c = pts[2] || b;
+        const candles = [];
+        if (shape.tool === "barspattern" && tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+          const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
+          const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
+          const sIdx = Math.min(i0, i1), eIdx = Math.max(i0, i1);
+          const baseBar = tv.series.bars().valueAt(sIdx);
+          if (baseBar && typeof baseBar[1] === "number") {
+            const baseP = baseBar[1];
+            const baseX = tv.ts.indexToCoordinate(sIdx);
+            const anchorY = c.y;
+            const anchorX = pts[2] ? c.x : b.x + 20;
+            for (let idx = sIdx; idx <= Math.min(eIdx, sIdx + 120); idx++) {
+              const bar = tv.series.bars().valueAt(idx);
+              const bx = tv.ts.indexToCoordinate(idx);
+              if (!bar || !Number.isFinite(bx) || typeof bar[1] !== "number") continue;
+              const dyO = tv.ps.priceToCoordinate(bar[1], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
+              const dyH = tv.ps.priceToCoordinate(bar[2], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
+              const dyL = tv.ps.priceToCoordinate(bar[3], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
+              const dyC = tv.ps.priceToCoordinate(bar[4], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
+              candles.push({ x: anchorX + (bx - baseX), o: anchorY + dyO, h: anchorY + dyH, l: anchorY + dyL, c: anchorY + dyC });
+            }
+          }
+        } else {
+          const steps = 16;
+          const stepX = (b.x - a.x) / steps;
+          const stepY = (b.y - a.y) / steps;
+          for (let i = 0; i <= steps; i++) {
+            const cx = a.x + stepX * i;
+            const cy = a.y + stepY * i + Math.sin(i * 1.1) * 10;
+            const dir = i % 3 === 0 ? -1 : 1;
+            candles.push({ x: cx, o: cy - dir * 5, h: cy - 11, l: cy + 11, c: cy + dir * 5 });
+          }
+        }
+        ctx.save();
+        ctx.globalAlpha = lineOp * 0.72;
+        for (const k of candles) {
+          const up = k.c <= k.o;
+          ctx.strokeStyle = up ? "#26a69a" : "#ef5350";
+          ctx.fillStyle = up ? "#26a69a" : "#ef5350";
+          ctx.beginPath();
+          ctx.moveTo(k.x, k.h);
+          ctx.lineTo(k.x, k.l);
+          ctx.stroke();
+          ctx.fillRect(k.x - 2.5, Math.min(k.o, k.c), 5, Math.max(1.5, Math.abs(k.c - k.o)));
+        }
+        ctx.restore();
+        break;
+      }
+
       case "brush":
       case "path":
       case "pattern":
+      case "xabcd":
+      case "cypher":
+      case "abcd":
+      case "headshoulders":
+      case "threedrives":
+      case "elliott12345":
+      case "elliottabc":
+      case "elliottabcde":
+      case "elliottwxy":
+      case "elliottwxyxz": {
+        const PATTERN_META = {
+          pattern: { labels: ["X", "A", "B", "C", "D", "E"], tris: [] },
+          xabcd: { labels: ["X", "A", "B", "C", "D"], tris: [[0, 1, 2], [2, 3, 4]] },
+          cypher: { labels: ["X", "A", "B", "C", "D"], tris: [[0, 1, 2], [2, 3, 4]] },
+          abcd: { labels: ["A", "B", "C", "D"], tris: [] },
+          headshoulders: { labels: ["", "LS", "", "H", "", "RS", ""], tris: [[0, 1, 2], [2, 3, 4], [4, 5, 6]] },
+          threedrives: { labels: ["", "1", "", "2", "", "3", ""], tris: [[0, 1, 2], [2, 3, 4], [4, 5, 6]] },
+          elliott12345: { labels: ["(0)", "(1)", "(2)", "(3)", "(4)", "(5)"], tris: [] },
+          elliottabc: { labels: ["(0)", "(A)", "(B)", "(C)"], tris: [] },
+          elliottabcde: { labels: ["(0)", "(A)", "(B)", "(C)", "(D)", "(E)"], tris: [] },
+          elliottwxy: { labels: ["(0)", "(W)", "(X)", "(Y)"], tris: [] },
+          elliottwxyxz: { labels: ["(0)", "(W)", "(X)", "(Y)", "(X)", "(Z)"], tris: [] },
+        };
+        const meta = PATTERN_META[shape.tool];
+        if (meta && meta.tris.length && shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          for (const [i0, i1, i2] of meta.tris) {
+            if (pts[i0] && pts[i1] && pts[i2]) {
+              ctx.beginPath();
+              ctx.moveTo(pts[i0].x, pts[i0].y);
+              ctx.lineTo(pts[i1].x, pts[i1].y);
+              ctx.lineTo(pts[i2].x, pts[i2].y);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
         ctx.stroke();
-        if (shape.tool === "pattern") {
-          const labels = ["X", "A", "B", "C", "D", "E"];
+        if (meta) {
           ctx.font = "bold 11px sans-serif";
           for (let i = 0; i < pts.length; i++) {
-            ctx.fillText(labels[i] || String(i), pts[i].x + 5, pts[i].y - 5);
+            const lbl = meta.labels[i];
+            if (lbl) ctx.fillText(lbl, pts[i].x + 5, pts[i].y - 5);
           }
         }
         break;
+      }
 
       case "text":
         ctx.fillStyle = shape.textColor || shape.color || state.config.textColor || "#d1d4dc";
@@ -1090,7 +1321,7 @@
           ctx.stroke();
         }
       } else {
-        const handlePts = shape.tool === "brush" ? [pts[0], pts[pts.length - 1]] : pts.slice(0, 4);
+        const handlePts = (shape.tool === "brush" || shape.tool === "highlighter") ? [pts[0], pts[pts.length - 1]] : pts.slice(0, 8);
         if (shape.tool === "long" || shape.tool === "short") {
           const riskPx = Math.max(Math.abs(b.y - a.y), 14);
           const tpPx = riskPx * (shape.rrRatio || 2);

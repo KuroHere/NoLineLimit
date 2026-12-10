@@ -82,7 +82,18 @@
     }
     if (shape.tool === "hline") return Math.abs(sy - a.y) < 8;
     if (shape.tool === "hray") return Math.abs(sy - a.y) < 8 && sx >= a.x - 6;
-    if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
+    if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic" || shape.tool === "fibtimeext") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
+    if (shape.tool === "anchoredvwap") return Math.hypot(sx - a.x, sy - a.y) < 18 || (sx >= a.x - 6 && Math.abs(sy - a.y) < 28);
+    if (shape.tool === "sector") {
+      const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+      return Math.hypot(sx - a.x, sy - a.y) <= r + 8;
+    }
+    if (shape.tool === "fibspiral" || shape.tool === "fibwedge" || shape.tool === "barspattern" || shape.tool === "ghostfeed") {
+      const c = pts[2] || b;
+      const minX = Math.min(a.x, b.x, c.x) - 16, maxX = Math.max(a.x, b.x, c.x) + 16;
+      const minY = Math.min(a.y, b.y, c.y) - 16, maxY = Math.max(a.y, b.y, c.y) + 16;
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
     if (shape.tool === "cross") return Math.abs(sx - a.x) < 8 || Math.abs(sy - a.y) < 8;
     if (["text", "callout", "pricelabel", "arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
     if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool)) {

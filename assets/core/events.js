@@ -67,21 +67,37 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("schiff")) return { tool: "schiff" };
   if (attrs.includes("pitchfork")) return { tool: "pitchfork" };
 
-  if (attrs.includes("fib-extension") || attrs.includes("fib extension") || attrs.includes("fibextension")) return { tool: "fibext" };
-  if (attrs.includes("fib-channel") || attrs.includes("fib channel") || attrs.includes("fibchannel")) return { tool: "fibchannel" };
+  if (attrs.includes("trend based fib time") || attrs.includes("fibtimeext")) return { tool: "fibtimeext" };
+  if (attrs.includes("fib spiral") || attrs.includes("fibspiral")) return { tool: "fibspiral" };
+  if (attrs.includes("fib wedge") || attrs.includes("fibwedge")) return { tool: "fibwedge" };
+  if (attrs.includes("fib extension") || attrs.includes("fibextension")) return { tool: "fibext" };
+  if (attrs.includes("fib channel") || attrs.includes("fibchannel")) return { tool: "fibchannel" };
   if (attrs.includes("fib speed resistance fan") || attrs.includes("fibspeedresistancefan")) return { tool: "fibfan" };
   if (attrs.includes("fib speed resistance arcs") || attrs.includes("fibspeedresistancearcs")) return { tool: "fibarcs" };
   if (attrs.includes("fib circles") || attrs.includes("fibcircles")) return { tool: "fibcircles" };
   if (attrs.includes("pitchfan")) return { tool: "pitchfan" };
-  if (attrs.includes("fib-time") || attrs.includes("fib time")) return { tool: "fibtime" };
+  if (attrs.includes("fib time")) return { tool: "fibtime" };
   if (attrs.includes("fib")) return { tool: "fibo" };
-  if (attrs.includes("gann-fan") || attrs.includes("gann fan")) return { tool: "gannfan" };
+  if (attrs.includes("gann fan")) return { tool: "gannfan" };
   if (attrs.includes("gann")) return { tool: "gannbox" };
 
   if (attrs.includes("time cycles") || attrs.includes("timecycles")) return { tool: "timecycles" };
   if (attrs.includes("sine")) return { tool: "sineline" };
   if (attrs.includes("cyclic")) return { tool: "cyclic" };
-  if (attrs.includes("xabcd") || attrs.includes("cypher") || attrs.includes("abcd") || attrs.includes("head and shoulders") || attrs.includes("three drives") || attrs.includes("elliott")) return { tool: "pattern" };
+  if (attrs.includes("xabcd") || attrs.includes("5pointspattern")) return { tool: "xabcd" };
+  if (attrs.includes("cypher")) return { tool: "cypher" };
+  if (attrs.includes("abcd")) return { tool: "abcd" };
+  if (attrs.includes("head and shoulders")) return { tool: "headshoulders" };
+  if (attrs.includes("three drives")) return { tool: "threedrives" };
+  if (attrs.includes("elliott impulse")) return { tool: "elliott12345" };
+  if (attrs.includes("elliott correction")) return { tool: "elliottabc" };
+  if (attrs.includes("elliott triangle")) return { tool: "elliottabcde" };
+  if (attrs.includes("elliott double")) return { tool: "elliottwxy" };
+  if (attrs.includes("elliott triple")) return { tool: "elliottwxyxz" };
+  if (attrs.includes("sector")) return { tool: "sector" };
+  if (attrs.includes("anchored vwap")) return { tool: "anchoredvwap" };
+  if (attrs.includes("bars pattern")) return { tool: "barspattern" };
+  if (attrs.includes("ghost feed")) return { tool: "ghostfeed" };
 
   if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
   if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
@@ -241,7 +257,7 @@ function refreshPropBar() {
   }
   propBar.style.display = "flex";
   propColorSwatch.style.background = s.color || state.config.color;
-  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "fibchannel", "fibfan", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "long", "short"].includes(s.tool);
+  const hasFill = ["box", "circle", "ellipse", "triangle", "sector", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "fibchannel", "fibfan", "fibwedge", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "xabcd", "cypher", "headshoulders", "threedrives", "long", "short"].includes(s.tool);
   propFillBtn.style.display = hasFill ? "inline-flex" : "none";
   propFillSwatch.style.background = s.fillColor || s.color || state.config.fillColor;
   propTextSwatch.style.background = s.textColor || "#d1d4dc";
@@ -263,6 +279,16 @@ function clampToChart(x, y) {
     y: Math.max(0, Math.min(h, y)),
   };
 }
+
+const TOOL_POINT_COUNTS = {
+  channel: 3, flatchannel: 3, disjointchannel: 3, fibchannel: 3, fibtimeext: 3, fibwedge: 3,
+  pitchfork: 3, schiff: 3, modschiff: 3, inside: 3, pitchfan: 3, fibext: 3, triangle: 3,
+  sector: 3, barspattern: 3,
+  abcd: 4, elliottabc: 4, elliottwxy: 4,
+  xabcd: 5, cypher: 5,
+  elliott12345: 6, elliottabcde: 6, elliottwxyxz: 6,
+  headshoulders: 7, threedrives: 7,
+};
 
 function applyMagnet(x, y, forceMagnet) {
   if (!state.magnet && !forceMagnet) return { x, y, snapped: false };
@@ -445,7 +471,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel"].includes(state.tool)) {
+  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel", "anchoredvwap"].includes(state.tool)) {
     pushHistory();
     const s = buildShapeFromPreset(state.tool, [toChartPt(x, y)]);
     shapes.push(s);
@@ -457,17 +483,17 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  const THREE_PT_TOOLS = ["channel", "flatchannel", "disjointchannel", "fibchannel", "pitchfork", "schiff", "modschiff", "inside", "pitchfan", "fibext", "triangle"];
   if (state.draft) {
     const s = state.draft.shape;
-    if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 1) {
-      s.pts[1] = toChartPt(x, y);
-      s.pts[2] = toChartPt(x, y + 40);
-      state.draft.step = 2;
+    const reqPts = TOOL_POINT_COUNTS[s.tool] || 2;
+    if (state.draft.step < reqPts - 1) {
+      s.pts[state.draft.step] = toChartPt(x, y);
+      s.pts[state.draft.step + 1] = toChartPt(x, y);
+      state.draft.step += 1;
       return;
     }
-    if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 2) {
-      s.pts[2] = toChartPt(x, y);
+    if (reqPts > 2) {
+      s.pts[state.draft.step] = toChartPt(x, y);
     } else {
       const anchor = toScreenPt(s.pts[0]);
       const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
@@ -788,8 +814,9 @@ window.addEventListener(
       if (Math.hypot(e.clientX - state.draft.startX, e.clientY - state.draft.startY) > 6) {
         state.draft.moved = true;
       }
-      if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 2) {
-        s.pts[2] = toChartPt(x, y);
+      const reqPts = TOOL_POINT_COUNTS[s.tool] || 2;
+      if (reqPts > 2 && state.draft.step >= 2) {
+        s.pts[state.draft.step] = toChartPt(x, y);
       } else {
         const anchor = toScreenPt(s.pts[0]);
         const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
@@ -894,7 +921,7 @@ window.addEventListener(
       refreshPropBar();
       return;
     }
-    if (state.draft && state.draft.moved && !THREE_PT_TOOLS.includes(state.draft.shape.tool)) {
+    if (state.draft && state.draft.moved && !(TOOL_POINT_COUNTS[state.draft.shape.tool] > 2)) {
       state.draft = null;
       saveDb();
       refreshStatus();
