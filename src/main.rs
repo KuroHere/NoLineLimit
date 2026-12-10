@@ -286,7 +286,7 @@ fn find_tradingview_aumid() -> Option<String> {
         .args([
             "-NoProfile",
             "-Command",
-            "(Get-StartApps *TradingView* | Select-Object -First 1).AppID",
+            "$apps = @(Get-StartApps *TradingView*); $pick = $apps | Where-Object { $_.AppID -like 'TradingView.Desktop*' } | Select-Object -First 1; if (-not $pick) { $pick = $apps | Where-Object { $_.AppID -notmatch '^(Chrome|MSEdge|Brave|Firefox|Opera)' } | Select-Object -First 1 }; if ($pick) { $pick.AppID }",
         ])
         .output()
     {
