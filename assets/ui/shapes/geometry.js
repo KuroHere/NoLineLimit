@@ -1,0 +1,27 @@
+  function renderGeometryPanel(ctx, s, target) {
+    ctx.addBorderOrLineRow(true);
+    if (s.tool === "box") {
+      ctx.addExtendRow();
+    }
+    ctx.addBackgroundRow();
+    if (s.tool === "box") {
+      ctx.addRow(tr("middleLineLabel"), (ctrl) => {
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "tvd-checkbox";
+        cb.checked = target.showMidline !== false;
+        cb.onchange = () => { target.showMidline = cb.checked; };
+        ctrl.appendChild(cb);
+        ctx.addColorInput(ctrl, target.midlineColor || target.color || state.config.color, target.midlineOpacity ?? 1, (c, op) => {
+          target.midlineColor = c;
+          target.midlineOpacity = op;
+        });
+        addLineWidthPicker(ctrl, target.midlineWidth || 1, (w) => { target.midlineWidth = w; });
+        addLineStylePicker(ctrl, target.midlineStyle || "dash", (st) => { target.midlineStyle = st; });
+      });
+    }
+  }
+
+  for (const t of ["box", "circle", "ellipse", "triangle"]) {
+    SHAPE_STYLE_PANELS[t] = renderGeometryPanel;
+  }

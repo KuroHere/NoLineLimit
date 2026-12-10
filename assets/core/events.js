@@ -1,0 +1,929 @@
+function mapTvControl(el, clientX) {
+  if (!el.closest('[data-name="menu-inner"], [role="menu"]')) {
+    if (el.closest('[data-name="arrow"], [data-role="arrow"], [class*="arrow" i], [class*="Arrow"]')) return null;
+  }
+  if (el.closest('[data-name="menu-inner"], [role="menu"]') && el.closest('[class*="favorite" i], [class*="star" i]')) {
+    if (typeof syncTvFavorites === "function") {
+      setTimeout(() => {
+        if (syncTvFavorites() && typeof refreshFavBar === "function") refreshFavBar();
+      }, 180);
+    }
+    return null;
+  }
+
+  const btn = el.closest('button, [role="button"], [role="menuitem"], [data-name]');
+  if (!btn) return null;
+
+  const leftToolbar = btn.closest('[data-name="left-toolbar"], .layout__area--left, [class*="drawingToolbar"]');
+  const inLeftToolbar = leftToolbar !== null;
+  const inPopupOrFav = btn.closest('[class*="floating-toolbar" i], [class*="favorite" i], [data-name="favorite-drawings-toolbar"], [data-name="menu-inner"], [role="menu"], [class*="menuWrap"]') !== null;
+  if (!inLeftToolbar && !inPopupOrFav) return null;
+
+  if (inLeftToolbar && typeof clientX === "number") {
+    const r = btn.getBoundingClientRect();
+    if (r.width <= 18 || (r.width > 20 && clientX >= r.right - 12)) return null;
+    const ltRect = leftToolbar.getBoundingClientRect();
+    if (clientX >= ltRect.right - 10) return null;
+  }
+
+  const attrs = [
+    btn.getAttribute("data-name") || "",
+    btn.getAttribute("aria-label") || "",
+    btn.getAttribute("data-tooltip") || "",
+    btn.getAttribute("title") || "",
+    btn.textContent || "",
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  if (attrs.includes("stay-in-drawing") || attrs.includes("stay in drawing")) return { action: "stay" };
+  if (attrs.includes("magnet")) return { action: "magnet" };
+  if (attrs.includes("lock-all") || attrs.includes("lock all drawing") || attrs.includes("lock drawings")) return { action: "lockAll" };
+  if (attrs.includes("hide-all") || attrs.includes("hide all drawing")) return { action: "hideAll" };
+  if (attrs.includes("remove-all") || attrs.includes("remove drawings") || attrs.includes("remove all drawing")) return { action: "clearAll" };
+
+  if (attrs.includes("cursor") || attrs.includes("crosshair") || attrs.includes("dot")) return { tool: "cursor", passThrough: true };
+  if (attrs.includes("eraser")) return { tool: "eraser" };
+
+  if (attrs.includes("info-line") || attrs.includes("info line")) return { tool: "infoline" };
+  if (attrs.includes("trend-angle") || attrs.includes("trend angle")) return { tool: "trendangle" };
+  if (attrs.includes("horizontal-ray") || attrs.includes("horizontal ray")) return { tool: "hray" };
+  if (attrs.includes("horizontal-line") || attrs.includes("horizontal line")) return { tool: "hline" };
+  if (attrs.includes("vertical-line") || attrs.includes("vertical line")) return { tool: "vline" };
+  if (attrs.includes("cross-line") || attrs.includes("crossline") || attrs.includes("cross line")) return { tool: "cross" };
+  if (attrs.includes("extended")) return { tool: "ext" };
+  if (attrs.includes("ray")) return { tool: "ray" };
+  if (attrs.includes("trendline") || attrs.includes("trend-line") || attrs.includes("trend line")) return { tool: "trend" };
+
+  if (attrs.includes("parallel-channel") || attrs.includes("parallel channel") || attrs.includes("regression") || attrs.includes("disjoint") || attrs.includes("flat top") || attrs.includes("flat-top")) return { tool: "channel" };
+  if (attrs.includes("pitchfork")) return { tool: "pitchfork" };
+
+  if (attrs.includes("fib-extension") || attrs.includes("fib extension")) return { tool: "fibext" };
+  if (attrs.includes("fib-time") || attrs.includes("fib time")) return { tool: "fibtime" };
+  if (attrs.includes("fib") || attrs.includes("pitchfan")) return { tool: "fibo" };
+  if (attrs.includes("gann-fan") || attrs.includes("gann fan")) return { tool: "gannfan" };
+  if (attrs.includes("gann")) return { tool: "gannbox" };
+
+  if (attrs.includes("cyclic") || attrs.includes("time cycles")) return { tool: "cyclic" };
+  if (attrs.includes("xabcd") || attrs.includes("cypher") || attrs.includes("abcd") || attrs.includes("head and shoulders") || attrs.includes("three drives") || attrs.includes("elliott") || attrs.includes("sine")) return { tool: "pattern" };
+
+  if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
+  if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
+  if (attrs.includes("date and price") || attrs.includes("date-and-price")) return { tool: "datepricerange" };
+  if (attrs.includes("date-range") || attrs.includes("date range")) return { tool: "daterange" };
+  if (attrs.includes("price-range") || attrs.includes("price range") || attrs.includes("measure")) return { tool: "measure" };
+
+  if (attrs.includes("highlighter")) return { tool: "highlighter" };
+  if (attrs.includes("brush")) return { tool: "brush" };
+  if (attrs.includes("arrow mark up") || attrs.includes("arrow-mark-up")) return { tool: "arrowup" };
+  if (attrs.includes("arrow mark down") || attrs.includes("arrow-mark-down")) return { tool: "arrowdown" };
+  if (attrs.includes("arrow")) return { tool: "arrow" };
+  if (attrs.includes("triangle")) return { tool: "triangle" };
+  if (attrs.includes("circle")) return { tool: "circle" };
+  if (attrs.includes("ellipse")) return { tool: "ellipse" };
+  if (attrs.includes("rectangle") || attrs.includes("rect")) return { tool: "box" };
+  if (attrs.includes("path") || attrs.includes("polyline") || attrs.includes("curve") || attrs.includes("arc")) return { tool: "path" };
+
+  if (attrs.includes("price-label") || attrs.includes("price label")) return { tool: "pricelabel" };
+  if (attrs.includes("callout") || attrs.includes("note") || attrs.includes("comment") || attrs.includes("flag")) return { tool: "callout" };
+  if (attrs.includes("text")) return { tool: "text" };
+
+  return null;
+}
+
+function handleTvToolbarEvent(e) {
+  if (state.nativeTvMode || isUiTarget(e.target)) return;
+  const mapped = mapTvControl(e.target, e.clientX);
+  if (!mapped) return;
+
+  if (mapped.tool && mapped.passThrough) {
+    if (e.type === "click") selectTool(mapped.tool);
+    return;
+  }
+
+  e.stopImmediatePropagation();
+  e.preventDefault();
+
+  const inMenu = e.target.closest('[data-name="menu-inner"], [role="menu"]') !== null;
+
+  if (e.type !== "click" && (inMenu || e.type !== "pointerdown")) return;
+  if (inMenu && e.type !== "click") return;
+
+  if (mapped.action === "stay") {
+    if (e.type === "pointerdown") {
+      state.config.stayInDrawingMode = !state.config.stayInDrawingMode;
+      saveConfig();
+      refreshStatus();
+    }
+    return;
+  }
+  if (mapped.action === "magnet") {
+    if (e.type === "pointerdown") {
+      state.magnet = !state.magnet;
+      refreshStatus();
+    }
+    return;
+  }
+  if (mapped.action === "lockAll") {
+    if (e.type === "pointerdown") {
+      state.config.lockAll = !state.config.lockAll;
+      saveConfig();
+      refreshStatus();
+    }
+    return;
+  }
+  if (mapped.action === "hideAll") {
+    if (e.type === "pointerdown") {
+      state.drawingsHidden = !state.drawingsHidden;
+      refreshStatus();
+    }
+    return;
+  }
+  if (mapped.action === "clearAll") {
+    if (e.type === "click") {
+      if (confirm(`Remove all overlay drawings on ${state.ticker}?`)) {
+        state.db[state.ticker] = [];
+        state.selectedId = null;
+        saveDb();
+        refreshStatus();
+        refreshPropBar();
+      }
+    }
+    return;
+  }
+  if (mapped.tool) {
+    const menu = e.target.closest('[data-name="menu-inner"], [role="menu"]');
+    if (menu) {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    }
+    selectTool(mapped.tool);
+  }
+}
+
+for (const evtName of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+  window.addEventListener(evtName, handleTvToolbarEvent, true);
+}
+
+function selectTool(id) {
+  state.tool = id;
+  state.pathDraft = null;
+  state.draft = null;
+  state.drag = null;
+  overlay.style.pointerEvents = id === "cursor" ? "none" : "auto";
+  overlay.style.cursor = id === "cursor" ? "default" : id === "eraser" ? "not-allowed" : "crosshair";
+  refreshStatus();
+  if (typeof refreshFavBar === "function") refreshFavBar();
+}
+
+function refreshStatus() {
+  const toolLabel = state.nativeTvMode ? "TradingView" : trTool(state.tool);
+  const flags = [];
+  if (state.magnet) flags.push(tr("magnetBadge"));
+  if (state.config.stayInDrawingMode) flags.push(tr("stayBadge"));
+  if (state.config.lockAll) flags.push(tr("lockedBadge"));
+  if (state.drawingsHidden) flags.push(tr("hiddenBadge"));
+  const flagStr = flags.length ? ` · ${flags.join(", ")}` : "";
+  pillText.innerHTML = `<span style="color:${state.nativeTvMode ? "#ff9800" : state.tool === "cursor" ? "#d1d4dc" : "#2962ff"}">${toolLabel}</span> <span class="tvd-pill-sub">· ${state.ticker} (${getShapes().length})${flagStr}</span>`;
+  modeSwitchBtn.textContent = state.nativeTvMode ? "TradingView" : "Overlay";
+  modeSwitchBtn.style.background = state.nativeTvMode ? "rgba(255, 152, 0, 0.2)" : "rgba(41, 98, 255, 0.22)";
+  modeSwitchBtn.style.color = state.nativeTvMode ? "#ff9800" : "#6897ff";
+  stayToggleBtn.textContent = tr("stayBadge");
+  stayToggleBtn.title = tr("stayMode");
+  stayToggleBtn.style.background = state.config.stayInDrawingMode ? "rgba(41, 98, 255, 0.22)" : "transparent";
+  stayToggleBtn.style.color = state.config.stayInDrawingMode ? "#6897ff" : "#787b86";
+}
+
+function refreshPropBar() {
+  const s = getSelectedShape();
+  if (!s || !state.visible) {
+    propBar.style.display = "none";
+    return;
+  }
+  propBar.style.display = "flex";
+  propColorSwatch.style.background = s.color || state.config.color;
+  const hasFill = ["box", "circle", "ellipse", "triangle", "channel", "fibo", "fibext", "gannbox", "pitchfork", "long", "short"].includes(s.tool);
+  propFillBtn.style.display = hasFill ? "inline-flex" : "none";
+  propFillSwatch.style.background = s.fillColor || s.color || state.config.fillColor;
+  propTextSwatch.style.background = s.textColor || "#d1d4dc";
+  propWidthBtn.textContent = `— ${s.lineWidth || 2}px`;
+  const st = s.lineStyle || "solid";
+  propStyleBtn.textContent = st === "solid" ? "━━" : st === "dash" ? "╌╌" : "┄┄";
+  propLockBtn.classList.toggle("active", !!s.locked);
+}
+
+function localXY(e) {
+  return { x: e.clientX - chartRect.left, y: e.clientY - chartRect.top };
+}
+
+function applyMagnet(x, y, forceMagnet) {
+  if (!state.magnet && !forceMagnet) return { x, y };
+  let bestX = x;
+  let bestY = y;
+  const ohlc = magnetPoint(x, y);
+  if (ohlc && Math.abs(ohlc.y - y) <= 32 && Math.abs(ohlc.x - x) <= 18) {
+    bestX = ohlc.x;
+    bestY = ohlc.y;
+  }
+  let bestPtDist = 12;
+  for (const s of getShapes()) {
+    if (state.drag && s === state.drag.shape) continue;
+    for (const p of s.pts) {
+      const sp = toScreenPt(p);
+      const d = Math.hypot(sp.x - x, sp.y - y);
+      if (d < bestPtDist) {
+        bestPtDist = d;
+        bestX = sp.x;
+        bestY = sp.y;
+      }
+    }
+  }
+  return { x: bestX, y: bestY };
+}
+
+function applyShiftSnap(anchor, x, y, shiftKey, tool) {
+  if (!shiftKey || !["trend", "ray", "ext", "arrow"].includes(tool)) return { x, y };
+  const dx = x - anchor.x;
+  const dy = y - anchor.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 2) return { x, y };
+  const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  return { x: anchor.x + Math.cos(ang) * len, y: anchor.y + Math.sin(ang) * len };
+}
+
+function isChartAreaTarget(target) {
+  if (!target || isUiTarget(target)) return false;
+  if (
+    target.closest(
+      '[data-name="left-toolbar"], .layout__area--left, .layout__area--right, .layout__area--top, .layout__area--bottom, [data-name="menu-inner"], [role="menu"], [role="dialog"], [class*="floating-toolbar"], [class*="menuWrap"], [class*="popup"], [class*="toast"], [data-name="legend"]'
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+function isUiTarget(target) {
+  return (
+    statusPill.contains(target) ||
+    propBar.contains(target) ||
+    popover.contains(target) ||
+    modalBackdrop.contains(target)
+  );
+}
+
+overlay.addEventListener("contextmenu", (e) => {
+  if (state.tool !== "cursor") {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.draft) {
+      const arr = getShapes();
+      const idx = arr.indexOf(state.draft.shape);
+      if (idx !== -1) arr.splice(idx, 1);
+    }
+    selectTool("cursor");
+  }
+});
+
+overlay.addEventListener("mousedown", (e) => {
+  if (e.button === 2 && state.tool !== "cursor") {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.draft) {
+      const arr = getShapes();
+      const idx = arr.indexOf(state.draft.shape);
+      if (idx !== -1) arr.splice(idx, 1);
+    }
+    selectTool("cursor");
+    return;
+  }
+  if (e.button !== 0) return;
+  closePopover();
+  const { x: rawX, y: rawY } = localXY(e);
+  const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+  const shapes = getShapes();
+
+  if (state.tool === "eraser") {
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      if (hitTest(shapes[i], x, y)) {
+        pushHistory();
+        const removedId = shapes[i].id;
+        shapes.splice(i, 1);
+        if (state.selectedId === removedId) state.selectedId = null;
+        saveDb();
+        refreshStatus();
+        refreshPropBar();
+        break;
+      }
+    }
+    return;
+  }
+
+  if (state.tool === "text" || state.tool === "callout") {
+    const toolType = state.tool;
+    const preset = state.toolPresets[toolType] || {};
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.placeholder = "Type text & press Enter...";
+    Object.assign(inp.style, {
+      position: "fixed",
+      left: `${Math.min(e.clientX, window.innerWidth - 220)}px`,
+      top: `${Math.max(8, e.clientY - 14)}px`,
+      zIndex: "100020",
+      background: "#1e222d",
+      color: preset.color || state.config.color || "#d1d4dc",
+      border: "1px solid #2962ff",
+      borderRadius: "4px",
+      padding: "4px 8px",
+      fontSize: `${preset.fontSize || state.config.fontSize || 13}px`,
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif",
+      outline: "none",
+      minWidth: "180px",
+      boxShadow: "0 4px 14px rgba(0,0,0,0.5)",
+    });
+    document.body.appendChild(inp);
+    setTimeout(() => inp.focus(), 0);
+    let done = false;
+    const commit = (save) => {
+      if (done) return;
+      done = true;
+      const val = inp.value.trim();
+      inp.remove();
+      if (save && val) {
+        pushHistory();
+        const s = {
+          id: Date.now() + Math.random(),
+          tool: toolType,
+          color: preset.color || state.config.color,
+          fontSize: preset.fontSize || state.config.fontSize,
+          text: val,
+          pts: [toChartPt(x, y)],
+        };
+        shapes.push(s);
+        setSingleSelection(s.id);
+        saveDb();
+        refreshStatus();
+        refreshPropBar();
+        if (!state.config.stayInDrawingMode) selectTool("cursor");
+      }
+    };
+    inp.addEventListener("keydown", (ke) => {
+      ke.stopPropagation();
+      if (ke.key === "Enter") commit(true);
+      else if (ke.key === "Escape") commit(false);
+    });
+    inp.addEventListener("blur", () => commit(true));
+    return;
+  }
+
+  if (state.tool === "path" || state.tool === "pattern") {
+    if (!state.pathDraft) {
+      pushHistory();
+      state.pathDraft = buildShapeFromPreset(state.tool, [toChartPt(x, y), toChartPt(x, y)]);
+      shapes.push(state.pathDraft);
+    } else {
+      state.pathDraft.pts.push(toChartPt(x, y));
+    }
+    saveDb();
+    refreshStatus();
+    return;
+  }
+
+  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel"].includes(state.tool)) {
+    pushHistory();
+    const s = buildShapeFromPreset(state.tool, [toChartPt(x, y)]);
+    shapes.push(s);
+    setSingleSelection(s.id);
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+    if (!state.config.stayInDrawingMode) selectTool("cursor");
+    return;
+  }
+
+  const THREE_PT_TOOLS = ["channel", "pitchfork", "fibext", "triangle"];
+  if (state.draft) {
+    const s = state.draft.shape;
+    if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 1) {
+      s.pts[1] = toChartPt(x, y);
+      s.pts[2] = toChartPt(x, y + 40);
+      state.draft.step = 2;
+      return;
+    }
+    if (THREE_PT_TOOLS.includes(s.tool) && state.draft.step === 2) {
+      s.pts[2] = toChartPt(x, y);
+    } else {
+      const anchor = toScreenPt(s.pts[0]);
+      const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
+      s.pts[1] = toChartPt(snapped.x, snapped.y);
+    }
+    state.draft = null;
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+    if (!state.config.stayInDrawingMode) selectTool("cursor");
+    return;
+  }
+
+  pushHistory();
+  const pt = toChartPt(x, y);
+  const s = buildShapeFromPreset(state.tool, [pt, { ...pt }]);
+  shapes.push(s);
+  setSingleSelection(s.id);
+  if (state.tool === "brush" || state.tool === "highlighter") {
+    state.drag = { mode: "new", shape: s };
+  } else {
+    state.draft = { shape: s, step: 1, startX: e.clientX, startY: e.clientY, moved: false };
+  }
+  refreshStatus();
+  refreshPropBar();
+});
+
+overlay.addEventListener("dblclick", () => {
+  if (state.pathDraft) {
+    state.pathDraft.pts.pop();
+    state.pathDraft = null;
+    saveDb();
+    refreshStatus();
+    if (!state.config.stayInDrawingMode) selectTool("cursor");
+  }
+});
+
+window.addEventListener(
+  "mousedown",
+  (e) => {
+    if (popover.style.display === "block" && !popover.contains(e.target)) {
+      closePopover();
+    }
+    if (!state.nativeTvMode && state.tool !== "cursor" && !isUiTarget(e.target) && !isInsideChart(e.clientX, e.clientY) && !mapTvControl(e.target, e.clientX)) {
+      selectTool("cursor");
+      return;
+    }
+    if (state.nativeTvMode || state.tool !== "cursor" || e.button !== 0 || !state.visible || state.drawingsHidden) return;
+    if (!isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) return;
+
+    const { x: rawX, y: rawY } = localXY(e);
+    const isCtrl = e.ctrlKey || e.metaKey;
+    const { x, y } = applyMagnet(rawX, rawY, isCtrl);
+    const shapes = getShapes();
+
+    if (isCtrl) {
+      e.stopPropagation();
+      e.preventDefault();
+      for (let i = shapes.length - 1; i >= 0; i--) {
+        if (hitTest(shapes[i], rawX, rawY)) {
+          const id = shapes[i].id;
+          if (state.selectedIds.has(id)) {
+            state.selectedIds.delete(id);
+            if (state.selectedId === id) state.selectedId = Array.from(state.selectedIds)[0] || null;
+          } else {
+            state.selectedIds.add(id);
+            state.selectedId = id;
+          }
+          refreshPropBar();
+          return;
+        }
+      }
+      state.selectBox = { startX: rawX, startY: rawY, curX: rawX, curY: rawY, baseIds: e.shiftKey ? new Set(state.selectedIds) : new Set() };
+      if (!e.shiftKey) clearSelection();
+      refreshPropBar();
+      return;
+    }
+
+    const sel = getSelectedShape();
+    if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
+      const bh = hitTestBoxHandle(sel, x, y);
+      if (bh) {
+        e.stopPropagation();
+        e.preventDefault();
+        const a = toScreenPt(sel.pts[0]);
+        const b = toScreenPt(sel.pts[1] || sel.pts[0]);
+        state.drag = {
+          mode: "boxHandle",
+          shape: sel,
+          key: bh.key,
+          origMinX: Math.min(a.x, b.x),
+          origMaxX: Math.max(a.x, b.x),
+          origMinY: Math.min(a.y, b.y),
+          origMaxY: Math.max(a.y, b.y),
+          preDragSnap: JSON.stringify(shapes),
+        };
+        return;
+      }
+      const ptIdx = hitTestPoint(sel, x, y);
+      if (ptIdx === "tp") {
+        e.stopPropagation();
+        e.preventDefault();
+        state.drag = { mode: "tp", shape: sel, preDragSnap: JSON.stringify(shapes) };
+        return;
+      }
+      if (ptIdx !== -1) {
+        e.stopPropagation();
+        e.preventDefault();
+        state.drag = { mode: "pt", shape: sel, ptIdx, preDragSnap: JSON.stringify(shapes) };
+        return;
+      }
+    }
+
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      if (hitTest(shapes[i], x, y)) {
+        e.stopPropagation();
+        e.preventDefault();
+        const hit = shapes[i];
+        if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(hit.tool)) {
+          setSingleSelection(hit.id);
+          refreshPropBar();
+          openInlineShapeTextEditor(hit, e.clientX, e.clientY);
+          return;
+        }
+        if (!state.selectedIds.has(hit.id)) {
+          setSingleSelection(hit.id);
+        } else {
+          state.selectedId = hit.id;
+        }
+        refreshPropBar();
+        const movingShapes = getSelectedShapes().filter((sh) => !sh.locked && !state.config.lockAll);
+        if (movingShapes.length) {
+          state.drag = {
+            mode: "move",
+            shape: hit,
+            startX: x,
+            startY: y,
+            preDragSnap: JSON.stringify(shapes),
+            origAll: movingShapes.map((sh) => ({ shape: sh, origScreenPts: sh.pts.map(toScreenPt) })),
+          };
+        }
+        return;
+      }
+    }
+
+    if (state.selectedId || state.selectedIds.size) {
+      clearSelection();
+      refreshPropBar();
+    }
+  },
+  true
+);
+
+window.addEventListener(
+  "dblclick",
+  (e) => {
+    if (state.nativeTvMode || state.tool !== "cursor" || !state.visible || state.drawingsHidden) return;
+    if (!isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) return;
+    const { x: rawX, y: rawY } = localXY(e);
+    const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+    const shapes = getShapes();
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      if (hitTest(shapes[i], x, y)) {
+        e.stopPropagation();
+        e.preventDefault();
+        const hit = shapes[i];
+        setSingleSelection(hit.id);
+        refreshPropBar();
+        if (
+          ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(hit.tool) &&
+          hitTestShapeText(hit, rawX, rawY)
+        ) {
+          openInlineShapeTextEditor(hit, e.clientX, e.clientY);
+        } else {
+          openSettingsModal(hit);
+        }
+        return;
+      }
+    }
+  },
+  true
+);
+
+window.addEventListener(
+  "mousemove",
+  (e) => {
+    const { x: rawX, y: rawY } = localXY(e);
+    const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+    if (state.selectBox) {
+      state.selectBox.curX = rawX;
+      state.selectBox.curY = rawY;
+      const minX = Math.min(state.selectBox.startX, rawX);
+      const maxX = Math.max(state.selectBox.startX, rawX);
+      const minY = Math.min(state.selectBox.startY, rawY);
+      const maxY = Math.max(state.selectBox.startY, rawY);
+      const nextSet = new Set(state.selectBox.baseIds);
+      for (const sh of getShapes()) {
+        if (shapeIntersectsBox(sh, minX, maxX, minY, maxY)) nextSet.add(sh.id);
+      }
+      state.selectedIds = nextSet;
+      state.selectedId = Array.from(nextSet)[0] || null;
+      return;
+    }
+    if (state.pathDraft) {
+      const pts = state.pathDraft.pts;
+      pts[pts.length - 1] = toChartPt(x, y);
+      return;
+    }
+    if (state.draft) {
+      const s = state.draft.shape;
+      const mag = applyMagnet(x, y, e.ctrlKey || e.metaKey);
+      if (Math.hypot(e.clientX - state.draft.startX, e.clientY - state.draft.startY) > 6) {
+        state.draft.moved = true;
+      }
+      if (["channel", "pitchfork", "fibext", "triangle"].includes(s.tool) && state.draft.step === 2) {
+        s.pts[2] = toChartPt(mag.x, mag.y);
+      } else {
+        const anchor = toScreenPt(s.pts[0]);
+        const snapped = applyShiftSnap(anchor, mag.x, mag.y, e.shiftKey, s.tool);
+        s.pts[1] = toChartPt(snapped.x, snapped.y);
+      }
+      return;
+    }
+    if (state.drag) {
+      const s = state.drag.shape;
+      const mag = applyMagnet(x, y, e.ctrlKey || e.metaKey);
+      if (state.drag.mode === "new") {
+        if (s.tool === "brush" || s.tool === "highlighter") {
+          s.pts.push(toChartPt(x, y));
+        } else {
+          const anchor = toScreenPt(s.pts[0]);
+          const snapped = applyShiftSnap(anchor, mag.x, mag.y, e.shiftKey, s.tool);
+          s.pts[1] = toChartPt(snapped.x, snapped.y);
+        }
+      } else if (state.drag.mode === "tp") {
+        const a = toScreenPt(s.pts[0]);
+        const b = toScreenPt(s.pts[1] || s.pts[0]);
+        const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+        const tpPx = s.tool === "long" ? Math.max(8, a.y - mag.y) : Math.max(8, mag.y - a.y);
+        s.rrRatio = Math.max(0.1, Number((tpPx / riskPx).toFixed(2)));
+      } else if (state.drag.mode === "boxHandle") {
+        let x1 = state.drag.origMinX;
+        let x2 = state.drag.origMaxX;
+        let y1 = state.drag.origMinY;
+        let y2 = state.drag.origMaxY;
+        const k = state.drag.key;
+        if (k.includes("w")) x1 = mag.x;
+        if (k.includes("e")) x2 = mag.x;
+        if (k.includes("n")) y1 = mag.y;
+        if (k.includes("s")) y2 = mag.y;
+        s.pts[0] = toChartPt(x1, y1);
+        s.pts[1] = toChartPt(x2, y2);
+      } else if (state.drag.mode === "pt") {
+        s.pts[state.drag.ptIdx] = toChartPt(mag.x, mag.y);
+      } else if (state.drag.mode === "move") {
+        const dx = x - state.drag.startX;
+        const dy = y - state.drag.startY;
+        for (const item of state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }]) {
+          item.shape.pts = item.origScreenPts.map((p) => toChartPt(p.x + dx, p.y + dy));
+        }
+      }
+      return;
+    }
+    if (state.tool === "cursor" && state.visible && !state.drawingsHidden && isInsideChart(e.clientX, e.clientY)) {
+      const shapes = getShapes();
+      let found = null;
+      for (let i = shapes.length - 1; i >= 0; i--) {
+        if (hitTest(shapes[i], x, y)) {
+          found = shapes[i].id;
+          break;
+        }
+      }
+      state.hoverId = found;
+    } else {
+      state.hoverId = null;
+    }
+  },
+  true
+);
+
+window.addEventListener(
+  "mouseup",
+  () => {
+    if (state.selectBox) {
+      state.selectBox = null;
+      refreshPropBar();
+      return;
+    }
+    if (state.draft && state.draft.moved && !["channel", "pitchfork", "fibext", "triangle"].includes(state.draft.shape.tool)) {
+      state.draft = null;
+      saveDb();
+      refreshStatus();
+      refreshPropBar();
+      if (!state.config.stayInDrawingMode) selectTool("cursor");
+      return;
+    }
+    if (!state.drag) return;
+    const mode = state.drag.mode;
+    const preDragSnap = state.drag.preDragSnap;
+    state.drag = null;
+    if (preDragSnap && preDragSnap !== JSON.stringify(getShapes())) {
+      pushHistory(preDragSnap);
+    }
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+    if (mode === "new" && !state.config.stayInDrawingMode) {
+      selectTool("cursor");
+    }
+  },
+  true
+);
+
+function formatKeyEventCombo(e) {
+  const k = e.key;
+  if (!k || ["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
+  const parts = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Meta");
+  parts.push(k.length === 1 ? k.toUpperCase() : k);
+  return parts.join("+");
+}
+
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.isTrusted) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) {
+      if (e.key === "Escape" && modalCtx) closeSettingsModal(false);
+      return;
+    }
+    const sc = state.config.shortcuts || DEFAULT_SHORTCUTS;
+    const combo = formatKeyEventCombo(e);
+    const matchSc = (id) => combo && sc[id] && combo.toLowerCase() === sc[id].toLowerCase();
+
+    if (matchSc("toggleMode")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      state.nativeTvMode = !state.nativeTvMode;
+      if (state.nativeTvMode) selectTool("cursor");
+      refreshStatus();
+      return;
+    }
+    if (state.nativeTvMode) return;
+
+    if (matchSc("openSettings")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openSettingsModal(null);
+      return;
+    }
+    if (matchSc("toggleStay")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      state.config.stayInDrawingMode = !state.config.stayInDrawingMode;
+      saveConfig();
+      refreshStatus();
+      return;
+    }
+    if (matchSc("toggleMagnet")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      state.magnet = !state.magnet;
+      refreshStatus();
+      return;
+    }
+    if (matchSc("toggleLockAll")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      state.config.lockAll = !state.config.lockAll;
+      saveConfig();
+      refreshStatus();
+      return;
+    }
+    if (matchSc("toggleHideAll")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      state.drawingsHidden = !state.drawingsHidden;
+      refreshStatus();
+      return;
+    }
+    if (matchSc("cancelDraw") || e.key === "Escape") {
+      if (modalCtx) {
+        closeSettingsModal(false);
+        return;
+      }
+      if (state.draft) {
+        const arr = getShapes();
+        const idx = arr.indexOf(state.draft.shape);
+        if (idx !== -1) arr.splice(idx, 1);
+        state.draft = null;
+      }
+      state.selectBox = null;
+      state.pathDraft = null;
+      clearSelection();
+      refreshPropBar();
+      selectTool("cursor");
+      return;
+    }
+    if ((matchSc("deleteSelected") || e.key === "Backspace") && (state.selectedId || state.selectedIds.size)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const delSet = new Set(getSelectedShapes().map((s) => s.id));
+      if (delSet.size) {
+        pushHistory();
+        state.db[state.ticker] = getShapes().filter((x) => !delSet.has(x.id));
+        clearSelection();
+        saveDb();
+        refreshStatus();
+        refreshPropBar();
+      }
+      return;
+    }
+    if (matchSc("undo")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      undoAction();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (matchSc("redo") || ((e.ctrlKey || e.metaKey) && k === "z" && e.shiftKey)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      redoAction();
+      return;
+    }
+    if (matchSc("duplicate") && state.selectedId) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      propCloneBtn.click();
+      return;
+    }
+    if (combo) {
+      for (const [toolId, bound] of Object.entries(sc)) {
+        if (GENERAL_SHORTCUT_IDS.includes(toolId) || !bound) continue;
+        if (combo.toLowerCase() === bound.toLowerCase()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          selectTool(toolId);
+          return;
+        }
+      }
+    }
+  },
+  true
+);
+
+loadDb();
+syncTvPresets();
+if (typeof syncTvFavorites === "function" && syncTvFavorites() && typeof refreshFavBar === "function") refreshFavBar();
+let legacyMigrated = migrateLegacyShapes();
+state.ticker = detectTicker();
+refreshStatus();
+
+setInterval(() => {
+  if (!legacyMigrated) legacyMigrated = migrateLegacyShapes();
+  const t = detectTicker();
+  if (t !== state.ticker) {
+    state.ticker = t;
+    state.selectedId = null;
+    refreshStatus();
+    refreshPropBar();
+  }
+}, 400);
+
+function frame() {
+  frameTv = tvChart();
+  if (!legacyMigrated && frameTv) legacyMigrated = migrateLegacyShapes();
+  syncOverlayBounds();
+  ctx.clearRect(0, 0, chartRect.width, chartRect.height);
+  if (state.visible && !state.drawingsHidden) {
+    for (const s of getShapes()) {
+      drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
+    }
+    if (state.selectBox) {
+      const bx = Math.min(state.selectBox.startX, state.selectBox.curX);
+      const by = Math.min(state.selectBox.startY, state.selectBox.curY);
+      const bw = Math.abs(state.selectBox.curX - state.selectBox.startX);
+      const bh = Math.abs(state.selectBox.curY - state.selectBox.startY);
+      ctx.save();
+      ctx.fillStyle = "rgba(41, 98, 255, 0.12)";
+      ctx.strokeStyle = "#2962ff";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.restore();
+    }
+  }
+  frameTv = null;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__TV_DRAW_PRO__ = {
+  toggle: () => {
+    state.visible = !state.visible;
+    statusPill.style.display = state.visible ? "flex" : "none";
+    overlay.style.display = state.visible ? "block" : "none";
+    if (!state.visible) {
+      propBar.style.display = "none";
+      closePopover();
+    } else {
+      refreshPropBar();
+    }
+  },
+};
+  }
+
+if (document.body && document.head) {
+  startOverlay();
+} else {
+  window.addEventListener("DOMContentLoaded", startOverlay, { once: true });
+}
+}) ();
+

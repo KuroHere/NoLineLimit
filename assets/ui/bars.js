@@ -1,0 +1,989 @@
+  const uiSaved = loadUiState();
+  const statusPill = document.createElement("div");
+  statusPill.id = "tv-draw-status";
+  statusPill.className = "tvd-bar";
+  statusPill.style.left = uiSaved.pillLeft || "68px";
+  statusPill.style.top = uiSaved.pillTop || "52px";
+
+  const pillDrag = document.createElement("div");
+  pillDrag.className = "tvd-drag";
+  pillDrag.innerHTML = ICONS.drag;
+  statusPill.appendChild(pillDrag);
+
+  const pillText = document.createElement("span");
+  pillText.className = "tvd-pill-text";
+  statusPill.appendChild(pillText);
+
+  const modeSwitchBtn = document.createElement("button");
+  modeSwitchBtn.className = "tvd-prop-btn";
+  modeSwitchBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 7px;height:22px;border-radius:4px;";
+  modeSwitchBtn.title = "Switch between Local Overlay (unlimited) and TradingView Native tools";
+  modeSwitchBtn.onclick = () => {
+    state.nativeTvMode = !state.nativeTvMode;
+    if (state.nativeTvMode) {
+      selectTool("cursor");
+      state.selectedId = null;
+      refreshPropBar();
+    }
+    refreshStatus();
+  };
+  statusPill.appendChild(modeSwitchBtn);
+
+  const stayToggleBtn = document.createElement("button");
+  stayToggleBtn.className = "tvd-prop-btn";
+  stayToggleBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 6px;height:22px;border-radius:4px;";
+  stayToggleBtn.textContent = tr("stayBadge");
+  stayToggleBtn.title = tr("stayMode");
+  stayToggleBtn.onclick = () => {
+    state.config.stayInDrawingMode = !state.config.stayInDrawingMode;
+    refreshStatus();
+  };
+  statusPill.appendChild(stayToggleBtn);
+
+  const pillUndo = document.createElement("button");
+  pillUndo.className = "tvd-btn";
+  pillUndo.innerHTML = ICONS.undo;
+  pillUndo.title = "Undo (Ctrl+Z)";
+  pillUndo.onclick = () => {
+    undoAction();
+  };
+  statusPill.appendChild(pillUndo);
+
+  const pillTrash = document.createElement("button");
+  pillTrash.className = "tvd-btn danger";
+  pillTrash.innerHTML = ICONS.trash;
+  pillTrash.title = tr("removeSelected");
+  pillTrash.onclick = (ev) => {
+    ev.stopPropagation();
+    const selShapes = getSelectedShapes();
+    if (selShapes.length) {
+      pushHistory();
+      const delSet = new Set(selShapes.map((x) => x.id));
+      state.db[state.ticker] = getShapes().filter((x) => !delSet.has(x.id));
+      clearSelection();
+      saveDb();
+      refreshStatus();
+      refreshPropBar();
+      return;
+    }
+    popover.innerHTML = "";
+    const count = getShapes().length;
+    const item = document.createElement("div");
+    item.className = "tvd-menu-item";
+    item.style.color = count ? "#f23645" : "#6b707d";
+    item.textContent = `${tr("removeAll")} (${count})`;
+    item.onclick = (e2) => {
+      e2.stopPropagation();
+      if (!count) { closePopover(); return; }
+      pushHistory();
+      state.db[state.ticker] = [];
+      clearSelection();
+      saveDb();
+      refreshStatus();
+      refreshPropBar();
+      closePopover();
+    };
+    popover.appendChild(item);
+    positionPopover(pillTrash);
+  };
+  statusPill.appendChild(pillTrash);
+
+  const pillStarBtn = document.createElement("button");
+  pillStarBtn.className = "tvd-btn";
+  pillStarBtn.innerHTML = ICONS.star;
+  pillStarBtn.title = tr("favoritesTitle");
+  statusPill.appendChild(pillStarBtn);
+
+  const pillCfg = document.createElement("button");
+  pillCfg.className = "tvd-btn";
+  pillCfg.innerHTML = ICONS.settings;
+  pillCfg.title = tr("settingsTitle");
+  pillCfg.onclick = () => openSettingsModal(null);
+  statusPill.appendChild(pillCfg);
+
+  const pillCollapseBtn = document.createElement("button");
+  pillCollapseBtn.className = "tvd-btn";
+  pillCollapseBtn.title = "Collapse Toolbar";
+  pillCollapseBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+  statusPill.appendChild(pillCollapseBtn);
+
+  const pillLogoBtn = document.createElement("button");
+  pillLogoBtn.className = "tvd-logo-btn";
+  pillLogoBtn.title = tr("openApp");
+  pillLogoBtn.innerHTML = ICONS.logo;
+  pillLogoBtn.style.display = "none";
+  statusPill.appendChild(pillLogoBtn);
+
+  const favBar = document.createElement("div");
+  favBar.id = "tv-draw-favbar";
+  favBar.className = "tvd-bar";
+  favBar.style.cssText = "display:none;padding:4px 8px;gap:3px;";
+  document.body.appendChild(favBar);
+
+  let favOpen = !!uiSaved.favOpen;
+  let pillCollapsed = uiSaved.pillCollapsed !== undefined ? !!uiSaved.pillCollapsed : !state.config.autoStartExpanded;
+  const pillExpandedChildren = [pillDrag, pillText, modeSwitchBtn, stayToggleBtn, pillUndo, pillTrash, pillStarBtn, pillCfg, pillCollapseBtn];
+
+  function positionFavBar() {
+    if (!favOpen || pillCollapsed) {
+      favBar.style.display = "none";
+      return;
+    }
+    const r = statusPill.getBoundingClientRect();
+    favBar.style.display = "flex";
+    favBar.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 320))}px`;
+    favBar.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 44)}px`;
+  }
+
+  function refreshFavBar() {
+    favBar.innerHTML = "";
+    const favs = Array.isArray(state.config.favorites) ? state.config.favorites : [];
+    for (const tid of favs) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tvd-btn" + (state.tool === tid ? " active" : "");
+      b.title = trTool(tid);
+      b.innerHTML = getToolIconSvg(tid);
+      b.onclick = () => selectTool(tid);
+      favBar.appendChild(b);
+    }
+    const addFavBtn = document.createElement("button");
+    addFavBtn.type = "button";
+    addFavBtn.className = "tvd-btn";
+    addFavBtn.title = tr("editFavorites");
+    addFavBtn.style.fontSize = "15px";
+    addFavBtn.textContent = "+";
+    addFavBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      popover.innerHTML = "";
+      popover.style.maxHeight = "340px";
+      popover.style.minWidth = "230px";
+      popover.style.overflowY = "auto";
+      TOOL_GROUPS.forEach((grp, gi) => {
+        const hdr = document.createElement("div");
+        hdr.style.cssText = `font-size:10px;font-weight:700;color:#787b86;letter-spacing:0.6px;padding:${gi ? "8px" : "2px"} 8px 4px;${gi ? "margin-top:4px;border-top:1px solid rgba(255,255,255,0.07);" : ""}`;
+        hdr.textContent = tr(grp.key);
+        popover.appendChild(hdr);
+        for (const tid of grp.tools) {
+          if (!TOOL_NAMES[tid]) continue;
+          const row = document.createElement("label");
+          row.className = "tvd-menu-item";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.className = "tvd-checkbox";
+          cb.checked = favs.includes(tid);
+          cb.onchange = () => {
+            const cur = new Set(state.config.favorites || []);
+            if (cb.checked) cur.add(tid);
+            else cur.delete(tid);
+            state.config.favorites = Array.from(cur);
+            saveConfig();
+            refreshFavBar();
+          };
+          const ico = document.createElement("span");
+          ico.style.cssText = "display:inline-flex;align-items:center;opacity:0.9;flex-shrink:0;";
+          ico.innerHTML = getToolIconSvg(tid);
+          row.appendChild(cb);
+          row.appendChild(ico);
+          row.appendChild(document.createTextNode(trTool(tid)));
+          popover.appendChild(row);
+        }
+      });
+      positionPopover(addFavBtn);
+    };
+    favBar.appendChild(addFavBtn);
+    pillStarBtn.classList.toggle("active", favOpen);
+    positionFavBar();
+  }
+
+  pillStarBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    favOpen = !favOpen;
+    if (favOpen && typeof syncTvFavorites === "function") syncTvFavorites();
+    saveUiState({ favOpen });
+    refreshFavBar();
+  };
+
+  function applyPillCollapsed(collapsed) {
+    pillCollapsed = collapsed;
+    saveUiState({ pillCollapsed: collapsed });
+    for (const el of pillExpandedChildren) {
+      el.style.display = collapsed ? "none" : "";
+    }
+    pillLogoBtn.style.display = collapsed ? "inline-flex" : "none";
+    statusPill.style.padding = collapsed ? "2px" : "4px 8px";
+    statusPill.style.borderRadius = collapsed ? "11px" : "8px";
+    positionFavBar();
+  }
+  refreshFavBar();
+
+  let logoDownPos = null;
+  pillLogoBtn.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    logoDownPos = { x: e.clientX, y: e.clientY };
+    const r = statusPill.getBoundingClientRect();
+    statusPill.style.transform = "none";
+    statusPill.style.left = `${r.left}px`;
+    statusPill.style.top = `${r.top}px`;
+    statusPill.style.bottom = "auto";
+    const dragData = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    const onMove = (me) => {
+      const maxX = Math.max(0, window.innerWidth - statusPill.offsetWidth);
+      const maxY = Math.max(0, window.innerHeight - statusPill.offsetHeight);
+      statusPill.style.left = `${Math.max(0, Math.min(maxX, me.clientX - dragData.dx))}px`;
+      statusPill.style.top = `${Math.max(0, Math.min(maxY, me.clientY - dragData.dy))}px`;
+    };
+    const onUp = (ue) => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      saveUiState({ pillLeft: statusPill.style.left, pillTop: statusPill.style.top });
+      if (logoDownPos && Math.hypot(ue.clientX - logoDownPos.x, ue.clientY - logoDownPos.y) < 5) {
+        applyPillCollapsed(false);
+      }
+      logoDownPos = null;
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+
+  pillCollapseBtn.onclick = () => applyPillCollapsed(true);
+  applyPillCollapsed(pillCollapsed);
+
+  document.body.appendChild(statusPill);
+  positionFavBar();
+
+  function makeDraggable(handleEl, boxEl, saveKeyPrefix) {
+    let dragInfo = null;
+    handleEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const r = boxEl.getBoundingClientRect();
+      boxEl.style.transform = "none";
+      boxEl.style.left = `${r.left}px`;
+      boxEl.style.top = `${r.top}px`;
+      boxEl.style.bottom = "auto";
+      dragInfo = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragInfo) return;
+      const maxX = Math.max(0, window.innerWidth - boxEl.offsetWidth);
+      const maxY = Math.max(0, window.innerHeight - boxEl.offsetHeight);
+      boxEl.style.left = `${Math.max(0, Math.min(maxX, e.clientX - dragInfo.dx))}px`;
+      boxEl.style.top = `${Math.max(0, Math.min(maxY, e.clientY - dragInfo.dy))}px`;
+      if (boxEl === statusPill) positionFavBar();
+    });
+    window.addEventListener("mouseup", () => {
+      if (!dragInfo) return;
+      dragInfo = null;
+      if (saveKeyPrefix) {
+        saveUiState({ [`${saveKeyPrefix}Left`]: boxEl.style.left, [`${saveKeyPrefix}Top`]: boxEl.style.top });
+      }
+    });
+  }
+  makeDraggable(pillDrag, statusPill, "pill");
+
+  const propBar = document.createElement("div");
+  propBar.id = "tv-draw-propbar";
+  propBar.className = "tvd-bar";
+  propBar.style.display = "none";
+  propBar.style.left = uiSaved.propLeft || "68px";
+  propBar.style.top = uiSaved.propTop || "90px";
+
+  const propDrag = document.createElement("div");
+  propDrag.className = "tvd-drag";
+  propDrag.innerHTML = ICONS.drag;
+  propBar.appendChild(propDrag);
+  makeDraggable(propDrag, propBar, "prop");
+
+  const propTplBtn = document.createElement("button");
+  propTplBtn.className = "tvd-btn";
+  propTplBtn.innerHTML = ICONS.template;
+  propTplBtn.title = "Templates";
+  propBar.appendChild(propTplBtn);
+
+  const propColorBtn = document.createElement("button");
+  propColorBtn.className = "tvd-prop-btn";
+  propColorBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
+  propColorBtn.title = "Line Color";
+  const propColorIcon = document.createElement("span");
+  propColorIcon.innerHTML = ICONS.pencil;
+  propColorIcon.style.lineHeight = "1";
+  const propColorSwatch = document.createElement("span");
+  propColorSwatch.style.cssText = "width:16px;height:3px;border-radius:1px;display:block;";
+  propColorBtn.appendChild(propColorIcon);
+  propColorBtn.appendChild(propColorSwatch);
+  propBar.appendChild(propColorBtn);
+
+  const propFillBtn = document.createElement("button");
+  propFillBtn.className = "tvd-prop-btn";
+  propFillBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
+  propFillBtn.title = "Background Color";
+  const propFillIcon = document.createElement("span");
+  propFillIcon.innerHTML = ICONS.bucket;
+  propFillIcon.style.lineHeight = "1";
+  const propFillSwatch = document.createElement("span");
+  propFillSwatch.style.cssText = "width:16px;height:3px;border-radius:1px;display:block;";
+  propFillBtn.appendChild(propFillIcon);
+  propFillBtn.appendChild(propFillSwatch);
+  propBar.appendChild(propFillBtn);
+
+  const propTextBtn = document.createElement("button");
+  propTextBtn.className = "tvd-prop-btn";
+  propTextBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
+  propTextBtn.title = "Text Color";
+  const propTextIcon = document.createElement("span");
+  propTextIcon.innerHTML = ICONS.textBtn;
+  propTextIcon.style.lineHeight = "1";
+  const propTextSwatch = document.createElement("span");
+  propTextSwatch.style.cssText = "width:16px;height:3px;border-radius:1px;display:block;background:#d1d4dc;";
+  propTextBtn.appendChild(propTextIcon);
+  propTextBtn.appendChild(propTextSwatch);
+  propBar.appendChild(propTextBtn);
+
+  const propWidthBtn = document.createElement("button");
+  propWidthBtn.className = "tvd-prop-btn";
+  propWidthBtn.title = "Line Width";
+  propBar.appendChild(propWidthBtn);
+
+  const propStyleBtn = document.createElement("button");
+  propStyleBtn.className = "tvd-prop-btn";
+  propStyleBtn.title = "Line Style";
+  propBar.appendChild(propStyleBtn);
+
+  const propSep = document.createElement("div");
+  propSep.className = "tvd-sep";
+  propBar.appendChild(propSep);
+
+  const propCfgBtn = document.createElement("button");
+  propCfgBtn.className = "tvd-btn";
+  propCfgBtn.innerHTML = ICONS.settings;
+  propCfgBtn.title = "Settings";
+  propCfgBtn.onclick = () => {
+    const s = getSelectedShape();
+    if (s) openSettingsModal(s);
+  };
+  propBar.appendChild(propCfgBtn);
+
+  const propCloneBtn = document.createElement("button");
+  propCloneBtn.className = "tvd-btn";
+  propCloneBtn.innerHTML = ICONS.clone;
+  propCloneBtn.title = "Clone";
+  propCloneBtn.onclick = () => {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    pushHistory();
+    const newIds = [];
+    for (const s of selected) {
+      const copy = JSON.parse(JSON.stringify(s));
+      copy.id = Date.now() + Math.random();
+      copy.pts = copy.pts.map((p) => {
+        const sp = toScreenPt(p);
+        return toChartPt(sp.x + 18, sp.y + 16);
+      });
+      getShapes().push(copy);
+      newIds.push(copy.id);
+    }
+    state.selectedIds = new Set(newIds);
+    state.selectedId = newIds[0] || null;
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+  };
+  propBar.appendChild(propCloneBtn);
+
+  const propLockBtn = document.createElement("button");
+  propLockBtn.className = "tvd-btn";
+  propLockBtn.innerHTML = ICONS.lock;
+  propLockBtn.title = "Lock";
+  propLockBtn.onclick = () => {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const nextLocked = !selected.every((x) => x.locked);
+    for (const s of selected) s.locked = nextLocked;
+    saveDb();
+    refreshPropBar();
+  };
+  propBar.appendChild(propLockBtn);
+
+  const propDelBtn = document.createElement("button");
+  propDelBtn.className = "tvd-btn danger";
+  propDelBtn.innerHTML = ICONS.trash;
+  propDelBtn.title = "Remove (Del)";
+  propDelBtn.onclick = () => {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    pushHistory();
+    const delSet = new Set(selected.map((s) => s.id));
+    state.db[state.ticker] = getShapes().filter((x) => !delSet.has(x.id));
+    clearSelection();
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+  };
+  propBar.appendChild(propDelBtn);
+
+  document.body.appendChild(propBar);
+
+  const popover = document.createElement("div");
+  popover.id = "tv-draw-popover";
+  popover.className = "tvd-popover";
+  document.body.appendChild(popover);
+
+  function closePopover() {
+    popover.style.display = "none";
+  }
+
+  function positionPopover(anchorEl) {
+    const r = anchorEl.getBoundingClientRect();
+    popover.style.display = "block";
+    popover.style.left = `${Math.min(r.left, window.innerWidth - 230)}px`;
+    popover.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 200)}px`;
+  }
+
+  function hexToHsv(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+    if (!m) return { h: 220, s: 0.84, v: 1 };
+    const r = parseInt(m[1], 16) / 255;
+    const g = parseInt(m[2], 16) / 255;
+    const b = parseInt(m[3], 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (max === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+    }
+    return { h, s: max === 0 ? 0 : d / max, v: max };
+  }
+
+  function hsvToHex(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  function showColorPopover(anchorEl, currentColor, currentOpacity, onPick) {
+    popover.innerHTML = "";
+    let curHex = /^#[0-9a-f]{6}$/i.test(currentColor || "") ? currentColor : "#2962ff";
+    let curOp = currentOpacity !== undefined ? Number(currentOpacity) : 1;
+    let hsv = hexToHsv(curHex);
+
+    const grid = document.createElement("div");
+    grid.className = "tvd-color-grid";
+    for (const c of TV_PALETTE) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "tvd-color-cell" + (c.toLowerCase() === curHex.toLowerCase() ? " selected" : "");
+      cell.style.background = c;
+      cell.onclick = (ev) => {
+        ev.stopPropagation();
+        curHex = c;
+        onPick(c, curOp);
+        closePopover();
+      };
+      grid.appendChild(cell);
+    }
+    popover.appendChild(grid);
+
+    const opRow = document.createElement("div");
+    opRow.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:#9598a1;";
+    const opRange = document.createElement("input");
+    opRange.type = "range";
+    opRange.className = "tvd-alpha-slider";
+    opRange.style.maxWidth = "none";
+    opRange.min = "0";
+    opRange.max = "100";
+    opRange.value = String(Math.round(curOp * 100));
+    opRange.style.setProperty("--tvd-alpha-color", curHex);
+    const opLbl = document.createElement("span");
+    opLbl.style.cssText = "min-width:34px;text-align:right;font-variant-numeric:tabular-nums;";
+    opLbl.textContent = `${Math.round(curOp * 100)}%`;
+    opRange.oninput = (ev) => {
+      ev.stopPropagation();
+      curOp = Number(opRange.value) / 100;
+      opLbl.textContent = `${opRange.value}%`;
+      onPick(curHex, curOp);
+    };
+    opRow.appendChild(opRange);
+    opRow.appendChild(opLbl);
+    popover.appendChild(opRow);
+
+    const customRow = document.createElement("div");
+    customRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:8px;";
+    const preview = document.createElement("span");
+    preview.style.cssText = `width:26px;height:26px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:${curHex};opacity:${curOp};flex-shrink:0;`;
+    const hexInp = document.createElement("input");
+    hexInp.type = "text";
+    hexInp.className = "tvd-input";
+    hexInp.style.cssText = "flex:1;height:26px;padding:0 8px;font-family:monospace;font-size:11px;";
+    hexInp.value = curHex;
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "tvd-btn-sec";
+    toggleBtn.style.cssText = "width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:14px;";
+    toggleBtn.textContent = "+";
+
+    const hsvPanel = document.createElement("div");
+    hsvPanel.style.cssText = "display:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);";
+
+    const svBox = document.createElement("div");
+    svBox.style.cssText = "position:relative;width:100%;height:112px;border-radius:7px;cursor:crosshair;overflow:hidden;border:1px solid rgba(255,255,255,0.1);";
+    const svWhite = document.createElement("div");
+    svWhite.style.cssText = "position:absolute;inset:0;background:linear-gradient(to right,#fff,transparent);";
+    const svBlack = document.createElement("div");
+    svBlack.style.cssText = "position:absolute;inset:0;background:linear-gradient(to top,#000,transparent);";
+    const svThumb = document.createElement("div");
+    svThumb.style.cssText = "position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px rgba(0,0,0,0.8);transform:translate(-50%,-50%);pointer-events:none;";
+    svBox.appendChild(svWhite);
+    svBox.appendChild(svBlack);
+    svBox.appendChild(svThumb);
+
+    const hueRange = document.createElement("input");
+    hueRange.type = "range";
+    hueRange.min = "0";
+    hueRange.max = "360";
+    hueRange.value = String(Math.round(hsv.h));
+    hueRange.style.cssText = "width:100%;height:10px;margin-top:8px;-webkit-appearance:none;appearance:none;border-radius:999px;cursor:pointer;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);";
+
+    const syncUi = (emit) => {
+      svBox.style.background = `hsl(${hsv.h}, 100%, 50%)`;
+      svThumb.style.left = `${hsv.s * 100}%`;
+      svThumb.style.top = `${(1 - hsv.v) * 100}%`;
+      curHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+      hexInp.value = curHex;
+      preview.style.background = curHex;
+      preview.style.opacity = String(curOp);
+      opRange.style.setProperty("--tvd-alpha-color", curHex);
+      if (emit) onPick(curHex, curOp);
+    };
+
+    const pickSv = (ev) => {
+      const r = svBox.getBoundingClientRect();
+      hsv.s = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      hsv.v = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+      syncUi(true);
+    };
+    svBox.onmousedown = (ev) => {
+      ev.stopPropagation();
+      pickSv(ev);
+      const onMove = (m) => pickSv(m);
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove, true);
+        window.removeEventListener("mouseup", onUp, true);
+      };
+      window.addEventListener("mousemove", onMove, true);
+      window.addEventListener("mouseup", onUp, true);
+    };
+    hueRange.oninput = (ev) => {
+      ev.stopPropagation();
+      hsv.h = Number(hueRange.value);
+      syncUi(true);
+    };
+    hexInp.onchange = () => {
+      const v = hexInp.value.trim();
+      if (/^#[0-9a-f]{6}$/i.test(v)) {
+        curHex = v;
+        hsv = hexToHsv(v);
+        hueRange.value = String(Math.round(hsv.h));
+        syncUi(true);
+      }
+    };
+    toggleBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      const open = hsvPanel.style.display === "none";
+      hsvPanel.style.display = open ? "block" : "none";
+      toggleBtn.textContent = open ? "−" : "+";
+      syncUi(false);
+      positionPopover(anchorEl);
+    };
+
+    hsvPanel.appendChild(svBox);
+    hsvPanel.appendChild(hueRange);
+    customRow.appendChild(preview);
+    customRow.appendChild(hexInp);
+    customRow.appendChild(toggleBtn);
+    popover.appendChild(customRow);
+    popover.appendChild(hsvPanel);
+
+    positionPopover(anchorEl);
+  }
+
+  const TEMPLATES_KEY = "tv_draw_templates_v1";
+  function loadTemplates() {
+    try { return JSON.parse(localStorage.getItem(TEMPLATES_KEY) || "{}"); } catch { return {}; }
+  }
+  function saveTemplates(tpls) {
+    try { localStorage.setItem(TEMPLATES_KEY, JSON.stringify(tpls)); } catch {}
+  }
+
+  const TEMPLATE_SKIP_KEYS = new Set(["id", "tool", "pts", "points", "text", "name", "locked", "hidden", "tf", "timeframe", "tfMinutes", "ticker"]);
+
+  function extractTemplateProps(s) {
+    const out = {};
+    for (const [k, v] of Object.entries(s)) {
+      if (TEMPLATE_SKIP_KEYS.has(k) || v === undefined) continue;
+      out[k] = typeof v === "object" && v !== null ? JSON.parse(JSON.stringify(v)) : v;
+    }
+    return out;
+  }
+
+  function applyTemplateProps(s, tpl) {
+    if (!s || !tpl) return;
+    for (const [k, v] of Object.entries(tpl)) {
+      if (TEMPLATE_SKIP_KEYS.has(k)) continue;
+      s[k] = typeof v === "object" && v !== null ? JSON.parse(JSON.stringify(v)) : v;
+    }
+  }
+
+  function openTemplateMenu(anchorEl, shapes, onApplied) {
+    const list = (shapes || []).filter(Boolean);
+    if (!list.length) return;
+    const primary = list[0];
+    const tool = primary.tool;
+
+    const renderMenu = (mode, targetName) => {
+      const tpls = loadTemplates();
+      const toolTpls = tpls[tool] || {};
+      popover.innerHTML = "";
+      popover.style.minWidth = "210px";
+
+      if (mode === "save" || mode === "rename") {
+        const box = document.createElement("div");
+        box.style.cssText = "padding:6px;display:flex;gap:6px;align-items:center;";
+        box.onclick = (ev) => ev.stopPropagation();
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "tvd-input";
+        inp.style.cssText = "flex:1;min-width:120px;font-size:12px;padding:4px 6px;";
+        inp.placeholder = tr("templateNamePlaceholder");
+        inp.value = mode === "rename" ? targetName : "";
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.className = "tvd-btn-pri";
+        okBtn.style.cssText = "padding:4px 8px;font-size:11px;";
+        okBtn.textContent = tr("save");
+
+        const commit = () => {
+          const name = inp.value.trim();
+          if (!name) return;
+          if (!tpls[tool]) tpls[tool] = {};
+          if (mode === "rename") {
+            if (name !== targetName && toolTpls[targetName]) {
+              tpls[tool][name] = toolTpls[targetName];
+              delete tpls[tool][targetName];
+            }
+          } else {
+            tpls[tool][name] = extractTemplateProps(primary);
+          }
+          saveTemplates(tpls);
+          renderMenu("list");
+        };
+
+        okBtn.onclick = commit;
+        inp.onkeydown = (ev) => {
+          ev.stopPropagation();
+          if (ev.key === "Enter") commit();
+          else if (ev.key === "Escape") renderMenu("list");
+        };
+        box.appendChild(inp);
+        box.appendChild(okBtn);
+        popover.appendChild(box);
+        positionPopover(anchorEl);
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        return;
+      }
+
+      const mkItem = (label, fn) => {
+        const item = document.createElement("div");
+        item.className = "tvd-menu-item";
+        item.textContent = label;
+        item.onclick = (ev) => { ev.stopPropagation(); fn(); };
+        popover.appendChild(item);
+      };
+
+      mkItem(tr("saveAs"), () => renderMenu("save"));
+
+      mkItem(tr("saveAsDefault"), () => {
+        const props = extractTemplateProps(primary);
+        for (const k of ["color", "fillColor", "fillOpacity", "lineOpacity", "lineWidth", "lineStyle", "textColor", "fontSize", "showMidline", "rrRatio", "showPriceLabels"]) {
+          if (props[k] !== undefined) state.config[k] = props[k];
+        }
+        saveConfig();
+        closePopover();
+      });
+
+      mkItem(tr("applyDefaultTemplate"), () => {
+        for (const sh of list) {
+          applyTemplateProps(sh, {
+            color: state.config.color,
+            fillColor: state.config.fillColor,
+            fillOpacity: state.config.fillOpacity,
+            lineOpacity: state.config.lineOpacity,
+            lineWidth: state.config.lineWidth,
+            lineStyle: state.config.lineStyle,
+            textColor: state.config.textColor,
+            fontSize: state.config.fontSize,
+            showMidline: state.config.showMidline,
+            rrRatio: state.config.rrRatio,
+            showPriceLabels: state.config.showPriceLabels,
+          });
+        }
+        if (onApplied) onApplied();
+        closePopover();
+      });
+
+      const names = Object.keys(toolTpls);
+      if (names.length) {
+        const hr = document.createElement("div");
+        hr.style.cssText = "height:1px;background:#2e2e2e;margin:4px 0;";
+        popover.appendChild(hr);
+        for (const name of names) {
+          const item = document.createElement("div");
+          item.className = "tvd-menu-item tvd-tpl-row";
+          const lbl = document.createElement("span");
+          lbl.textContent = name;
+          lbl.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+          const acts = document.createElement("span");
+          acts.className = "tvd-tpl-actions";
+
+          const renBtn = document.createElement("button");
+          renBtn.type = "button";
+          renBtn.className = "tvd-tpl-icon-btn";
+          renBtn.title = tr("rename");
+          renBtn.textContent = "✎";
+          renBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            renderMenu("rename", name);
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "tvd-tpl-icon-btn";
+          delBtn.title = tr("delete");
+          delBtn.textContent = "✕";
+          delBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            delete tpls[tool][name];
+            saveTemplates(tpls);
+            renderMenu("list");
+          };
+
+          acts.appendChild(renBtn);
+          acts.appendChild(delBtn);
+          item.appendChild(lbl);
+          item.appendChild(acts);
+          item.onclick = (ev) => {
+            ev.stopPropagation();
+            for (const sh of list) applyTemplateProps(sh, toolTpls[name]);
+            if (onApplied) onApplied();
+            closePopover();
+          };
+          popover.appendChild(item);
+        }
+      }
+      positionPopover(anchorEl);
+    };
+
+    renderMenu("list");
+  }
+
+  propTplBtn.onclick = (e) => {
+    e.stopPropagation();
+    openTemplateMenu(propTplBtn, getSelectedShapes(), () => {
+      saveDb();
+      refreshPropBar();
+    });
+  };
+
+  function openInlineShapeTextEditor(shape, clientX, clientY) {
+    if (!shape) return;
+    const preSnap = JSON.stringify(getShapes());
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.placeholder = "Add text & press Enter...";
+    inp.value = shape.text || "";
+    Object.assign(inp.style, {
+      position: "fixed",
+      left: `${Math.max(8, Math.min(clientX - 90, window.innerWidth - 240))}px`,
+      top: `${Math.max(8, Math.min(clientY - 16, window.innerHeight - 44))}px`,
+      zIndex: "100030",
+      background: "#1f1f1f",
+      color: shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc",
+      border: "1px solid #2962ff",
+      borderRadius: "6px",
+      padding: "5px 10px",
+      fontSize: `${shape.fontSize || 14}px`,
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif",
+      outline: "none",
+      minWidth: "200px",
+      boxShadow: "0 6px 20px rgba(0,0,0,0.6)",
+    });
+    document.body.appendChild(inp);
+    setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    let done = false;
+    const commit = (save) => {
+      if (done) return;
+      done = true;
+      const val = inp.value;
+      inp.remove();
+      if (save && val !== (shape.text || "")) {
+        pushHistory(preSnap);
+        shape.text = val;
+        saveDb();
+        refreshPropBar();
+      }
+    };
+    inp.addEventListener("keydown", (ke) => {
+      ke.stopPropagation();
+      if (ke.key === "Enter") commit(true);
+      else if (ke.key === "Escape") commit(false);
+    });
+    inp.addEventListener("blur", () => commit(true));
+  }
+
+  propTextBtn.onclick = (e) => {
+    e.stopPropagation();
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const s = selected[0];
+    showColorPopover(propTextBtn, s.textColor || "#d1d4dc", undefined, (c) => {
+      pushHistory();
+      for (const item of selected) {
+        item.textColor = c;
+        rememberToolPreset(item);
+      }
+      saveDb();
+      refreshPropBar();
+    });
+    const txtWrap = document.createElement("div");
+    txtWrap.style.cssText = "margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #2e2e2e;";
+    const txtInp = document.createElement("input");
+    txtInp.type = "text";
+    txtInp.className = "tvd-input";
+    txtInp.placeholder = "Add / edit text...";
+    txtInp.style.cssText = "width:100%;font-size:12px;";
+    txtInp.value = s.text || "";
+    const preSnap = JSON.stringify(getShapes());
+    txtInp.oninput = () => {
+      s.text = txtInp.value;
+    };
+    txtInp.onchange = () => {
+      if (preSnap !== JSON.stringify(getShapes())) pushHistory(preSnap);
+      saveDb();
+    };
+    txtInp.onkeydown = (ke) => {
+      ke.stopPropagation();
+      if (ke.key === "Enter") {
+        if (preSnap !== JSON.stringify(getShapes())) pushHistory(preSnap);
+        saveDb();
+        closePopover();
+      } else if (ke.key === "Escape") {
+        closePopover();
+      }
+    };
+    txtWrap.appendChild(txtInp);
+    popover.prepend(txtWrap);
+    setTimeout(() => txtInp.focus(), 0);
+  };
+
+  propColorBtn.onclick = (e) => {
+    e.stopPropagation();
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const s = selected[0];
+    let pushed = false;
+    showColorPopover(propColorBtn, s.color || state.config.color, s.lineOpacity ?? 1, (c, op) => {
+      if (!pushed) { pushHistory(); pushed = true; }
+      for (const item of selected) {
+        item.color = c;
+        item.lineOpacity = op;
+        rememberToolPreset(item);
+      }
+      saveDb();
+      refreshPropBar();
+    });
+  };
+
+  propFillBtn.onclick = (e) => {
+    e.stopPropagation();
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const s = selected[0];
+    let pushed = false;
+    showColorPopover(propFillBtn, s.fillColor || s.color || state.config.fillColor, s.fillOpacity ?? 0.16, (c, op) => {
+      if (!pushed) { pushHistory(); pushed = true; }
+      for (const item of selected) {
+        item.fillColor = c;
+        item.fillOpacity = op;
+        rememberToolPreset(item);
+      }
+      saveDb();
+      refreshPropBar();
+    });
+  };
+
+  propWidthBtn.onclick = (e) => {
+    e.stopPropagation();
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const s = selected[0];
+    popover.innerHTML = "";
+    for (const w of [1, 2, 3, 4]) {
+      const item = document.createElement("div");
+      item.className = "tvd-menu-item" + ((s.lineWidth || 2) === w ? " active" : "");
+      item.innerHTML = `<span style="display:inline-block;width:48px;height:${w}px;background:#d1d4dc;border-radius:1px;"></span><span>${w}px</span>`;
+      item.onclick = () => {
+        pushHistory();
+        for (const sh of selected) {
+          sh.lineWidth = w;
+          rememberToolPreset(sh);
+        }
+        saveDb();
+        refreshPropBar();
+        closePopover();
+      };
+      popover.appendChild(item);
+    }
+    positionPopover(propWidthBtn);
+  };
+
+  propStyleBtn.onclick = (e) => {
+    e.stopPropagation();
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const s = selected[0];
+    popover.innerHTML = "";
+    const styles = [
+      { id: "solid", label: "Line", border: "solid" },
+      { id: "dash", label: "Dashed", border: "dashed" },
+      { id: "dot", label: "Dotted", border: "dotted" },
+    ];
+    for (const st of styles) {
+      const item = document.createElement("div");
+      item.className = "tvd-menu-item" + ((s.lineStyle || "solid") === st.id ? " active" : "");
+      item.innerHTML = `<span style="display:inline-block;width:48px;border-top:2px ${st.border} #d1d4dc;"></span><span>${st.label}</span>`;
+      item.onclick = () => {
+        pushHistory();
+        for (const sh of selected) {
+          sh.lineStyle = st.id;
+          rememberToolPreset(sh);
+        }
+        saveDb();
+        refreshPropBar();
+        closePopover();
+      };
+      popover.appendChild(item);
+    }
+    positionPopover(propStyleBtn);
+  };
+

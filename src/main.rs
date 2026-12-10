@@ -1,0 +1,777 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use eframe::egui;
+use futures_util::{SinkExt, StreamExt};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
+use tokio::sync::Mutex;
+use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+const OVERLAY_JS: &str = concat!(
+    include_str!("../assets/core/state.js"),
+    "\n",
+    include_str!("../assets/i18n/en.js"),
+    "\n",
+    include_str!("../assets/i18n/vi.js"),
+    "\n",
+    include_str!("../assets/core/anchor.js"),
+    "\n",
+    include_str!("../assets/ui/styles.js"),
+    "\n",
+    include_str!("../assets/ui/bars.js"),
+    "\n",
+    include_str!("../assets/ui/shapes/lines.js"),
+    "\n",
+    include_str!("../assets/ui/shapes/geometry.js"),
+    "\n",
+    include_str!("../assets/ui/shapes/fib.js"),
+    "\n",
+    include_str!("../assets/ui/shapes/trading.js"),
+    "\n",
+    include_str!("../assets/ui/modal.js"),
+    "\n",
+    include_str!("../assets/draw/hit.js"),
+    "\n",
+    include_str!("../assets/draw/render.js"),
+    "\n",
+    include_str!("../assets/core/events.js"),
+);
+
+#[derive(Debug, Deserialize)]
+struct CdpTarget {
+    id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    url: String,
+    #[serde(rename = "type", default)]
+    target_type: String,
+    #[serde(rename = "webSocketDebuggerUrl")]
+    ws_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct LauncherConfig {
+    cdp_port: u16,
+    auto_inject: bool,
+    auto_launch_tv: bool,
+    auto_start_os: bool,
+    language: String,
+}
+
+impl Default for LauncherConfig {
+    fn default() -> Self {
+        Self {
+            cdp_port: 9222,
+            auto_inject: true,
+            auto_launch_tv: true,
+            auto_start_os: false,
+            language: "vi".to_string(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct SharedState {
+    config: LauncherConfig,
+    cdp_reachable: bool,
+    connected_count: usize,
+    logs: Vec<String>,
+}
+
+impl SharedState {
+    fn push_log(&mut self, msg: impl Into<String>) {
+        self.logs.push(msg.into());
+        if self.logs.len() > 14 {
+            let excess = self.logs.len() - 14;
+            self.logs.drain(0..excess);
+        }
+    }
+}
+
+fn app_data_dir() -> PathBuf {
+    let base = dirs::data_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let dir = base.join("NoLineLimit");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn storage_path() -> PathBuf {
+    let p = app_data_dir().join("drawings.json");
+    if !p.exists() {
+        let legacy = std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("tv-drawings.json");
+        if legacy.exists() {
+            let _ = std::fs::copy(&legacy, &p);
+        }
+    }
+    p
+}
+
+fn config_path() -> PathBuf {
+    app_data_dir().join("launcher_config.json")
+}
+
+fn load_launcher_config() -> LauncherConfig {
+    if let Ok(raw) = std::fs::read_to_string(config_path()) {
+        if let Ok(cfg) = serde_json::from_str::<LauncherConfig>(&raw) {
+            return cfg;
+        }
+    }
+    LauncherConfig::default()
+}
+
+fn save_launcher_config(cfg: &LauncherConfig) {
+    if let Ok(txt) = serde_json::to_string_pretty(cfg) {
+        let _ = std::fs::write(config_path(), txt);
+    }
+}
+
+fn hidden_cmd(program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd
+}
+
+fn set_os_autostart(enabled: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_str = exe.to_string_lossy().to_string();
+
+    #[cfg(target_os = "windows")]
+    {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if enabled {
+            let out = hidden_cmd("reg")
+                .args(["add", key, "/v", "NoLineLimit", "/t", "REG_SZ", "/d", &format!("\"{exe_str}\""), "/f"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).to_string());
+            }
+        } else {
+            let _ = hidden_cmd("reg")
+                .args(["delete", key, "/v", "NoLineLimit", "/f"])
+                .output();
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let plist = dirs::home_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("Library/LaunchAgents/com.nolinelimit.app.plist");
+        if enabled {
+            if let Some(parent) = plist.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let body = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.nolinelimit.app</string><key>ProgramArguments</key><array><string>{exe_str}</string></array><key>RunAtLoad</key><true/></dict></plist>"
+            );
+            std::fs::write(&plist, body).map_err(|e| e.to_string())?;
+        } else {
+            let _ = std::fs::remove_file(&plist);
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let desktop = dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("~/.config"))
+            .join("autostart/nolinelimit.desktop");
+        if enabled {
+            if let Some(parent) = desktop.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let body = format!(
+                "[Desktop Entry]\nType=Application\nName=NoLineLimit\nExec=\"{exe_str}\"\nX-GNOME-Autostart-enabled=true\n"
+            );
+            std::fs::write(&desktop, body).map_err(|e| e.to_string())?;
+        } else {
+            let _ = std::fs::remove_file(&desktop);
+        }
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn find_tradingview_exe() -> Option<PathBuf> {
+    let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let candidates = [
+        PathBuf::from(&local_app).join("TradingView/TradingView.exe"),
+        PathBuf::from(&local_app).join("Programs/TradingView/TradingView.exe"),
+        PathBuf::from(r"C:\Program Files\TradingView\TradingView.exe"),
+    ];
+    for path in candidates {
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    if let Ok(out) = hidden_cmd("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "(Get-AppxPackage *TradingView* | Select-Object -First 1).InstallLocation",
+        ])
+        .output()
+    {
+        if out.status.success() {
+            let loc = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !loc.is_empty() {
+                let exe = PathBuf::from(loc).join("TradingView.exe");
+                if exe.exists() {
+                    return Some(exe);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn launch_tradingview_debug(port: u16, restart: bool) -> Result<(), String> {
+    let flag = format!("--remote-debugging-port={port}");
+
+    #[cfg(target_os = "windows")]
+    {
+        if restart {
+            let _ = hidden_cmd("taskkill").args(["/IM", "TradingView.exe", "/F"]).output();
+            std::thread::sleep(Duration::from_millis(650));
+        }
+        if let Some(exe) = find_tradingview_exe() {
+            if Command::new(&exe).arg(&flag).spawn().is_ok() {
+                return Ok(());
+            }
+            let exe_escaped = exe.to_string_lossy().replace('\'', "''");
+            let ps_cmd = format!("Start-Process -FilePath '{exe_escaped}' -ArgumentList '{flag}'");
+            if hidden_cmd("powershell")
+                .args(["-NoProfile", "-Command", &ps_cmd])
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        return Err("TradingView Desktop not found. Launch manually with --remote-debugging-port=9222".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if restart {
+            let _ = Command::new("pkill").args(["-x", "TradingView"]).output();
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        Command::new("open")
+            .args(["-a", "TradingView", "--args", &flag])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if restart {
+            let _ = Command::new("pkill").args(["-f", "tradingview"]).output();
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        if Command::new("tradingview").arg(&flag).spawn().is_ok() {
+            return Ok(());
+        }
+        if Command::new("flatpak")
+            .args(["run", "com.tradingview.TradingView", &flag])
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        return Err("TradingView binary not found".to_string());
+    }
+
+    #[allow(unreachable_code)]
+    Ok(())
+}
+
+fn open_data_folder() {
+    let dir = app_data_dir();
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("explorer").arg(&dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(&dir).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = Command::new("xdg-open").arg(&dir).spawn();
+}
+
+fn is_tradingview_target(t: &CdpTarget) -> bool {
+    if t.target_type != "page" && t.target_type != "webview" {
+        return false;
+    }
+    let u = t.url.to_lowercase();
+    let title = t.title.to_lowercase();
+    u.contains("tradingview.com") || title.contains("tradingview")
+}
+
+async fn attach_and_inject(
+    target: CdpTarget,
+    shared: Arc<StdMutex<SharedState>>,
+    active_ids: Arc<Mutex<HashSet<String>>>,
+) {
+    let Some(ws_url) = target.ws_url else {
+        active_ids.lock().await.remove(&target.id);
+        return;
+    };
+
+    let Ok((ws_stream, _)) = connect_async(&ws_url).await else {
+        active_ids.lock().await.remove(&target.id);
+        return;
+    };
+
+    let (mut write, mut read) = ws_stream.split();
+    let mut next_id: u64 = 1;
+
+    let saved_json = tokio::fs::read_to_string(storage_path())
+        .await
+        .unwrap_or_else(|_| "{}".to_string());
+    let bootstrap = format!(
+        "window.__TV_DRAW_DISK_SEED__ = {};\n{}",
+        if saved_json.trim().is_empty() { "{}" } else { saved_json.trim() },
+        OVERLAY_JS
+    );
+
+    let init_cmds = [
+        json!({ "id": next_id, "method": "Page.enable" }),
+        json!({ "id": next_id + 1, "method": "Runtime.enable" }),
+        json!({ "id": next_id + 2, "method": "Runtime.addBinding", "params": { "name": "tvDrawBridge" } }),
+        json!({
+            "id": next_id + 3,
+            "method": "Page.addScriptToEvaluateOnNewDocument",
+            "params": { "source": bootstrap }
+        }),
+    ];
+    next_id += 4;
+
+    for cmd in init_cmds {
+        if write.send(Message::Text(cmd.to_string().into())).await.is_err() {
+            active_ids.lock().await.remove(&target.id);
+            return;
+        }
+    }
+
+    let eval_cmd = json!({
+        "id": next_id,
+        "method": "Runtime.evaluate",
+        "params": {
+            "expression": bootstrap,
+            "includeCommandLineAPI": false
+        }
+    });
+    if write.send(Message::Text(eval_cmd.to_string().into())).await.is_err() {
+        active_ids.lock().await.remove(&target.id);
+        return;
+    }
+
+    if let Ok(mut st) = shared.lock() {
+        st.connected_count += 1;
+        st.push_log(format!("Injected: {}", target.title));
+    }
+
+    while let Some(msg) = read.next().await {
+        let Ok(Message::Text(txt)) = msg else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&txt) else {
+            continue;
+        };
+        if val.get("method").and_then(|m| m.as_str()) == Some("Runtime.bindingCalled") {
+            let params = &val["params"];
+            if params.get("name").and_then(|n| n.as_str()) == Some("tvDrawBridge") {
+                if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
+                    let _ = tokio::fs::write(storage_path(), payload).await;
+                }
+            }
+        }
+    }
+
+    active_ids.lock().await.remove(&target.id);
+    if let Ok(mut st) = shared.lock() {
+        st.connected_count = st.connected_count.saturating_sub(1);
+        st.push_log(format!("Detached: {}", target.title));
+    }
+}
+
+fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>) {
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Runtime::new() else {
+            return;
+        };
+        rt.block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_millis(900))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new());
+            let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
+            let mut auto_launched = false;
+
+            loop {
+                let (port, auto_inject, auto_launch_tv) = {
+                    let st = shared.lock().unwrap();
+                    (st.config.cdp_port, st.config.auto_inject, st.config.auto_launch_tv)
+                };
+                let endpoint = format!("http://127.0.0.1:{port}/json");
+
+                if let Ok(resp) = client.get(&endpoint).send().await {
+                    if let Ok(mut st) = shared.lock() {
+                        st.cdp_reachable = true;
+                    }
+                    if auto_inject {
+                        if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                            for t in targets {
+                                let mut guard = active_ids.lock().await;
+                                if is_tradingview_target(&t) && !guard.contains(&t.id) {
+                                    let id = t.id.clone();
+                                    guard.insert(id.clone());
+                                    drop(guard);
+                                    let sh = Arc::clone(&shared);
+                                    let ids = Arc::clone(&active_ids);
+                                    tokio::spawn(async move {
+                                        attach_and_inject(t, sh, ids).await;
+                                    });
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if let Ok(mut st) = shared.lock() {
+                        st.cdp_reachable = false;
+                    }
+                    if auto_launch_tv && !auto_launched {
+                        auto_launched = true;
+                        let res = launch_tradingview_debug(port, false);
+                        if let Ok(mut st) = shared.lock() {
+                            match res {
+                                Ok(()) => st.push_log("Auto-launched TradingView (Debug Mode)"),
+                                Err(e) => st.push_log(format!("Auto-launch skipped: {e}")),
+                            }
+                        }
+                    }
+                }
+
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+    });
+}
+
+fn load_system_font(ctx: &egui::Context) {
+    let candidates: &[&str] = &[
+        r"C:\Windows\Fonts\segoeui.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ];
+    for path in candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            let mut fonts = egui::FontDefinitions::default();
+            fonts.font_data.insert("sys_font".to_owned(), egui::FontData::from_owned(bytes));
+            fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "sys_font".to_owned());
+            ctx.set_fonts(fonts);
+            break;
+        }
+    }
+}
+
+struct NoLineLimitApp {
+    shared: Arc<StdMutex<SharedState>>,
+    port_buf: String,
+}
+
+impl NoLineLimitApp {
+    fn new(cc: &eframe::CreationContext<'_>, shared: Arc<StdMutex<SharedState>>) -> Self {
+        load_system_font(&cc.egui_ctx);
+        let mut visuals = egui::Visuals::dark();
+        visuals.window_fill = egui::Color32::from_rgb(15, 17, 22);
+        visuals.panel_fill = egui::Color32::from_rgb(15, 17, 22);
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(28, 32, 40);
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 50, 62));
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(38, 43, 54);
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(70, 78, 96));
+        visuals.selection.bg_fill = egui::Color32::from_rgb(41, 98, 255);
+        cc.egui_ctx.set_visuals(visuals);
+
+        let port_buf = shared.lock().map(|s| s.config.cdp_port.to_string()).unwrap_or_else(|_| "9222".to_string());
+        Self { shared, port_buf }
+    }
+}
+
+fn draw_app_logo(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 7.5, egui::Color32::from_rgba_unmultiplied(41, 98, 255, 36));
+    p.rect_stroke(rect, 7.5, egui::Stroke::new(1.4_f32, egui::Color32::from_rgb(41, 98, 255)));
+    let l = rect.left();
+    let t = rect.top();
+    let s = rect.width() / 28.0;
+    let pt = |x: f32, y: f32| egui::pos2(l + x * s, t + y * s);
+    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(240, 243, 250));
+    p.line_segment([pt(7.0, 19.5), pt(11.5, 11.0)], stroke);
+    p.line_segment([pt(11.5, 11.0), pt(16.5, 16.5)], stroke);
+    p.line_segment([pt(16.5, 16.5), pt(21.5, 8.5)], egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(91, 154, 255)));
+    for c in [pt(7.0, 19.5), pt(11.5, 11.0), pt(16.5, 16.5)] {
+        p.circle_filled(c, 2.2 * s, egui::Color32::from_rgb(41, 98, 255));
+        p.circle_stroke(c, 2.2 * s, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(240, 243, 250)));
+    }
+}
+
+impl eframe::App for NoLineLimitApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.request_repaint_after(Duration::from_millis(500));
+
+        let (vi, cdp_ok, count, mut cfg, logs) = {
+            let st = self.shared.lock().unwrap();
+            (
+                st.config.language == "vi",
+                st.cdp_reachable,
+                st.connected_count,
+                st.config.clone(),
+                st.logs.clone(),
+            )
+        };
+
+        let t = |en: &'static str, v: &'static str| if vi { v } else { en };
+        let mut cfg_changed = false;
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 17, 22)).inner_margin(20.0))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    draw_app_logo(ui);
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("NoLineLimit").size(18.0).strong().color(egui::Color32::from_rgb(240, 243, 250)));
+                            ui.label(egui::RichText::new("v0.1.0").size(10.5).color(egui::Color32::from_rgb(120, 125, 140)));
+                        });
+                        ui.label(egui::RichText::new(t("TradingView Drawing Overlay", "Công cụ vẽ không giới hạn")).size(11.0).color(egui::Color32::from_rgb(134, 137, 147)));
+                    });
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let lang_btn = egui::Button::new(egui::RichText::new(if vi { "VI" } else { "EN" }).size(11.5).strong())
+                            .rounding(6.0)
+                            .min_size(egui::vec2(34.0, 26.0));
+                        if ui.add(lang_btn).clicked() {
+                            cfg.language = if vi { "en".to_string() } else { "vi".to_string() };
+                            cfg_changed = true;
+                        }
+
+                        let (status_txt, status_col) = if count > 0 {
+                            (format!("{} ({count})", t("Active", "Đang chạy")), egui::Color32::from_rgb(8, 153, 129))
+                        } else if cdp_ok {
+                            (t("Debug Ready", "Debug sẵn sàng").to_string(), egui::Color32::from_rgb(41, 98, 255))
+                        } else {
+                            (t("Waiting", "Đang chờ").to_string(), egui::Color32::from_rgb(245, 158, 11))
+                        };
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 26))
+                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 90)))
+                            .rounding(99.0)
+                            .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (dot_r, _) = ui.allocate_exact_size(egui::vec2(6.0, 6.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(dot_r.center(), 3.0, status_col);
+                                    ui.label(egui::RichText::new(status_txt).size(11.5).strong().color(status_col));
+                                });
+                            });
+                    });
+                });
+
+                ui.add_space(14.0);
+
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(23, 26, 33))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 43, 54)))
+                    .rounding(10.0)
+                    .inner_margin(12.0)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (bar_r, _) = ui.allocate_exact_size(egui::vec2(3.0, 34.0), egui::Sense::hover());
+                            ui.painter().rect_filled(bar_r, 2.0, egui::Color32::from_rgb(245, 158, 11));
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.label(egui::RichText::new(t("Before Injecting", "Lưu ý trước khi Inject")).size(12.5).strong().color(egui::Color32::from_rgb(245, 185, 66)));
+                                ui.label(
+                                    egui::RichText::new(t(
+                                        "If TradingView was already open without Debug Mode, click 'Restart (Debug)' once. After injecting, keep this app minimized and it will auto-inject whenever TradingView opens.",
+                                        "Nếu TradingView đã mở trước đó ở chế độ thường, hãy bấm 'Khởi động lại (Debug)' 1 lần. Sau đó chỉ cần thu nhỏ app để tự kích hoạt mỗi khi bật TradingView."
+                                    ))
+                                    .size(11.5)
+                                    .color(egui::Color32::from_rgb(176, 181, 195)),
+                                );
+                            });
+                        });
+                    });
+
+                ui.add_space(12.0);
+
+                let avail_w = ui.available_width();
+                let btn_w = (avail_w - 8.0) * 0.5;
+                ui.horizontal(|ui| {
+                    let launch_btn = egui::Button::new(
+                        egui::RichText::new(t("Launch TradingView (Debug)", "Mở TradingView (Debug)")).size(12.5).color(egui::Color32::WHITE).strong()
+                    )
+                    .fill(egui::Color32::from_rgb(41, 98, 255))
+                    .rounding(8.0)
+                    .min_size(egui::vec2(btn_w, 36.0));
+                    if ui.add(launch_btn).clicked() {
+                        let res = launch_tradingview_debug(cfg.cdp_port, false);
+                        if let Ok(mut st) = self.shared.lock() {
+                            match res {
+                                Ok(()) => st.push_log("Launched TradingView (Debug Mode)"),
+                                Err(e) => st.push_log(e),
+                            }
+                        }
+                    }
+
+                    let restart_btn = egui::Button::new(
+                        egui::RichText::new(t("Restart (Debug)", "Khởi động lại (Debug)")).size(12.5).color(egui::Color32::from_rgb(220, 224, 232))
+                    )
+                    .rounding(8.0)
+                    .min_size(egui::vec2(btn_w, 36.0));
+                    if ui.add(restart_btn).clicked() {
+                        let res = launch_tradingview_debug(cfg.cdp_port, true);
+                        if let Ok(mut st) = self.shared.lock() {
+                            match res {
+                                Ok(()) => st.push_log("Restarted TradingView (Debug Mode)"),
+                                Err(e) => st.push_log(e),
+                            }
+                        }
+                    }
+                });
+
+                ui.add_space(12.0);
+
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(23, 26, 33))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 43, 54)))
+                    .rounding(10.0)
+                    .inner_margin(14.0)
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(t("SETTINGS", "CÀI ĐẶT")).size(10.5).strong().color(egui::Color32::from_rgb(120, 125, 140)));
+                        ui.add_space(8.0);
+                        if ui.checkbox(&mut cfg.auto_inject, t("Auto-inject whenever TradingView opens", "Tự động inject mỗi khi bật TradingView")).changed() {
+                            cfg_changed = true;
+                        }
+                        ui.add_space(5.0);
+                        if ui.checkbox(&mut cfg.auto_launch_tv, t("Auto-launch TradingView in Debug Mode on startup", "Tự mở TradingView chế độ Debug khi bật app")).changed() {
+                            cfg_changed = true;
+                        }
+                        ui.add_space(5.0);
+                        if ui.checkbox(&mut cfg.auto_start_os, t("Start NoLineLimit automatically with OS", "Tự khởi động NoLineLimit cùng hệ điều hành")).changed() {
+                            let res = set_os_autostart(cfg.auto_start_os);
+                            if let Ok(mut st) = self.shared.lock() {
+                                match res {
+                                    Ok(()) => st.push_log(if cfg.auto_start_os { "OS autostart enabled" } else { "OS autostart disabled" }),
+                                    Err(e) => st.push_log(format!("Autostart error: {e}")),
+                                }
+                            }
+                            cfg_changed = true;
+                        }
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(t("CDP Debug Port", "Cổng Debug CDP")).color(egui::Color32::from_rgb(190, 195, 208)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let resp = ui.add(egui::TextEdit::singleline(&mut self.port_buf).desired_width(68.0));
+                                if resp.changed() {
+                                    if let Ok(p) = self.port_buf.trim().parse::<u16>() {
+                                        if p > 0 {
+                                            cfg.cdp_port = p;
+                                            cfg_changed = true;
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    });
+
+                ui.add_space(10.0);
+
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(17, 19, 24))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(34, 38, 48)))
+                    .rounding(10.0)
+                    .inner_margin(12.0)
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(t("ACTIVITY", "NHẬT KÝ")).size(10.5).strong().color(egui::Color32::from_rgb(120, 125, 140)));
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical().max_height(88.0).stick_to_bottom(true).show(ui, |ui| {
+                            if logs.is_empty() {
+                                ui.label(egui::RichText::new(t("Waiting for TradingView...", "Đang chờ kết nối TradingView...")).size(11.5).color(egui::Color32::from_rgb(134, 137, 147)));
+                            } else {
+                                for line in &logs {
+                                    ui.label(egui::RichText::new(format!("• {line}")).size(11.5).color(egui::Color32::from_rgb(176, 181, 195)));
+                                }
+                            }
+                        });
+                    });
+
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new(t("Open Data Folder", "Mở thư mục dữ liệu")).rounding(7.0).min_size(egui::vec2(140.0, 30.0))).clicked() {
+                        open_data_folder();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(egui::Button::new(t("Minimize to Background", "Thu nhỏ chạy nền")).rounding(7.0).min_size(egui::vec2(150.0, 30.0))).clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                        }
+                    });
+                });
+            });
+
+        if cfg_changed {
+            save_launcher_config(&cfg);
+            if let Ok(mut st) = self.shared.lock() {
+                st.config = cfg;
+            }
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let cfg = load_launcher_config();
+    let shared = Arc::new(StdMutex::new(SharedState {
+        config: cfg,
+        cdp_reachable: false,
+        connected_count: 0,
+        logs: vec!["NoLineLimit started".to_string()],
+    }));
+    start_cdp_watcher(Arc::clone(&shared));
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([444.0, 560.0])
+            .with_min_inner_size([400.0, 480.0])
+            .with_title("NoLineLimit"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "NoLineLimit",
+        options,
+        Box::new(|cc| Ok(Box::new(NoLineLimitApp::new(cc, shared)))),
+    )
+}

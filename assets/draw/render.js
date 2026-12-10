@@ -1,0 +1,800 @@
+  function drawShape(shape, isSelected, isHovered) {
+    const pts = shape.pts.map(toScreenPt);
+    if (!pts.length) return;
+    const a = pts[0];
+    const b = pts[1] || a;
+    const col = shape.color || state.config.color;
+    const fillCol = shape.fillColor || col;
+    const fillOp = shape.fillOpacity ?? state.config.fillOpacity;
+    const lineOp = shape.lineOpacity ?? 1;
+    const isDrafting = (state.draft && state.draft.shape === shape) || (state.drag && state.drag.mode === "new" && state.drag.shape === shape);
+    const showTextHint = isHovered && !isDrafting;
+
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = shape.lineWidth || 2;
+    ctx.globalAlpha = lineOp;
+    setLineDash(shape.lineStyle || "solid");
+
+    switch (shape.tool) {
+      case "trend": {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const k = 4000 / len;
+        const p1 = shape.extendLeft ? { x: a.x - dx * k, y: a.y - dy * k } : a;
+        const p2 = shape.extendRight ? { x: b.x + dx * k, y: b.y + dy * k } : b;
+        strokeLineWithTextGap(shape, p1.x, p1.y, p2.x, p2.y, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(dy, dx), a, b, showTextHint);
+        if (shape.leftEnd === "arrow") {
+          ctx.setLineDash([]);
+          drawArrowHead(b.x, b.y, a.x, a.y, col);
+        }
+        if (shape.rightEnd === "arrow") {
+          ctx.setLineDash([]);
+          drawArrowHead(a.x, a.y, b.x, b.y, col);
+        }
+        if (shape.showMidpoint) {
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc((a.x + b.x) / 2, (a.y + b.y) / 2, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (shape.showStats || (shape.alwaysShowStats && shape.statsFields?.length)) {
+          const pA = shape.pts[0]?.price, pB = shape.pts[1]?.price;
+          if (pA != null && pB != null && (shape.alwaysShowStats || isSelected || isHovered)) {
+            const diff = pB - pA;
+            const pct = pA ? (diff / pA) * 100 : 0;
+            const ang = (-Math.atan2(dy, dx) * 180) / Math.PI;
+            const flds = shape.statsFields || ["price", "percent", "angle"];
+            const parts = [];
+            if (flds.includes("price")) parts.push(`${diff >= 0 ? "+" : ""}${diff.toFixed(2)}`);
+            if (flds.includes("percent")) parts.push(`(${pct.toFixed(2)}%)`);
+            if (flds.includes("angle")) parts.push(`${ang.toFixed(1)}°`);
+            if (flds.includes("bars") && shape.pts[0]?.time != null && shape.pts[1]?.time != null) {
+              const mins = Math.round(Math.abs(shape.pts[1].time - shape.pts[0].time) / 60);
+              parts.push(`${mins}m`);
+            }
+            if (parts.length) {
+              ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+              const pos = shape.statsPos || "left";
+              const sx = pos === "right" ? b.x + 6 : pos === "center" ? (a.x + b.x) / 2 : a.x + 6;
+              const sy = pos === "right" ? b.y - 8 : pos === "center" ? (a.y + b.y) / 2 - 12 : a.y - 8;
+              ctx.fillText(parts.join(" "), sx, sy);
+            }
+          }
+        }
+        break;
+      }
+
+      case "ray":
+      case "ext": {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const k = 4000 / len;
+        ctx.beginPath();
+        ctx.moveTo(shape.tool === "ext" ? a.x - dx * k : a.x, shape.tool === "ext" ? a.y - dy * k : a.y);
+        ctx.lineTo(b.x + dx * k, b.y + dy * k);
+        ctx.stroke();
+        break;
+      }
+
+      case "arrow":
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawArrowHead(a.x, a.y, b.x, b.y, col);
+        break;
+
+      case "hline":
+        strokeLineWithTextGap(shape, 0, a.y, chartRect.width, a.y, chartRect.width * 0.5, a.y, 0, { x: 0, y: a.y }, { x: chartRect.width, y: a.y }, showTextHint);
+        if (state.config.showPriceLabels && shape.pts[0]?.price != null) {
+          ctx.fillStyle = col;
+          ctx.fillRect(chartRect.width - 66, a.y - 9, 64, 18);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "11px sans-serif";
+          ctx.fillText(shape.pts[0].price.toFixed(2), chartRect.width - 62, a.y + 4);
+        }
+        break;
+
+      case "hray":
+        strokeLineWithTextGap(shape, a.x, a.y, chartRect.width, a.y, Math.min(chartRect.width - 60, a.x + 80), a.y, 0, a, { x: chartRect.width, y: a.y }, showTextHint);
+        break;
+
+      case "vline":
+        strokeLineWithTextGap(shape, a.x, 0, a.x, chartRect.height, a.x, chartRect.height * 0.3, -Math.PI / 2, null, null, showTextHint);
+        break;
+
+      case "cross":
+        ctx.beginPath();
+        ctx.moveTo(0, a.y);
+        ctx.lineTo(chartRect.width, a.y);
+        ctx.moveTo(a.x, 0);
+        ctx.lineTo(a.x, chartRect.height);
+        ctx.stroke();
+        break;
+
+      case "box": {
+        const x = shape.extendLeft ? 0 : Math.min(a.x, b.x);
+        const right = shape.extendRight ? chartRect.width : Math.max(a.x, b.x);
+        const y = Math.min(a.y, b.y);
+        const w = right - x;
+        const h = Math.abs(b.y - a.y);
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          ctx.fillRect(x, y, w, h);
+        }
+        if (shape.showBorder !== false && lineOp > 0) {
+          ctx.globalAlpha = lineOp;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = shape.lineWidth || 2;
+          setLineDash(shape.lineStyle || "solid");
+          ctx.strokeRect(x, y, w, h);
+        }
+        const hAlign = shape.textAlign || "center";
+        const vAlign = shape.textVAlign || "middle";
+        const hasTextOrHint = !!(shape.text || showTextHint);
+        const boxTextShape = { ...shape, textAlign: hAlign, textVAlign: vAlign };
+        if (shape.showMidline !== false) {
+          ctx.save();
+          ctx.strokeStyle = shape.midlineColor || col;
+          ctx.lineWidth = shape.midlineWidth || 1;
+          ctx.globalAlpha = shape.midlineOpacity ?? lineOp;
+          setLineDash(shape.midlineStyle || "dash");
+          if (hasTextOrHint && vAlign === "middle") {
+            strokeLineWithTextGap(
+              boxTextShape,
+              x, y + h / 2, right, y + h / 2,
+              x + w / 2, y + h / 2, 0,
+              { x, y: y + h / 2 }, { x: right, y: y + h / 2 },
+              showTextHint
+            );
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(x, y + h / 2);
+            ctx.lineTo(right, y + h / 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        if (hasTextOrHint && (vAlign !== "middle" || shape.showMidline === false)) {
+          const tx = hAlign === "left" ? x + 8 : hAlign === "right" ? right - 8 : x + w / 2;
+          const ty = vAlign === "top" ? y : vAlign === "bottom" ? y + h : y + h / 2;
+          drawShapeText(boxTextShape, tx, ty, 0, null, null, showTextHint);
+        }
+        break;
+      }
+
+      case "channel": {
+        const dyOff = pts[2] ? pts[2].y - a.y : 50;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.moveTo(a.x, a.y + dyOff);
+        ctx.lineTo(b.x, b.y + dyOff);
+        ctx.stroke();
+        ctx.fillStyle = fillCol;
+        ctx.globalAlpha = fillOp;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(b.x, b.y + dyOff);
+        ctx.lineTo(a.x, a.y + dyOff);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+
+      case "fibo": {
+        const lvls = (shape.fibLevels || state.config.fibLevels).slice().sort((m, n) => m - n);
+        const x1 = shape.extendLeft ? 0 : Math.min(a.x, b.x);
+        const x2 = shape.extendRight ? chartRect.width : Math.max(a.x, b.x);
+        const yStart = shape.fibReverse ? a.y : b.y;
+        const yEnd = shape.fibReverse ? b.y : a.y;
+        if (shape.showFibTrendline !== false) {
+          ctx.save();
+          ctx.strokeStyle = shape.fibTrendColor || "#787b86";
+          ctx.lineWidth = 1;
+          setLineDash(shape.fibTrendStyle || "dash");
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (shape.showFill !== false && fillOp > 0 && lvls.length >= 2) {
+          for (let i = 0; i < lvls.length - 1; i++) {
+            const l0 = lvls[i], l1 = lvls[i + 1];
+            const ya = yStart + l0 * (yEnd - yStart);
+            const yb = yStart + l1 * (yEnd - yStart);
+            const bCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l0)]) ? shape.fibColors[String(l0)] : fillCol;
+            ctx.fillStyle = bCol;
+            ctx.globalAlpha = fillOp;
+            ctx.fillRect(x1, Math.min(ya, yb), x2 - x1, Math.abs(yb - ya));
+          }
+        }
+        ctx.globalAlpha = lineOp;
+        ctx.lineWidth = shape.lineWidth || 1;
+        setLineDash(shape.lineStyle || "solid");
+        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+        const pStart = shape.fibReverse ? shape.pts[0]?.price : shape.pts[1]?.price;
+        const pEnd = shape.fibReverse ? shape.pts[1]?.price : shape.pts[0]?.price;
+        const lblAlign = shape.fibLabelAlign || "left";
+        ctx.textAlign = lblAlign;
+        for (const l of lvls) {
+          const y = yStart + l * (yEnd - yStart);
+          const lCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l)]) ? shape.fibColors[String(l)] : col;
+          ctx.strokeStyle = lCol;
+          ctx.beginPath();
+          ctx.moveTo(x1, y);
+          ctx.lineTo(x2, y);
+          ctx.stroke();
+          if (shape.showFibLevels !== false || shape.showFibPrices !== false) {
+            const parts = [];
+            if (shape.showFibLevels !== false) {
+              parts.push(shape.fibFormat === "percent" ? `${(l * 100).toFixed(1)}%` : String(l));
+            }
+            if (shape.showFibPrices !== false && pStart != null && pEnd != null) {
+              const pLvl = pStart + l * (pEnd - pStart);
+              parts.push(`(${pLvl.toFixed(2)})`);
+            }
+            ctx.fillStyle = lCol;
+            const lx = lblAlign === "right" ? x2 - 4 : lblAlign === "center" ? (x1 + x2) / 2 : x1 + 4;
+            ctx.fillText(parts.join(" "), lx, y - 4);
+          }
+        }
+        ctx.textAlign = "start";
+        break;
+      }
+
+      case "long":
+      case "short": {
+        const isLong = shape.tool === "long";
+        const x = Math.min(a.x, b.x);
+        const w = Math.max(Math.abs(b.x - a.x), 50);
+        const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+        const rr = shape.rrRatio || 2;
+        const tpPx = riskPx * rr;
+        const tpY = isLong ? a.y - tpPx : a.y;
+        const slY = isLong ? a.y : a.y - riskPx;
+        const tCol = shape.targetColor || "#089981";
+        const sCol = shape.stopColor || "#f23645";
+        const tOp = shape.targetOpacity ?? 0.2;
+        const sOp = shape.stopOpacity ?? 0.2;
+
+        ctx.globalAlpha = tOp;
+        ctx.fillStyle = tCol;
+        ctx.fillRect(x, tpY, w, tpPx);
+        ctx.globalAlpha = sOp;
+        ctx.fillStyle = sCol;
+        ctx.fillRect(x, slY, w, riskPx);
+
+        ctx.globalAlpha = lineOp;
+        ctx.strokeStyle = shape.lineColor || "#787b86";
+        ctx.lineWidth = shape.lineWidth || 1;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x, a.y);
+        ctx.lineTo(x + w, a.y);
+        ctx.stroke();
+
+        const entryP = shape.pts[0]?.price;
+        const slP = shape.pts[1]?.price;
+        const riskAbs = entryP != null && slP != null ? Math.abs(entryP - slP) : null;
+        const tpAbs = riskAbs != null ? riskAbs * rr : null;
+        const pctTp = entryP && tpAbs != null ? (tpAbs / entryP) * 100 : null;
+        const pctSl = entryP && riskAbs != null ? (riskAbs / entryP) * 100 : null;
+        const tpTicks = tpAbs != null ? Math.round(tpAbs * 4) : null;
+        const slTicks = riskAbs != null ? Math.round(riskAbs * 4) : null;
+        const acct = shape.accountSize ?? 1000;
+        const rVal = shape.riskVal ?? 25;
+        const slUsd = (shape.riskType || "%") === "%" ? (acct * rVal) / 100 : rVal;
+        const tpUsd = slUsd * rr;
+        const qty = riskAbs && riskAbs > 0 ? slUsd / riskAbs : 0;
+        const fSz = shape.fontSize || 12;
+        const txtCol = shape.textColor || "#ffffff";
+
+        const drawBadge = (cx, by, bg, lines, borderCol) => {
+          ctx.font = `600 ${fSz}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
+          const maxW = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 20);
+          const padX = 10;
+          const lh = fSz + 4;
+          const bh = lines.length * lh + 8;
+          const bw = maxW + padX * 2;
+          const bx = cx - bw / 2;
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 4);
+          ctx.fill();
+          if (borderCol) {
+            ctx.strokeStyle = borderCol;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.fillStyle = txtCol;
+          ctx.textAlign = "center";
+          lines.forEach((ln, idx) => {
+            ctx.fillText(ln, cx, by + 4 + fSz + idx * lh - 1);
+          });
+          ctx.textAlign = "start";
+        };
+
+        if (shape.alwaysShowStats || isHovered || isDrafting) {
+          const tpLabel = tpAbs != null
+            ? (shape.compactStats
+              ? `${tpAbs.toFixed(2)} (${pctTp.toFixed(2)}%)`
+              : `Target: ${tpAbs.toFixed(2)} (${pctTp.toFixed(3)}%) ${tpTicks}, Amount: ${Math.round(acct + tpUsd)}`)
+            : "Target";
+          const slLabel = riskAbs != null
+            ? (shape.compactStats
+              ? `${riskAbs.toFixed(2)} (${pctSl.toFixed(2)}%)`
+              : `Stop: ${riskAbs.toFixed(2)} (${pctSl.toFixed(3)}%) ${slTicks}, Amount: ${Math.round(acct - slUsd)}`)
+            : "Stop";
+          drawBadge(x + w / 2, isLong ? tpY - (fSz + 16) : tpY + tpPx + 4, tCol, [tpLabel]);
+          drawBadge(x + w / 2, isLong ? slY + riskPx + 4 : slY - (fSz + 16), sCol, [slLabel]);
+          const midLines = shape.compactStats
+            ? [`R/R: ${rr.toFixed(2)}`]
+            : [`Open PnL: ${tpUsd.toFixed(2)}, Qty: ${qty.toFixed(3)}`, `Risk/reward ratio: ${rr.toFixed(2)}`];
+          drawBadge(x + w / 2, a.y - (midLines.length * (fSz + 4) + 8) / 2, tCol, midLines, "#ffffff");
+        }
+
+        if (shape.showEndpointPrices !== false && state.config.showPriceLabels && entryP != null && slP != null) {
+          const tpP = isLong ? entryP + tpAbs : entryP - tpAbs;
+          const tpScreenY = isLong ? tpY : tpY + tpPx;
+          const slScreenY = isLong ? slY + riskPx : slY;
+          ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+          for (const [py, pr, bg] of [[tpScreenY, tpP, tCol], [a.y, entryP, "#787b86"], [slScreenY, slP, sCol]]) {
+            const txt = pr.toFixed(2);
+            const tw = ctx.measureText(txt).width + 10;
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.roundRect(chartRect.width - tw - 2, py - 9, tw, 18, 3);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(txt, chartRect.width - tw + 3, py + 4);
+          }
+        }
+        break;
+      }
+
+      case "measure":
+      case "daterange":
+      case "datepricerange": {
+        const x = Math.min(a.x, b.x);
+        const y = Math.min(a.y, b.y);
+        const w = Math.abs(b.x - a.x);
+        const h = Math.abs(b.y - a.y);
+        const p1 = shape.pts[0]?.price;
+        const p2 = shape.pts[1]?.price;
+        const up = b.y <= a.y;
+        const mCol = shape.tool === "daterange" ? "#2962ff" : up ? "#2962ff" : "#f23645";
+        ctx.fillStyle = mCol;
+        ctx.strokeStyle = mCol;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, w, h);
+        ctx.beginPath();
+        if (shape.tool !== "daterange") {
+          ctx.moveTo(x + w / 2, y);
+          ctx.lineTo(x + w / 2, y + h);
+        }
+        ctx.moveTo(x, y + h / 2);
+        ctx.lineTo(x + w, y + h / 2);
+        ctx.stroke();
+
+        const parts = [];
+        if (shape.tool !== "daterange" && p1 != null && p2 != null) {
+          const diff = p2 - p1;
+          const pct = p1 !== 0 ? (diff / p1) * 100 : 0;
+          parts.push(`${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`);
+        }
+        if (shape.tool !== "measure" && shape.pts[0]?.time != null && shape.pts[1]?.time != null) {
+          const mins = Math.round(Math.abs(shape.pts[1].time - shape.pts[0].time) / 60);
+          parts.push(mins >= 1440 ? `${(mins / 1440).toFixed(1)}d` : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${mins}m`);
+        }
+        const txt = parts.length ? parts.join(" · ") : `${Math.round(w)}px`;
+        ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const tw = ctx.measureText(txt).width + 14;
+        const pillX = x + w / 2 - tw / 2;
+        const pillY = up ? y - 24 : y + h + 6;
+        ctx.fillStyle = mCol;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, tw, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(txt, pillX + 7, pillY + 13.5);
+        break;
+      }
+
+      case "infoline":
+      case "trendangle": {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const ang = (-Math.atan2(dy, dx) * 180) / Math.PI;
+        if (shape.tool === "trendangle") {
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(a.x + Math.max(40, Math.abs(dx) * 0.5), a.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, 24, dy < 0 ? Math.atan2(dy, dx) : 0, dy < 0 ? 0 : Math.atan2(dy, dx));
+          ctx.stroke();
+          ctx.fillText(`${ang.toFixed(1)}°`, a.x + 28, a.y + (dy < 0 ? -6 : 14));
+          ctx.restore();
+        } else {
+          const p1 = shape.pts[0]?.price;
+          const p2 = shape.pts[1]?.price;
+          const diff = p1 != null && p2 != null ? p2 - p1 : 0;
+          const pct = p1 ? (diff / p1) * 100 : 0;
+          const lbl = p1 != null && p2 != null ? `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct.toFixed(2)}%) · ${ang.toFixed(1)}°` : `${ang.toFixed(1)}°`;
+          ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+          const tw = ctx.measureText(lbl).width + 12;
+          ctx.fillStyle = "rgba(30,34,45,0.9)";
+          ctx.beginPath();
+          ctx.roundRect((a.x + b.x) / 2 - tw / 2, (a.y + b.y) / 2 - 22, tw, 18, 4);
+          ctx.fill();
+          ctx.fillStyle = col;
+          ctx.fillText(lbl, (a.x + b.x) / 2 - tw / 2 + 6, (a.y + b.y) / 2 - 9);
+        }
+        break;
+      }
+
+      case "circle": {
+        const rad = Math.hypot(b.x - a.x, b.y - a.y);
+        ctx.fillStyle = fillCol;
+        ctx.globalAlpha = fillOp;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = lineOp;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        drawShapeText(shape, a.x, a.y, 0);
+        break;
+      }
+
+      case "ellipse": {
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        const rx = Math.max(4, Math.abs(b.x - a.x) / 2);
+        const ry = Math.max(4, Math.abs(b.y - a.y) / 2);
+        ctx.fillStyle = fillCol;
+        ctx.globalAlpha = fillOp;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = lineOp;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        drawShapeText(shape, cx, cy, 0);
+        break;
+      }
+
+      case "triangle": {
+        const c = pts[2] || { x: a.x, y: b.y };
+        ctx.fillStyle = fillCol;
+        ctx.globalAlpha = fillOp;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = lineOp;
+        ctx.stroke();
+        drawShapeText(shape, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, 0);
+        break;
+      }
+
+      case "pitchfork": {
+        const c = pts[2] || { x: b.x, y: b.y + 40 };
+        const mx = (b.x + c.x) / 2, my = (b.y + c.y) / 2;
+        const dx = mx - a.x, dy = my - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const k = 4000 / len;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(mx + dx * k, my + dy * k);
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + dx * k, b.y + dy * k);
+        ctx.moveTo(c.x, c.y);
+        ctx.lineTo(c.x + dx * k, c.y + dy * k);
+        ctx.stroke();
+        break;
+      }
+
+      case "fibext": {
+        const c = pts[2] || b;
+        const lvls = [0, 0.236, 0.382, 0.5, 0.618, 1, 1.618, 2.618];
+        const x1 = Math.min(a.x, b.x, c.x), x2 = Math.max(a.x, b.x, c.x, c.x + 120);
+        const span = b.y - a.y;
+        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        for (const l of lvls) {
+          const y = c.y + l * span;
+          ctx.beginPath();
+          ctx.moveTo(c.x, y);
+          ctx.lineTo(x2, y);
+          ctx.stroke();
+          ctx.fillText(String(l), c.x + 4, y - 3);
+        }
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.stroke();
+        break;
+      }
+
+      case "fibtime": {
+        const dx = b.x - a.x;
+        const fibs = [0, 1, 2, 3, 5, 8, 13, 21];
+        ctx.font = "11px sans-serif";
+        for (const f of fibs) {
+          const fx = a.x + dx * f;
+          ctx.beginPath();
+          ctx.moveTo(fx, 0);
+          ctx.lineTo(fx, chartRect.height);
+          ctx.stroke();
+          ctx.fillText(String(f), fx + 3, 16);
+        }
+        break;
+      }
+
+      case "cyclic": {
+        const step = Math.max(10, Math.abs(b.x - a.x));
+        for (let cx = a.x; cx < chartRect.width; cx += step) {
+          ctx.beginPath();
+          ctx.moveTo(cx, 0);
+          ctx.lineTo(cx, chartRect.height);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "gannbox": {
+        const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
+        const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+        const defLvls = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+        const pLvls = (shape.gannPriceLevels || defLvls).slice().sort((m, n) => m - n);
+        const tLvls = (shape.gannTimeLevels || defLvls).slice().sort((m, n) => m - n);
+        const oneCol = shape.gannOneColorVal || col;
+        const pBgOp = shape.gannPriceBgOpacity ?? 0.12;
+        const tBgOp = shape.gannTimeBgOpacity ?? 0.12;
+
+        if (shape.gannPriceBg !== false && pBgOp > 0 && pLvls.length >= 2) {
+          for (let i = 0; i < pLvls.length - 1; i++) {
+            const l0 = pLvls[i], l1 = pLvls[i + 1];
+            const t0 = shape.gannReverse ? 1 - l0 : l0;
+            const t1 = shape.gannReverse ? 1 - l1 : l1;
+            const py0 = y1 + t0 * (y2 - y1);
+            const py1 = y1 + t1 * (y2 - y1);
+            const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && shape.gannPriceColors[String(l0)]) || col);
+            ctx.fillStyle = lc;
+            ctx.globalAlpha = pBgOp * (i % 2 === 0 ? 1 : 0.55);
+            ctx.fillRect(x1, Math.min(py0, py1), x2 - x1, Math.abs(py1 - py0));
+          }
+        }
+        if (shape.gannTimeBg && tBgOp > 0 && tLvls.length >= 2) {
+          for (let i = 0; i < tLvls.length - 1; i++) {
+            const l0 = tLvls[i], l1 = tLvls[i + 1];
+            const px0 = x1 + l0 * (x2 - x1);
+            const px1 = x1 + l1 * (x2 - x1);
+            const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && shape.gannTimeColors[String(l0)]) || col);
+            ctx.fillStyle = lc;
+            ctx.globalAlpha = tBgOp * (i % 2 === 0 ? 1 : 0.55);
+            ctx.fillRect(px0, y1, px1 - px0, y2 - y1);
+          }
+        }
+
+        ctx.globalAlpha = lineOp;
+        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+        for (const l of pLvls) {
+          const t = shape.gannReverse ? 1 - l : l;
+          const gy = y1 + t * (y2 - y1);
+          const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && shape.gannPriceColors[String(l)]) || col);
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
+          ctx.beginPath();
+          ctx.moveTo(x1, gy);
+          ctx.lineTo(x2, gy);
+          ctx.stroke();
+          if (shape.gannLeftLabels) {
+            ctx.textAlign = "right";
+            ctx.fillText(String(l), x1 - 6, gy + 4);
+          }
+          if (shape.gannRightLabels !== false) {
+            ctx.textAlign = "left";
+            ctx.fillText(String(l), x2 + 6, gy + 4);
+          }
+        }
+        for (const l of tLvls) {
+          const gx = x1 + l * (x2 - x1);
+          const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && shape.gannTimeColors[String(l)]) || col);
+          ctx.strokeStyle = lc;
+          ctx.fillStyle = lc;
+          ctx.beginPath();
+          ctx.moveTo(gx, y1);
+          ctx.lineTo(gx, y2);
+          ctx.stroke();
+          ctx.textAlign = "center";
+          if (shape.gannTopLabels) ctx.fillText(String(l), gx, y1 - 6);
+          if (shape.gannBottomLabels !== false) ctx.fillText(String(l), gx, y2 + 14);
+        }
+        ctx.textAlign = "start";
+        if (shape.gannAngles !== false) {
+          ctx.strokeStyle = shape.gannOneColor ? oneCol : (shape.gannAnglesColor || col);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.moveTo(x1, y2);
+          ctx.lineTo(x2, y1);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "gannfan": {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const k = 4000 / (Math.hypot(dx, dy) || 1);
+        for (const r of [1, 2, 0.5, 3, 1 / 3, 4, 0.25, 8, 0.125]) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(a.x + dx * k, a.y + dy * r * k);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case "arrowup":
+      case "arrowdown": {
+        const up = shape.tool === "arrowup";
+        ctx.fillStyle = up ? "#089981" : "#f23645";
+        ctx.beginPath();
+        if (up) {
+          ctx.moveTo(a.x, a.y - 10);
+          ctx.lineTo(a.x - 7, a.y + 4);
+          ctx.lineTo(a.x - 2, a.y + 4);
+          ctx.lineTo(a.x - 2, a.y + 12);
+          ctx.lineTo(a.x + 2, a.y + 12);
+          ctx.lineTo(a.x + 2, a.y + 4);
+          ctx.lineTo(a.x + 7, a.y + 4);
+        } else {
+          ctx.moveTo(a.x, a.y + 10);
+          ctx.lineTo(a.x - 7, a.y - 4);
+          ctx.lineTo(a.x - 2, a.y - 4);
+          ctx.lineTo(a.x - 2, a.y - 12);
+          ctx.lineTo(a.x + 2, a.y - 12);
+          ctx.lineTo(a.x + 2, a.y - 4);
+          ctx.lineTo(a.x + 7, a.y - 4);
+        }
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+
+      case "pricelabel":
+      case "callout": {
+        const txt = shape.tool === "pricelabel" && shape.pts[0]?.price != null ? shape.pts[0].price.toFixed(2) : (shape.text || "Note");
+        ctx.font = "600 12px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const tw = ctx.measureText(txt).width + 14;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(a.x + 6, a.y - 24, tw, 22, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(txt, a.x + 13, a.y - 9);
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        break;
+      }
+
+      case "highlighter":
+        ctx.lineWidth = Math.max(12, (shape.lineWidth || 2) * 5);
+        ctx.globalAlpha = 0.28;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        break;
+
+      case "brush":
+      case "path":
+      case "pattern":
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        if (shape.tool === "pattern") {
+          const labels = ["X", "A", "B", "C", "D", "E"];
+          ctx.font = "bold 11px sans-serif";
+          for (let i = 0; i < pts.length; i++) {
+            ctx.fillText(labels[i] || String(i), pts[i].x + 5, pts[i].y - 5);
+          }
+        }
+        break;
+
+      case "text":
+        ctx.fillStyle = shape.textColor || shape.color || state.config.textColor || "#d1d4dc";
+        ctx.font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${shape.fontSize || 14}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
+        ctx.fillText(shape.text || "Note", a.x, a.y);
+        break;
+    }
+
+    if (shape.showEndpointPrices && state.config.showPriceLabels) {
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+      for (let i = 0; i < Math.min(2, pts.length); i++) {
+        const pr = shape.pts[i]?.price;
+        if (pr == null) continue;
+        const py = pts[i].y;
+        const txt = pr.toFixed(2);
+        const tw = ctx.measureText(txt).width + 10;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(chartRect.width - tw - 2, py - 9, tw, 18, 3);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(txt, chartRect.width - tw + 3, py + 4);
+      }
+    }
+    if (isSelected || isHovered) {
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#131722";
+      ctx.strokeStyle = isSelected ? "#2962ff" : "#787b86";
+      ctx.lineWidth = 1.6;
+      if (BOX_HANDLE_TOOLS.has(shape.tool)) {
+        for (const h of getBoxHandleDefs(shape)) {
+          ctx.beginPath();
+          if (h.kind === "edge") {
+            const sz = isSelected ? 8 : 6;
+            ctx.roundRect(h.x - sz / 2, h.y - sz / 2, sz, sz, 2);
+          } else {
+            ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+          }
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        const handlePts = shape.tool === "brush" ? [pts[0], pts[pts.length - 1]] : pts.slice(0, 4);
+        if (shape.tool === "long" || shape.tool === "short") {
+          const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+          const tpPx = riskPx * (shape.rrRatio || 2);
+          const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
+          handlePts.push({ x: a.x, y: tpY });
+        }
+        for (const p of handlePts) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+

@@ -1,0 +1,422 @@
+(() => {
+  if (window.__TV_DRAW_PRO__) {
+    window.__TV_DRAW_PRO__.toggle();
+    return;
+  }
+
+  function startOverlay() {
+    if (window.__TV_DRAW_PRO__) return;
+
+  const STORAGE_KEY = "tv_draw_pro_v1";
+  const UI_STORAGE_KEY = "tv_draw_ui_v1";
+  const CONFIG_STORAGE_KEY = "tv_draw_cfg_v1";
+  const PRESETS_STORAGE_KEY = "tv_draw_tool_presets_v1";
+
+  const DEFAULT_SHORTCUTS = {
+    toggleMode: "Alt+Q",
+    undo: "Ctrl+Z",
+    redo: "Ctrl+Y",
+    duplicate: "Ctrl+D",
+    deleteSelected: "Delete",
+    cancelDraw: "Escape",
+    toggleStay: "",
+    toggleMagnet: "",
+    toggleLockAll: "",
+    toggleHideAll: "",
+    openSettings: "",
+  };
+
+  const GENERAL_SHORTCUT_IDS = Object.keys(DEFAULT_SHORTCUTS);
+
+  const DEFAULT_CONFIG = {
+    language: "en",
+    autoStartExpanded: true,
+    defaultMode: "overlay",
+    color: "#2962ff",
+    fillColor: "#2962ff",
+    fillOpacity: 0.16,
+    lineOpacity: 1.0,
+    lineStyle: "solid",
+    lineWidth: 2,
+    rrRatio: 2.0,
+    fontSize: 14,
+    textColor: "#d1d4dc",
+    boldText: false,
+    extendLeft: false,
+    extendRight: false,
+    showMidline: true,
+    showFibPrices: true,
+    fibLevels: [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1],
+    stayInDrawingMode: false,
+    lockAll: false,
+    showPriceLabels: true,
+    favorites: ["trend", "hline", "fibo", "box", "channel", "long", "short", "text"],
+    shortcuts: { ...DEFAULT_SHORTCUTS },
+  };
+
+  const I18N = {};
+
+  function tr(key) {
+    const lang = state.config.language === "vi" ? "vi" : "en";
+    return (I18N[lang] && I18N[lang][key]) || (I18N.en && I18N.en[key]) || key;
+  }
+
+  function trTool(id) {
+    const k = `tool_${id}`;
+    const v = tr(k);
+    return v !== k ? v : (TOOL_NAMES[id] || id);
+  }
+
+  function loadConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || "{}");
+      const cfg = Object.assign({}, DEFAULT_CONFIG, saved);
+      cfg.shortcuts = Object.assign({}, DEFAULT_SHORTCUTS, saved.shortcuts || {});
+      cfg.stayInDrawingMode = false;
+      return cfg;
+    } catch {
+      return { ...DEFAULT_CONFIG, shortcuts: { ...DEFAULT_SHORTCUTS } };
+    }
+  }
+
+  function saveConfig() {
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(state.config));
+    } catch {}
+  }
+
+  function loadUiState() {
+    try {
+      return JSON.parse(localStorage.getItem(UI_STORAGE_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  function saveUiState(patch) {
+    try {
+      const cur = loadUiState();
+      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(Object.assign(cur, patch)));
+    } catch {}
+  }
+
+  const state = {
+    visible: true,
+    nativeTvMode: loadConfig().defaultMode === "tv",
+    drawingsHidden: false,
+    magnet: false,
+    tool: "cursor",
+    config: loadConfig(),
+    toolPresets: {},
+    ticker: "DEFAULT",
+    timeframe: "",
+    tfMinutes: null,
+    db: {},
+    history: {},
+    redoStack: {},
+    selectedId: null,
+    selectedIds: new Set(),
+    selectBox: null,
+    hoverId: null,
+    drag: null,
+    draft: null,
+    pathDraft: null,
+    view: {
+      pxPerPrice: null,
+      refPrice: null,
+      refY: null,
+      panX: 0,
+      scaleX: 1,
+    },
+  };
+
+  function loadDb() {
+    try {
+      const disk = window.__TV_DRAW_DISK_SEED__;
+      const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      state.db = Object.assign({}, disk || {}, local || {});
+    } catch {
+      state.db = {};
+    }
+  }
+
+  function pushHistory(customSnap) {
+    const t = state.ticker;
+    if (!state.history[t]) state.history[t] = [];
+    const snap = customSnap || JSON.stringify(getShapes());
+    const h = state.history[t];
+    if (h.length && h[h.length - 1] === snap) return;
+    h.push(snap);
+    if (h.length > 60) h.shift();
+    state.redoStack[t] = [];
+  }
+
+  function applyHistorySnapshot(snap) {
+    try {
+      const parsed = JSON.parse(snap);
+      if (!Array.isArray(parsed)) return;
+      state.db[state.ticker] = parsed;
+      const validIds = new Set(parsed.map((s) => s.id));
+      if (state.selectedId && !validIds.has(state.selectedId)) state.selectedId = null;
+      state.selectedIds = new Set(Array.from(state.selectedIds).filter((id) => validIds.has(id)));
+      saveDb();
+      if (typeof refreshStatus === "function") refreshStatus();
+      if (typeof refreshPropBar === "function") refreshPropBar();
+    } catch {}
+  }
+
+  function undoAction() {
+    const t = state.ticker;
+    const h = state.history[t];
+    if (!h || !h.length) return false;
+    if (!state.redoStack[t]) state.redoStack[t] = [];
+    state.redoStack[t].push(JSON.stringify(getShapes()));
+    applyHistorySnapshot(h.pop());
+    return true;
+  }
+
+  function redoAction() {
+    const t = state.ticker;
+    const r = state.redoStack[t];
+    if (!r || !r.length) return false;
+    if (!state.history[t]) state.history[t] = [];
+    state.history[t].push(JSON.stringify(getShapes()));
+    applyHistorySnapshot(r.pop());
+    return true;
+  }
+
+  function syncTvPresets() {
+    const TV_TOOL_MAP = {
+      trendline: "trend",
+      ray: "ray",
+      extended: "ext",
+      arrow: "arrow",
+      horzline: "hline",
+      horzray: "hray",
+      vertline: "vline",
+      crossline: "cross",
+      fibretracement: "fibo",
+      rectangle: "box",
+      parallelchannel: "channel",
+      riskrewardlong: "long",
+      riskrewardshort: "short",
+      pricerange: "measure",
+      brush: "brush",
+      path: "path",
+      text: "text",
+    };
+
+    const presets = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        const kl = k.toLowerCase();
+        for (const [tvKey, toolId] of Object.entries(TV_TOOL_MAP)) {
+          if (!kl.includes(tvKey)) continue;
+          const raw = localStorage.getItem(k);
+          if (!raw) continue;
+          try {
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === "object") {
+              const p = presets[toolId] || {};
+              if (obj.linecolor || obj.color) p.color = obj.linecolor || obj.color;
+              if (obj.backgroundColor || obj.fillColor) p.fillColor = obj.backgroundColor || obj.fillColor;
+              if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
+              if (typeof obj.linewidth === "number") p.lineWidth = Math.max(1, Math.min(4, obj.linewidth));
+              if (obj.linestyle === 1 || obj.linestyle === 2) p.lineStyle = obj.linestyle === 1 ? "dot" : "dash";
+              else if (obj.linestyle === 0) p.lineStyle = "solid";
+              if (typeof obj.extendLeft === "boolean") p.extendLeft = obj.extendLeft;
+              if (typeof obj.extendRight === "boolean") p.extendRight = obj.extendRight;
+              if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
+              if (typeof obj.fontsize === "number") p.fontSize = obj.fontsize;
+              presets[toolId] = p;
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+    let savedPresets = {};
+    try {
+      savedPresets = JSON.parse(localStorage.getItem(PRESETS_STORAGE_KEY) || "{}");
+    } catch {}
+    state.toolPresets = Object.assign({}, presets, savedPresets);
+    return Object.keys(state.toolPresets).length;
+  }
+
+  function mapTvToolId(raw) {
+    const s = String(raw || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!s) return null;
+    if (s.includes("infoline")) return "infoline";
+    if (s.includes("trendangle")) return "trendangle";
+    if (s.includes("horzray") || s.includes("horizontalray")) return "hray";
+    if (s.includes("horzline") || s.includes("horizontalline")) return "hline";
+    if (s.includes("vertline") || s.includes("verticalline")) return "vline";
+    if (s.includes("crossline")) return "cross";
+    if (s.includes("extended") || s === "linetoolextended") return "ext";
+    if (s.includes("linetoolray") || s === "ray") return "ray";
+    if (s.includes("trendline")) return "trend";
+    if (s.includes("parallelchannel") || s.includes("regression") || s.includes("disjoint") || s.includes("flattop")) return "channel";
+    if (s.includes("pitchfork")) return "pitchfork";
+    if (s.includes("fibextension") || s.includes("trendbasedfibextension")) return "fibext";
+    if (s.includes("fibtimezone")) return "fibtime";
+    if (s.includes("fib")) return "fibo";
+    if (s.includes("gannfan")) return "gannfan";
+    if (s.includes("gann")) return "gannbox";
+    if (s.includes("cyclic")) return "cyclic";
+    if (s.includes("xabcd") || s.includes("cypher") || s.includes("abcd") || s.includes("elliott") || s.includes("pattern")) return "pattern";
+    if (s.includes("longposition") || s.includes("riskrewardlong")) return "long";
+    if (s.includes("shortposition") || s.includes("riskrewardshort")) return "short";
+    if (s.includes("dateandprice")) return "datepricerange";
+    if (s.includes("daterange")) return "daterange";
+    if (s.includes("pricerange") || s.includes("measure")) return "measure";
+    if (s.includes("highlighter")) return "highlighter";
+    if (s.includes("brush")) return "brush";
+    if (s.includes("arrowmarkup")) return "arrowup";
+    if (s.includes("arrowmarkdown")) return "arrowdown";
+    if (s.includes("arrow")) return "arrow";
+    if (s.includes("triangle")) return "triangle";
+    if (s.includes("circle")) return "circle";
+    if (s.includes("ellipse")) return "ellipse";
+    if (s.includes("rectangle") || s.includes("rect")) return "box";
+    if (s.includes("path") || s.includes("polyline") || s.includes("curve") || s.includes("arc")) return "path";
+    if (s.includes("pricelabel")) return "pricelabel";
+    if (s.includes("callout") || s.includes("note") || s.includes("comment")) return "callout";
+    if (s.includes("text")) return "text";
+    return null;
+  }
+
+  function syncTvFavorites() {
+    const found = [];
+    const addId = (id) => {
+      if (id && id !== "cursor" && !found.includes(id)) found.push(id);
+    };
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (!k.toLowerCase().includes("favoritedrawings")) continue;
+        const arr = JSON.parse(localStorage.getItem(k) || "[]");
+        if (Array.isArray(arr)) {
+          for (const item of arr) addId(mapTvToolId(item));
+        }
+      }
+    } catch {}
+    try {
+      const domBtns = document.querySelectorAll('[data-name="favorite-drawings-toolbar"] button, [data-name="favorite-drawings-toolbar"] [role="button"], [class*="floating-toolbar" i] button, [class*="favorite" i] [data-name]');
+      for (const b of domBtns) {
+        const raw = [b.getAttribute("data-name"), b.getAttribute("aria-label"), b.getAttribute("data-tooltip"), b.getAttribute("title")].join(" ");
+        addId(mapTvToolId(raw));
+      }
+    } catch {}
+    if (!found.length) return false;
+    state.config.favorites = found;
+    saveConfig();
+    return true;
+  }
+
+  function rememberToolPreset(shape) {
+    if (!shape || !shape.tool) return;
+    const keys = [
+      "color", "fillColor", "fillOpacity", "lineOpacity", "lineWidth", "lineStyle",
+      "extendLeft", "extendRight", "showMidline", "showMidpoint", "showEndpointPrices",
+      "leftEnd", "rightEnd", "showStats", "statsFields", "statsPos", "alwaysShowStats",
+      "rrRatio", "fontSize", "boldText", "italicText", "textColor", "textAlign", "textVAlign",
+      "fibLevels", "fibColors", "fibOneColor", "fibReverse", "showFibTrendline",
+      "showFibLevels", "fibFormat", "fibLabelAlign", "showFibPrices",
+    ];
+    const p = Object.assign({}, state.toolPresets[shape.tool] || {});
+    for (const k of keys) {
+      if (shape[k] !== undefined) {
+        p[k] = Array.isArray(shape[k]) ? shape[k].slice() : (shape[k] && typeof shape[k] === "object" ? Object.assign({}, shape[k]) : shape[k]);
+      }
+    }
+    state.toolPresets[shape.tool] = p;
+    try {
+      localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(state.toolPresets));
+    } catch {}
+  }
+
+  function buildShapeFromPreset(tool, pts, extra) {
+    const p = state.toolPresets[tool] || {};
+    const s = {
+      id: Date.now() + Math.random(),
+      tool,
+      color: p.color || state.config.color,
+      fillColor: p.fillColor || state.config.fillColor,
+      fillOpacity: p.fillOpacity ?? state.config.fillOpacity,
+      lineOpacity: p.lineOpacity ?? state.config.lineOpacity,
+      lineStyle: p.lineStyle || state.config.lineStyle,
+      lineWidth: p.lineWidth || state.config.lineWidth,
+      extendLeft: p.extendLeft ?? state.config.extendLeft,
+      extendRight: p.extendRight ?? state.config.extendRight,
+      showMidline: p.showMidline ?? state.config.showMidline,
+      showMidpoint: p.showMidpoint,
+      showEndpointPrices: p.showEndpointPrices,
+      leftEnd: p.leftEnd,
+      rightEnd: p.rightEnd,
+      showStats: p.showStats,
+      statsFields: p.statsFields ? p.statsFields.slice() : undefined,
+      statsPos: p.statsPos,
+      alwaysShowStats: p.alwaysShowStats,
+      rrRatio: p.rrRatio || state.config.rrRatio,
+      fontSize: p.fontSize || state.config.fontSize,
+      boldText: p.boldText,
+      italicText: p.italicText,
+      textColor: p.textColor || state.config.textColor,
+      textAlign: p.textAlign,
+      textVAlign: p.textVAlign,
+      fibLevels: p.fibLevels ? p.fibLevels.slice() : undefined,
+      fibColors: p.fibColors ? Object.assign({}, p.fibColors) : undefined,
+      fibOneColor: p.fibOneColor,
+      fibReverse: p.fibReverse,
+      showFibTrendline: p.showFibTrendline,
+      showFibLevels: p.showFibLevels,
+      fibFormat: p.fibFormat,
+      fibLabelAlign: p.fibLabelAlign,
+      showFibPrices: p.showFibPrices,
+      pts,
+    };
+    if (extra) Object.assign(s, extra);
+    return s;
+  }
+
+  function saveDb() {
+    const raw = JSON.stringify(state.db);
+    try {
+      localStorage.setItem(STORAGE_KEY, raw);
+    } catch {}
+    if (typeof window.tvDrawBridge === "function") {
+      try {
+        window.tvDrawBridge(raw);
+      } catch {}
+    }
+  }
+
+  function getShapes() {
+    if (!Array.isArray(state.db[state.ticker])) state.db[state.ticker] = [];
+    return state.db[state.ticker];
+  }
+
+  function getSelectedShape() {
+    if (!state.selectedId) return null;
+    return getShapes().find((s) => s.id === state.selectedId) || null;
+  }
+
+  function getSelectedShapes() {
+    const shapes = getShapes();
+    if (state.selectedIds.size > 0) {
+      return shapes.filter((s) => state.selectedIds.has(s.id));
+    }
+    return state.selectedId ? shapes.filter((s) => s.id === state.selectedId) : [];
+  }
+
+  function clearSelection() {
+    state.selectedId = null;
+    state.selectedIds.clear();
+  }
+
+  function setSingleSelection(id) {
+    state.selectedId = id;
+    state.selectedIds.clear();
+    if (id !== null && id !== undefined) state.selectedIds.add(id);
+  }
+

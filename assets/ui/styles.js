@@ -1,0 +1,719 @@
+  const styleEl = document.createElement("style");
+  styleEl.id = "tv-draw-styles";
+  styleEl.textContent = `
+    #tv-draw-status, #tv-draw-propbar, #tv-draw-popover, #tv-draw-modal {
+      font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, "Segoe UI", sans-serif;
+      color: #d1d4dc;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    #tv-draw-status *, #tv-draw-propbar *, #tv-draw-popover *, #tv-draw-modal * {
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    @keyframes tvdFadeScaleIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .tvd-bar {
+      position: fixed;
+      z-index: 99998;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      background: rgba(26, 28, 34, 0.86);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    #tv-draw-propbar, #tv-draw-favbar {
+      animation: tvdFadeScaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tvd-drag {
+      cursor: grab;
+      padding: 4px 3px;
+      color: #787b86;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tvd-drag:active { cursor: grabbing; }
+    .tvd-sep {
+      width: 1px;
+      height: 18px;
+      background: #2a2e39;
+      margin: 0 2px;
+    }
+    .tvd-btn {
+      background: transparent;
+      border: none;
+      color: #b2b5be;
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      transition: background 0.1s, color 0.1s;
+    }
+    .tvd-btn:hover { background: #2e2e2e; color: #ffffff; }
+    .tvd-btn.active { background: rgba(41, 98, 255, 0.22); color: #2962ff; }
+    .tvd-btn.danger:hover { background: rgba(242, 54, 69, 0.18); color: #f23645; }
+    .tvd-pill-text {
+      font-size: 11px;
+      font-weight: 600;
+      color: #d1d4dc;
+      padding: 0 4px;
+      white-space: nowrap;
+    }
+    .tvd-pill-sub {
+      color: #787b86;
+      font-weight: 500;
+    }
+    .tvd-prop-btn {
+      background: transparent;
+      border: none;
+      color: #d1d4dc;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+    }
+    .tvd-prop-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .tvd-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.14);
+      display: inline-block;
+    }
+    .tvd-popover {
+      position: fixed;
+      z-index: 100025;
+      background: rgba(28, 30, 36, 0.9);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.68);
+      display: none;
+      animation: tvdFadeScaleIn 0.13s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tvd-color-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 18px);
+      gap: 4px;
+    }
+    .tvd-color-cell {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.1);
+      cursor: pointer;
+      padding: 0;
+    }
+    .tvd-color-cell:hover { transform: scale(1.15); border-color: #ffffff; }
+    .tvd-color-cell.selected { outline: 2px solid #2962ff; outline-offset: 1px; }
+    .tvd-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      color: #d1d4dc;
+      min-width: 120px;
+    }
+    .tvd-menu-item:hover, .tvd-menu-item.active { background: #2a2e39; }
+    .tvd-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100010;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .tvd-modal {
+      width: 480px;
+      max-width: 94vw;
+      background: rgba(28, 30, 36, 0.88);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+      animation: tvdFadeScaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tvd-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px 10px;
+      cursor: grab;
+      user-select: none;
+    }
+    .tvd-modal-header:active {
+      cursor: grabbing;
+    }
+    .tvd-modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tvd-modal-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #f0f3fa;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tvd-rename-btn {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: #868993;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .tvd-rename-btn:hover {
+      background: #2a2e39;
+      color: #f0f3fa;
+    }
+    .tvd-title-input {
+      background: #141414;
+      border: 1px solid #2962ff;
+      border-radius: 6px;
+      color: #f0f3fa;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 3px 8px;
+      outline: none;
+      width: 220px;
+      max-width: 100%;
+    }
+    .tvd-tpl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tvd-tpl-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0.7;
+    }
+    .tvd-menu-item:hover .tvd-tpl-actions {
+      opacity: 1;
+    }
+    .tvd-tpl-icon-btn {
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #868993;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      font-size: 11px;
+    }
+    .tvd-tpl-icon-btn:hover {
+      background: #363a45;
+      color: #f0f3fa;
+    }
+    .tvd-tabs {
+      display: flex;
+      gap: 22px;
+      padding: 0 20px;
+      border-bottom: 1px solid #2b2e38;
+    }
+    .tvd-tab {
+      background: transparent;
+      border: none;
+      color: #787b86;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 2px 10px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tvd-tab:hover { color: #d1d4dc; }
+    .tvd-tab.active { color: #f0f3fa; border-bottom-color: #f0f3fa; }
+    .tvd-modal-body {
+      padding: 18px 20px;
+      max-height: 70vh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .tvd-logo-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: none;
+      border-radius: 9px;
+      background: linear-gradient(145deg, #252525, #181818);
+      color: #f0f3fa;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tvd-logo-btn:hover {
+      background: linear-gradient(145deg, #2e2e2e, #202020);
+    }
+    .tvd-modal-wide {
+      width: 660px;
+      max-width: 95vw;
+    }
+    .tvd-split {
+      display: flex;
+      height: 430px;
+      max-height: 72vh;
+    }
+    .tvd-sidebar {
+      width: 184px;
+      flex-shrink: 0;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(18, 20, 24, 0.55);
+    }
+    .tvd-nav-item {
+      background: transparent;
+      border: none;
+      color: #9598a1;
+      padding: 9px 11px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+    .tvd-nav-item:hover {
+      background: #25272d;
+      color: #f0f3fa;
+    }
+    .tvd-nav-item.active {
+      background: #2c2f36;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .tvd-content {
+      flex: 1;
+      min-width: 0;
+      padding: 16px 22px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .tvd-kbd {
+      background: #24262c;
+      border: 1px solid #383b44;
+      box-shadow: inset 0 -1px 0 #17191e;
+      border-radius: 6px;
+      color: #d1d4dc;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-family: monospace;
+      cursor: pointer;
+      min-width: 98px;
+      text-align: center;
+    }
+    .tvd-kbd:hover {
+      border-color: #5b5f6d;
+      color: #ffffff;
+    }
+    .tvd-kbd.recording {
+      border-color: #2962ff;
+      background: rgba(41, 98, 255, 0.16);
+      color: #6897ff;
+    }
+    .tvd-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 32px;
+    }
+    .tvd-row-label {
+      color: #d1d4dc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 144px;
+      font-size: 13px;
+    }
+    .tvd-row-ctrl {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tvd-input, .tvd-select, .tvd-icon-select {
+      background: #25272d;
+      border: 1px solid #3c3f48;
+      border-radius: 6px;
+      color: #f0f3fa;
+      height: 30px;
+      min-width: 0;
+      padding: 0 9px;
+      font-size: 12px;
+      outline: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tvd-icon-select {
+      cursor: pointer;
+      justify-content: space-between;
+    }
+    .tvd-input:hover, .tvd-select:hover, .tvd-icon-select:hover {
+      border-color: #5b5f6d;
+    }
+    .tvd-input:focus, .tvd-select:focus, .tvd-icon-select:focus {
+      border-color: #2962ff;
+    }
+    .tvd-seg-btn {
+      background: #252525;
+      border: 1px solid #383838;
+      border-radius: 6px;
+      color: #b2b5be;
+      height: 28px;
+      padding: 0 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .tvd-seg-btn:hover { background: #2e2e2e; color: #ffffff; }
+    .tvd-seg-btn.active { background: #363636; border-color: #555; color: #ffffff; }
+    .tvd-swatch-btn {
+      width: 32px;
+      height: 30px;
+      border: 1px solid #3c3f48;
+      border-radius: 7px;
+      background: #25272d;
+      padding: 3px;
+      overflow: hidden;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tvd-swatch-btn .tvd-swatch {
+      border: none;
+      border-radius: 4px;
+      display: block;
+    }
+    .tvd-swatch-btn:hover { border-color: #5b5f6d; }
+    .tvd-modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-top: 1px solid #2a2e39;
+    }
+    .tvd-btn-sec {
+      background: transparent;
+      border: 1px solid #434651;
+      color: #f0f3fa;
+      border-radius: 6px;
+      padding: 7px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tvd-btn-sec:hover { background: #2a2e39; }
+    .tvd-btn-pri {
+      background: #f0f3fa;
+      border: 1px solid #f0f3fa;
+      color: #131722;
+      border-radius: 6px;
+      padding: 7px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tvd-btn-pri:hover { background: #ffffff; }
+    .tvd-checkbox {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1.5px solid #6b707d;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .tvd-checkbox:hover { border-color: #9ba0ad; }
+    .tvd-checkbox:checked {
+      background: #f0f3fa;
+      border-color: #f0f3fa;
+    }
+    .tvd-checkbox:checked::after {
+      content: "";
+      width: 4px;
+      height: 8px;
+      border: solid #14161b;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg) translate(-0.5px, -0.5px);
+    }
+    .tvd-alpha-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      max-width: 185px;
+      height: 10px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background-color: #1f222a;
+      background-image:
+        linear-gradient(to right, rgba(41, 98, 255, 0), var(--tvd-alpha-color, #2962ff)),
+        linear-gradient(45deg, #2d313b 25%, transparent 25%),
+        linear-gradient(-45deg, #2d313b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2d313b 75%),
+        linear-gradient(-45deg, transparent 75%, #2d313b 75%);
+      background-size: 100% 100%, 8px 8px, 8px 8px, 8px 8px, 8px 8px;
+      background-position: 0 0, 0 0, 0 4px, 4px -4px, -4px 0;
+    }
+    .tvd-alpha-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #181a20;
+      border: 2px solid #d1d4dc;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.1s ease;
+    }
+    .tvd-alpha-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+      border-color: #ffffff;
+    }
+    .tvd-help {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.04);
+      color: #868993;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: help;
+      flex-shrink: 0;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .tvd-help:hover {
+      background: rgba(41, 98, 255, 0.2);
+      border-color: #2962ff;
+      color: #f0f3fa;
+    }
+    .tvd-tooltip {
+      position: fixed;
+      z-index: 100040;
+      max-width: 240px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(20, 22, 27, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      color: #d1d4dc;
+      font-size: 11.5px;
+      line-height: 1.4;
+      pointer-events: none;
+      display: none;
+    }
+  `;
+  document.head.appendChild(styleEl);
+
+  function tvIcon(selectors, fallbackPaths, size = 18) {
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      const svg = el ? (el.tagName === "svg" ? el : el.querySelector("svg")) : null;
+      if (svg) {
+        const clone = svg.cloneNode(true);
+        clone.setAttribute("width", String(size));
+        clone.setAttribute("height", String(size));
+        clone.style.display = "block";
+        return clone.outerHTML;
+      }
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${fallbackPaths}</svg>`;
+  }
+
+  const ICONS = {
+    logo: `<svg width="20" height="20" viewBox="0 0 28 28" fill="none"><rect x="2.5" y="2.5" width="23" height="23" rx="6.5" fill="rgba(41,98,255,0.16)" stroke="#2962ff" stroke-width="1.6"/><path d="M7 19.5L11.5 11L16.5 16.5L21.5 8.5" stroke="#f0f3fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.8 8.5H21.5V12.2" stroke="#5b9aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="19.5" r="2" fill="#2962ff" stroke="#f0f3fa" stroke-width="1.2"/><circle cx="11.5" cy="11" r="1.8" fill="#2962ff" stroke="#f0f3fa" stroke-width="1.1"/><circle cx="16.5" cy="16.5" r="1.8" fill="#2962ff" stroke="#f0f3fa" stroke-width="1.1"/></svg>`,
+    drag: `<svg width="13" height="13" viewBox="0 0 28 28" fill="currentColor"><circle cx="11" cy="8" r="1.4"/><circle cx="17" cy="8" r="1.4"/><circle cx="11" cy="14" r="1.4"/><circle cx="17" cy="14" r="1.4"/><circle cx="11" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>`,
+    template: `<svg width="18" height="18" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="5" width="7" height="7" rx="1"/><rect x="16" y="5" width="7" height="7" rx="1"/><rect x="5" y="16" width="7" height="7" rx="1"/><path d="M19.5 16v7M16 19.5h7"/></svg>`,
+    pencil: `<svg width="17" height="17" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M17.5 6.5l4 4-11 11H6.5v-4l11-11z"/></svg>`,
+    bucket: `<svg width="17" height="17" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 5l9 9-7 7-9-9 7-7z"/><path d="M22 18c0 2-1.5 3.5-1.5 3.5S19 20 19 18a1.5 1.5 0 013 0z"/></svg>`,
+    textBtn: `<svg width="17" height="17" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 7h14M14 7v13M10 20h8"/></svg>`,
+    lock: tvIcon(['[data-name="lock-all-drawings"] svg', '[aria-label*="Lock"] svg'], `<rect x="7" y="13" width="14" height="9" rx="1.5"/><path d="M10 13V9a4 4 0 018 0v4"/>`),
+    undo: tvIcon(['[data-name="undo"] svg', '[aria-label*="Undo"] svg'], `<path d="M9 11H5V7"/><path d="M5 11a9 9 0 111.5 9.5"/>`),
+    trash: tvIcon(['[data-name="remove-all-drawings"] svg', '[aria-label*="Remove"] svg'], `<polyline points="6 8 22 8"/><path d="M10 8V5h8v3"/><path d="M8 8l1 14h10l1-14"/>`),
+    star: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.7 12 17.5 6.1 20.7 7.3 14.1 2.5 9.5 9.1 8.6"/></svg>`,
+    settings: `<svg width="18" height="18" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><polygon points="14,4 22.5,9 22.5,19 14,24 5.5,19 5.5,9"/><circle cx="14" cy="14" r="3.2"/></svg>`,
+    clone: `<svg width="16" height="16" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M7 19H6a1.5 1.5 0 01-1.5-1.5V6A1.5 1.5 0 016 4.5h11.5A1.5 1.5 0 0119 6v1"/></svg>`,
+    more: `<svg width="17" height="17" viewBox="0 0 28 28" fill="currentColor"><circle cx="8" cy="14" r="1.4"/><circle cx="14" cy="14" r="1.4"/><circle cx="20" cy="14" r="1.4"/></svg>`,
+    close: `<svg width="15" height="15" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="7" y1="7" x2="21" y2="21"/><line x1="21" y1="7" x2="7" y2="21"/></svg>`,
+  };
+
+  const TOOL_GROUPS = [
+    { key: "grpLines", tools: ["trend", "ray", "infoline", "ext", "trendangle", "hline", "hray", "vline", "cross", "channel", "pitchfork"] },
+    { key: "grpFibGann", tools: ["fibo", "fibext", "fibtime", "gannbox", "gannfan", "cyclic"] },
+    { key: "grpShapes", tools: ["box", "circle", "ellipse", "triangle", "path", "brush", "highlighter", "pattern"] },
+    { key: "grpTrading", tools: ["long", "short", "measure", "daterange", "datepricerange"] },
+    { key: "grpAnnotation", tools: ["text", "callout", "pricelabel", "arrow", "arrowup", "arrowdown", "eraser"] },
+  ];
+
+  function getToolIconSvg(toolId) {
+    const map = {
+      trend: [['[data-name*="TrendLine" i] svg', '[data-name="trend-line"] svg'], `<line x1="6" y1="22" x2="22" y2="6"/><circle cx="6" cy="22" r="2.2"/><circle cx="22" cy="6" r="2.2"/>`],
+      ray: [['[data-name*="Ray" i] svg'], `<circle cx="7" cy="21" r="2.2"/><line x1="8.5" y1="19.5" x2="22" y2="6"/><polyline points="17 6 22 6 22 11"/>`],
+      infoline: [['[data-name*="InfoLine" i] svg'], `<line x1="5" y1="20" x2="23" y2="10"/><rect x="10" y="6" width="8" height="5" rx="1"/>`],
+      ext: [['[data-name*="Extended" i] svg'], `<line x1="4" y1="22" x2="24" y2="6"/><circle cx="10" cy="17.2" r="2"/><circle cx="18" cy="10.8" r="2"/>`],
+      trendangle: [['[data-name*="Angle" i] svg'], `<line x1="5" y1="21" x2="23" y2="21"/><line x1="5" y1="21" x2="20" y2="8"/><path d="M13 21a8 8 0 00-2-5.5"/>`],
+      hline: [['[data-name*="HorzLine" i] svg', '[data-name="horizontal-line"] svg'], `<line x1="4" y1="14" x2="24" y2="14"/><circle cx="14" cy="14" r="2.2"/>`],
+      hray: [['[data-name*="HorzRay" i] svg', '[data-name="horizontal-ray"] svg'], `<circle cx="7" cy="14" r="2.2"/><line x1="9" y1="14" x2="24" y2="14"/>`],
+      vline: [['[data-name*="VertLine" i] svg', '[data-name="vertical-line"] svg'], `<line x1="14" y1="4" x2="14" y2="24"/><circle cx="14" cy="14" r="2.2"/>`],
+      cross: [['[data-name*="CrossLine" i] svg', '[data-name="cross-line"] svg'], `<line x1="4" y1="14" x2="24" y2="14"/><line x1="14" y1="4" x2="14" y2="24"/>`],
+      channel: [['[data-name*="ParallelChannel" i] svg'], `<line x1="5" y1="18" x2="21" y2="6"/><line x1="7" y1="22" x2="23" y2="10"/>`],
+      pitchfork: [['[data-name*="Pitchfork" i] svg'], `<line x1="5" y1="22" x2="18" y2="9"/><line x1="12" y1="7" x2="22" y2="17"/><line x1="10" y1="12" x2="20" y2="22"/>`],
+      fibo: [['[data-name*="FibRetracement" i] svg', '[data-name="fib-retracement"] svg'], `<line x1="5" y1="7" x2="23" y2="7"/><line x1="5" y1="14" x2="23" y2="14"/><line x1="5" y1="21" x2="23" y2="21"/>`],
+      fibext: [['[data-name*="FibExtension" i] svg'], `<line x1="5" y1="8" x2="23" y2="8"/><line x1="5" y1="15" x2="23" y2="15"/><polyline points="5 22 12 12 18 18"/>`],
+      fibtime: [['[data-name*="FibTime" i] svg'], `<line x1="6" y1="5" x2="6" y2="23"/><line x1="12" y1="5" x2="12" y2="23"/><line x1="20" y1="5" x2="20" y2="23"/>`],
+      gannbox: [['[data-name*="Gann" i] svg'], `<rect x="5" y="5" width="18" height="18"/><line x1="5" y1="14" x2="23" y2="14"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="5" y1="5" x2="23" y2="23"/>`],
+      gannfan: [['[data-name*="GannFan" i] svg'], `<line x1="5" y1="22" x2="23" y2="6"/><line x1="5" y1="22" x2="23" y2="14"/><line x1="5" y1="22" x2="15" y2="5"/>`],
+      cyclic: [['[data-name*="Cyclic" i] svg'], `<line x1="7" y1="5" x2="7" y2="23"/><line x1="14" y1="5" x2="14" y2="23"/><line x1="21" y1="5" x2="21" y2="23"/><path d="M7 18a3.5 3.5 0 017 0a3.5 3.5 0 017 0"/>`],
+      box: [['[data-name*="Rectangle" i] svg', '[data-name="rectangle"] svg'], `<rect x="5" y="7" width="18" height="14" rx="1"/>`],
+      circle: [['[data-name*="Circle" i] svg'], `<circle cx="14" cy="14" r="8"/>`],
+      ellipse: [['[data-name*="Ellipse" i] svg'], `<ellipse cx="14" cy="14" rx="9" ry="6"/>`],
+      triangle: [['[data-name*="Triangle" i] svg'], `<polygon points="14,5 23,22 5,22"/>`],
+      path: [['[data-name*="Path" i] svg'], `<polyline points="5 20 11 10 17 16 23 7"/>`],
+      brush: [['[data-name*="Brush" i] svg'], `<path d="M18 5l5 5-10 10H8v-5L18 5z"/>`],
+      highlighter: [['[data-name*="Highlighter" i] svg'], `<path d="M16 5l7 7-9 9H7v-7l9-9z"/><line x1="5" y1="23" x2="23" y2="23"/>`],
+      pattern: [['[data-name*="XABCD" i] svg'], `<polyline points="4 20 9 8 15 17 20 6 24 15"/>`],
+      long: [['[data-name*="LongPosition" i] svg'], `<rect x="5" y="6" width="18" height="9" rx="1"/><rect x="5" y="15" width="18" height="7" rx="1"/>`],
+      short: [['[data-name*="ShortPosition" i] svg'], `<rect x="5" y="6" width="18" height="7" rx="1"/><rect x="5" y="13" width="18" height="9" rx="1"/>`],
+      measure: [['[data-name*="PriceRange" i] svg'], `<line x1="14" y1="5" x2="14" y2="23"/><polyline points="10 9 14 5 18 9"/><polyline points="10 19 14 23 18 19"/>`],
+      daterange: [['[data-name*="DateRange" i] svg'], `<line x1="5" y1="14" x2="23" y2="14"/><polyline points="9 10 5 14 9 18"/><polyline points="19 10 23 14 19 18"/>`],
+      datepricerange: [['[data-name*="DateAndPrice" i] svg'], `<rect x="6" y="6" width="16" height="16" rx="1"/><line x1="6" y1="22" x2="22" y2="6"/>`],
+      text: [['[data-name*="Text" i] svg'], `<path d="M7 7h14M14 7v14M10 21h8"/>`],
+      callout: [['[data-name*="Callout" i] svg'], `<path d="M5 6h18v12H11l-4 4v-4H5z"/>`],
+      pricelabel: [['[data-name*="PriceLabel" i] svg'], `<path d="M5 14l6-6h12v12H11l-6-6z"/><circle cx="11" cy="14" r="1.5"/>`],
+      arrow: [['[data-name*="Arrow" i] svg'], `<line x1="6" y1="22" x2="21" y2="7"/><polyline points="14 7 21 7 21 14"/>`],
+      arrowup: [['[data-name*="ArrowMarkUp" i] svg'], `<line x1="14" y1="22" x2="14" y2="6"/><polyline points="8 12 14 6 20 12"/>`],
+      arrowdown: [['[data-name*="ArrowMarkDown" i] svg'], `<line x1="14" y1="6" x2="14" y2="22"/><polyline points="8 16 14 22 20 16"/>`],
+      eraser: [['[data-name*="Eraser" i] svg'], `<path d="M7 20h14M6 15l7-7 6 6-5 5H9l-3-4z"/>`],
+    };
+    const def = map[toolId];
+    return def ? tvIcon(def[0], def[1], 16) : `<svg width="16" height="16" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="14" cy="14" r="5"/></svg>`;
+  }
+
+  const TOOL_NAMES = {
+    cursor: "Cursor",
+    trend: "Trendline",
+    ray: "Ray",
+    infoline: "Info line",
+    ext: "Extended line",
+    trendangle: "Trend angle",
+    arrow: "Arrow",
+    arrowup: "Arrow mark up",
+    arrowdown: "Arrow mark down",
+    hline: "Horizontal line",
+    hray: "Horizontal ray",
+    vline: "Vertical line",
+    cross: "Crossline",
+    fibo: "Fib retracement",
+    fibext: "Trend-based fib extension",
+    fibtime: "Fib time zone",
+    gannbox: "Gann box",
+    gannfan: "Gann fan",
+    box: "Rectangle",
+    circle: "Circle",
+    ellipse: "Ellipse",
+    triangle: "Triangle",
+    channel: "Parallel channel",
+    pitchfork: "Pitchfork",
+    long: "Long position",
+    short: "Short position",
+    measure: "Price range",
+    daterange: "Date range",
+    datepricerange: "Date and price range",
+    brush: "Brush",
+    highlighter: "Highlighter",
+    path: "Path",
+    pattern: "Pattern",
+    cyclic: "Cyclic lines",
+    text: "Text",
+    callout: "Callout",
+    pricelabel: "Price label",
+    eraser: "Eraser",
+  };
+
+  const TV_PALETTE = [
+    "#ffffff", "#e0e3eb", "#d1d4dc", "#b2b5be", "#9598a1", "#787b86", "#5d606b", "#434651", "#2a2e39", "#000000",
+    "#f23645", "#ff9800", "#ffeb3b", "#4caf50", "#089981", "#00bcd4", "#2962ff", "#673ab7", "#9c27b0", "#e91e63",
+    "#fccbcd", "#ffe0b2", "#fff9c4", "#c8e6c9", "#b2dfdb", "#b2ebf2", "#bbd9fb", "#d1c4e9", "#e1bee7", "#f8bbd0",
+    "#faa1a4", "#ffcc80", "#fff59d", "#a5d6a7", "#80cbc4", "#80deea", "#90bff9", "#b39ddb", "#ce93d8", "#f48fb1",
+    "#f77c80", "#ffb74d", "#fff176", "#81c784", "#4db6ac", "#4dd0e1", "#5b9cf6", "#9575cd", "#ba68c8", "#f06292",
+    "#f7525f", "#ffa726", "#ffee58", "#66bb6a", "#26a69a", "#26c6da", "#3179f5", "#7e57c2", "#ab47bc", "#ec407a",
+    "#b22833", "#f57c00", "#fbc02d", "#388e3c", "#00695c", "#00838f", "#1848cc", "#4527a0", "#6a1b9a", "#ad1457",
+    "#801922", "#e65100", "#f57f17", "#1b5e20", "#004d40", "#006064", "#0c3299", "#311b92", "#4a148c", "#880e4f",
+  ];
+

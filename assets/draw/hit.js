@@ -1,0 +1,282 @@
+  function setLineDash(style) {
+    if (style === "dash") ctx.setLineDash([6, 4]);
+    else if (style === "dot") ctx.setLineDash([2, 3]);
+    else ctx.setLineDash([]);
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  const BOX_HANDLE_TOOLS = new Set(["box", "ellipse", "fibo", "gannbox", "measure", "daterange", "datepricerange"]);
+
+  function getBoxHandleDefs(shape) {
+    const pts = shape.pts.map(toScreenPt);
+    const a = pts[0];
+    const b = pts[1] || a;
+    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+    const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+    return [
+      { key: "nw", x: minX, y: minY, kind: "corner" },
+      { key: "n",  x: midX, y: minY, kind: "edge" },
+      { key: "ne", x: maxX, y: minY, kind: "corner" },
+      { key: "w",  x: minX, y: midY, kind: "edge" },
+      { key: "e",  x: maxX, y: midY, kind: "edge" },
+      { key: "sw", x: minX, y: maxY, kind: "corner" },
+      { key: "s",  x: midX, y: maxY, kind: "edge" },
+      { key: "se", x: maxX, y: maxY, kind: "corner" },
+    ];
+  }
+
+  function hitTestBoxHandle(shape, sx, sy) {
+    if (!BOX_HANDLE_TOOLS.has(shape.tool)) return null;
+    for (const h of getBoxHandleDefs(shape)) {
+      if (Math.hypot(sx - h.x, sy - h.y) <= 8) return h;
+    }
+    return null;
+  }
+
+  function hitTestPoint(shape, sx, sy) {
+    const pts = shape.pts.map(toScreenPt);
+    for (let i = 0; i < pts.length; i++) {
+      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 8) return i;
+    }
+    if (shape.tool === "long" || shape.tool === "short") {
+      const a = pts[0];
+      const b = pts[1] || a;
+      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+      const tpPx = riskPx * (shape.rrRatio || 2);
+      const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
+      if (Math.hypot(sx - a.x, sy - tpY) <= 8) return "tp";
+    }
+    return -1;
+  }
+
+  function hitTest(shape, sx, sy) {
+    const pts = shape.pts.map(toScreenPt);
+    if (!pts.length) return false;
+    const a = pts[0];
+    const b = pts[1] || a;
+    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
+      const minX = Math.min(a.x, b.x) - 6;
+      const maxX = Math.max(a.x, b.x) + 6;
+      const minY = Math.min(a.y, b.y) - 6;
+      const maxY = Math.max(a.y, b.y) + 6;
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (shape.tool === "long" || shape.tool === "short") {
+      const x = Math.min(a.x, b.x);
+      const w = Math.max(Math.abs(b.x - a.x), 40);
+      const riskPx = Math.max(Math.abs(b.y - a.y), 12);
+      const tpPx = riskPx * (shape.rrRatio || 2);
+      const topY = shape.tool === "long" ? a.y - tpPx : a.y - riskPx;
+      const botY = shape.tool === "long" ? a.y + riskPx : a.y + tpPx;
+      return sx >= x - 6 && sx <= x + w + 6 && sy >= topY - 6 && sy <= botY + 6;
+    }
+    if (shape.tool === "hline") return Math.abs(sy - a.y) < 8;
+    if (shape.tool === "hray") return Math.abs(sy - a.y) < 8 && sx >= a.x - 6;
+    if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
+    if (shape.tool === "cross") return Math.abs(sx - a.x) < 8 || Math.abs(sy - a.y) < 8;
+    if (["text", "callout", "pricelabel", "arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
+    if (shape.tool === "ray" || shape.tool === "ext") {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const k = 4000 / len;
+      const p1 = shape.tool === "ext" ? { x: a.x - dx * k, y: a.y - dy * k } : a;
+      const p2 = { x: b.x + dx * k, y: b.y + dy * k };
+      return distToSegment(sx, sy, p1.x, p1.y, p2.x, p2.y) < 8;
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (distToSegment(sx, sy, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) < 8) return true;
+    }
+    return false;
+  }
+
+  function shapeIntersectsBox(shape, minX, maxX, minY, maxY) {
+    const pts = shape.pts.map(toScreenPt);
+    if (!pts.length) return false;
+    const a = pts[0];
+    const b = pts[1] || a;
+    if (shape.tool === "hline") return a.y >= minY && a.y <= maxY;
+    if (shape.tool === "hray") return a.y >= minY && a.y <= maxY && maxX >= a.x;
+    if (shape.tool === "vline") return a.x >= minX && a.x <= maxX;
+    if (shape.tool === "cross") return (a.x >= minX && a.x <= maxX) || (a.y >= minY && a.y <= maxY);
+    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox"].includes(shape.tool)) {
+      const sx1 = Math.min(a.x, b.x), sx2 = Math.max(a.x, b.x);
+      const sy1 = Math.min(a.y, b.y), sy2 = Math.max(a.y, b.y);
+      return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;
+    }
+    if (shape.tool === "long" || shape.tool === "short") {
+      const sx1 = Math.min(a.x, b.x), sx2 = sx1 + Math.max(Math.abs(b.x - a.x), 50);
+      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+      const tpPx = riskPx * (shape.rrRatio || 2);
+      const sy1 = shape.tool === "long" ? a.y - tpPx : a.y - riskPx;
+      const sy2 = shape.tool === "long" ? a.y + riskPx : a.y + tpPx;
+      return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;
+    }
+    for (const p of pts) {
+      if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) return true;
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p1 = pts[i], p2 = pts[i + 1];
+      for (let k = 1; k <= 10; k++) {
+        const t = k / 11;
+        const sx = p1.x + (p2.x - p1.x) * t;
+        const sy = p1.y + (p2.y - p1.y) * t;
+        if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) return true;
+      }
+    }
+    return false;
+  }
+
+  function drawArrowHead(x1, y1, x2, y2, col) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const len = 10;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - len * Math.cos(ang - Math.PI / 6), y2 - len * Math.sin(ang - Math.PI / 6));
+    ctx.lineTo(x2 - len * Math.cos(ang + Math.PI / 6), y2 - len * Math.sin(ang + Math.PI / 6));
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+
+  function getShapeTextLayout(shape, cx, cy, angleRad = 0, pStart = null, pEnd = null, showPlaceholder = false) {
+    const raw = shape.text || (showPlaceholder ? "+ Add text" : "");
+    if (!raw) return null;
+    const hAlign = shape.textAlign || "center";
+    const vAlign = shape.textVAlign || "top";
+    let tx = cx, ty = cy;
+    if (pStart && pEnd) {
+      const leftPt = pStart.x <= pEnd.x ? pStart : pEnd;
+      const rightPt = pStart.x <= pEnd.x ? pEnd : pStart;
+      if (hAlign === "left") { tx = leftPt.x + (rightPt.x - leftPt.x) * 0.06; ty = leftPt.y + (rightPt.y - leftPt.y) * 0.06; }
+      else if (hAlign === "right") { tx = rightPt.x - (rightPt.x - leftPt.x) * 0.06; ty = rightPt.y - (rightPt.y - leftPt.y) * 0.06; }
+      else { tx = (leftPt.x + rightPt.x) / 2; ty = (leftPt.y + rightPt.y) / 2; }
+    }
+    let rot = angleRad || 0;
+    if (rot > Math.PI / 2 || rot < -Math.PI / 2) rot += Math.PI;
+    const fSize = shape.fontSize || 14;
+    const font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${fSize}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
+    ctx.save();
+    ctx.font = font;
+    const lines = String(raw).split("\n");
+    const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width), 20);
+    ctx.restore();
+    const lh = fSize * 1.25;
+    const totalH = lines.length * lh;
+    const yOff = vAlign === "bottom" ? 6 : vAlign === "middle" ? 0 : -6;
+    const boxLeft = hAlign === "left" ? 0 : hAlign === "right" ? -maxW : -maxW / 2;
+    const boxTop = vAlign === "bottom" ? yOff : vAlign === "middle" ? -totalH / 2 : yOff - totalH;
+    return { raw, isPlaceholder: !shape.text, hAlign, vAlign, tx, ty, rot, fSize, font, lines, lh, yOff, boxLeft, boxTop, maxW, totalH };
+  }
+
+  function strokeLineWithTextGap(shape, x1, y1, x2, y2, cx, cy, angleRad, pStart, pEnd, showPlaceholder) {
+    const lay = getShapeTextLayout(shape, cx, cy, angleRad, pStart, pEnd, showPlaceholder);
+    ctx.save();
+    if (lay && lay.vAlign === "middle") {
+      ctx.beginPath();
+      ctx.rect(-5000, -5000, 10000 + chartRect.width, 10000 + chartRect.height);
+      const padX = 8, padY = 4;
+      const cos = Math.cos(lay.rot), sin = Math.sin(lay.rot);
+      const corners = [
+        [lay.boxLeft - padX, lay.boxTop - padY],
+        [lay.boxLeft + lay.maxW + padX, lay.boxTop - padY],
+        [lay.boxLeft + lay.maxW + padX, lay.boxTop + lay.totalH + padY],
+        [lay.boxLeft - padX, lay.boxTop + lay.totalH + padY],
+      ].map(([lx, ly]) => [lay.tx + lx * cos - ly * sin, lay.ty + lx * sin + ly * cos]);
+      ctx.moveTo(corners[0][0], corners[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i][0], corners[i][1]);
+      ctx.closePath();
+      ctx.clip("evenodd");
+    }
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+    if (lay) drawShapeTextLayout(shape, lay);
+  }
+
+  function drawShapeTextLayout(shape, lay) {
+    ctx.save();
+    ctx.translate(lay.tx, lay.ty);
+    if (lay.rot) ctx.rotate(lay.rot);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = lay.isPlaceholder ? 0.65 : 1;
+    ctx.font = lay.font;
+    ctx.fillStyle = shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc";
+    ctx.textAlign = lay.hAlign;
+    ctx.textBaseline = lay.vAlign === "bottom" ? "top" : lay.vAlign === "middle" ? "middle" : "bottom";
+    lay.lines.forEach((line, i) => {
+      const dy = lay.vAlign === "bottom" ? lay.yOff + i * lay.lh : lay.vAlign === "middle" ? (i - (lay.lines.length - 1) / 2) * lay.lh : lay.yOff - (lay.lines.length - 1 - i) * lay.lh;
+      ctx.fillText(line, 0, dy);
+    });
+    ctx.restore();
+  }
+
+  function drawShapeText(shape, cx, cy, angleRad = 0, pStart = null, pEnd = null, showPlaceholder = false) {
+    const lay = getShapeTextLayout(shape, cx, cy, angleRad, pStart, pEnd, showPlaceholder);
+    if (lay) drawShapeTextLayout(shape, lay);
+  }
+
+  function hitTestShapeText(shape, sx, sy) {
+    const pts = shape.pts.map(toScreenPt);
+    if (!pts.length) return false;
+    if (shape.tool === "text" || shape.tool === "callout") return hitTest(shape, sx, sy);
+    const a = pts[0];
+    const b = pts[1] || a;
+    let lay = null;
+    if (shape.tool === "trend" || shape.tool === "infoline") {
+      lay = getShapeTextLayout(shape, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x), a, b, true);
+    } else if (shape.tool === "hline") {
+      lay = getShapeTextLayout(shape, chartRect.width * 0.5, a.y, 0, { x: 0, y: a.y }, { x: chartRect.width, y: a.y }, true);
+    } else if (shape.tool === "hray") {
+      lay = getShapeTextLayout(shape, Math.min(chartRect.width - 60, a.x + 80), a.y, 0, a, { x: chartRect.width, y: a.y }, true);
+    } else if (shape.tool === "vline") {
+      lay = getShapeTextLayout(shape, a.x, chartRect.height * 0.3, -Math.PI / 2, null, null, true);
+    } else if (shape.tool === "box") {
+      const x = shape.extendLeft ? 0 : Math.min(a.x, b.x);
+      const right = shape.extendRight ? chartRect.width : Math.max(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = right - x;
+      const h = Math.abs(b.y - a.y);
+      const hAlign = shape.textAlign || "center";
+      const vAlign = shape.textVAlign || "middle";
+      const boxShape = { ...shape, textAlign: hAlign, textVAlign: vAlign };
+      if (vAlign === "middle") {
+        lay = getShapeTextLayout(boxShape, x + w / 2, y + h / 2, 0, { x, y: y + h / 2 }, { x: right, y: y + h / 2 }, true);
+      } else {
+        const tx = hAlign === "left" ? x + 8 : hAlign === "right" ? right - 8 : x + w / 2;
+        const ty = vAlign === "top" ? y : y + h;
+        lay = getShapeTextLayout(boxShape, tx, ty, 0, null, null, true);
+      }
+    } else if (shape.tool === "circle") {
+      lay = getShapeTextLayout(shape, a.x, a.y, 0, null, null, true);
+    } else if (shape.tool === "ellipse") {
+      lay = getShapeTextLayout(shape, (a.x + b.x) / 2, (a.y + b.y) / 2, 0, null, null, true);
+    } else if (shape.tool === "triangle") {
+      const c = pts[2] || { x: a.x, y: b.y };
+      lay = getShapeTextLayout(shape, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, 0, null, null, true);
+    } else if (shape.tool === "channel") {
+      const dyOff = pts[2] ? pts[2].y - a.y : 50;
+      lay = getShapeTextLayout(shape, (a.x + b.x) / 2, (a.y + b.y) / 2 + dyOff / 2, Math.atan2(b.y - a.y, b.x - a.x), null, null, true);
+    }
+    if (!lay) return false;
+    const dx = sx - lay.tx;
+    const dy = sy - lay.ty;
+    const cos = Math.cos(-lay.rot);
+    const sin = Math.sin(-lay.rot);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    return lx >= lay.boxLeft - 8 && lx <= lay.boxLeft + lay.maxW + 8 && ly >= lay.boxTop - 6 && ly <= lay.boxTop + lay.totalH + 6;
+  }
+
