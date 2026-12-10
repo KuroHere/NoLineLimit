@@ -754,12 +754,13 @@
     try { localStorage.setItem(TEMPLATES_KEY, JSON.stringify(tpls)); } catch {}
   }
 
-  const TEMPLATE_SKIP_KEYS = new Set(["id", "tool", "pts", "points", "text", "name", "locked", "hidden", "tf", "timeframe", "tfMinutes", "ticker"]);
+  const TEMPLATE_SKIP_KEYS = new Set(["id", "tool", "pts", "points", "name", "locked", "hidden", "tf", "timeframe", "tfMinutes", "ticker"]);
 
   function extractTemplateProps(s) {
     const out = {};
     for (const [k, v] of Object.entries(s)) {
       if (TEMPLATE_SKIP_KEYS.has(k) || v === undefined) continue;
+      if (k === "text" && !v) continue;
       out[k] = typeof v === "object" && v !== null ? JSON.parse(JSON.stringify(v)) : v;
     }
     return out;
@@ -769,6 +770,7 @@
     if (!s || !tpl) return;
     for (const [k, v] of Object.entries(tpl)) {
       if (TEMPLATE_SKIP_KEYS.has(k)) continue;
+      if (k === "text" && !v) continue;
       s[k] = typeof v === "object" && v !== null ? JSON.parse(JSON.stringify(v)) : v;
     }
   }

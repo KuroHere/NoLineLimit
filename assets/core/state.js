@@ -260,6 +260,15 @@
       if (typeof obj.showPrices === "boolean") p.showFibPrices = obj.showPrices;
       if (typeof obj.showCoeffs === "boolean") p.showFibLevels = obj.showCoeffs;
       if (typeof obj.reverse === "boolean") p.fibReverse = obj.reverse;
+      if (typeof obj.extendLines === "boolean") p.extendRight = obj.extendLines;
+      if (typeof obj.extendLinesLeft === "boolean") p.extendLeft = obj.extendLinesLeft;
+      if (obj.horzLabelsAlign) p.fibLabelAlign = obj.horzLabelsAlign;
+      if (obj.trendline && typeof obj.trendline === "object") {
+        if (typeof obj.trendline.visible === "boolean") p.showFibTrendline = obj.trendline.visible;
+        if (obj.trendline.color) p.fibTrendColor = obj.trendline.color;
+        const ts = mapTvLineStyle(obj.trendline.linestyle);
+        if (ts) p.fibTrendStyle = ts;
+      }
       const lvls = [];
       const cols = {};
       for (let i = 1; i <= 24; i++) {
