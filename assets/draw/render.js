@@ -571,8 +571,9 @@
       }
 
       case "gannbox": {
-        const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
-        const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+        const x1 = a.x, x2 = b.x;
+        const yStart = shape.gannReverse ? a.y : b.y;
+        const yEnd = shape.gannReverse ? b.y : a.y;
         const defLvls = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
         const pLvls = (shape.gannPriceLevels || defLvls).slice().sort((m, n) => m - n);
         const tLvls = (shape.gannTimeLevels || defLvls).slice().sort((m, n) => m - n);
@@ -583,14 +584,12 @@
         if (shape.gannPriceBg !== false && pBgOp > 0 && pLvls.length >= 2) {
           for (let i = 0; i < pLvls.length - 1; i++) {
             const l0 = pLvls[i], l1 = pLvls[i + 1];
-            const t0 = shape.gannReverse ? 1 - l0 : l0;
-            const t1 = shape.gannReverse ? 1 - l1 : l1;
-            const py0 = y1 + t0 * (y2 - y1);
-            const py1 = y1 + t1 * (y2 - y1);
-            const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && shape.gannPriceColors[String(l0)]) || col);
+            const py0 = yStart + l0 * (yEnd - yStart);
+            const py1 = yStart + l1 * (yEnd - yStart);
+            const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && (shape.gannPriceColors[String(l1)] || shape.gannPriceColors[String(l0)])) || col);
             ctx.fillStyle = lc;
             ctx.globalAlpha = pBgOp;
-            ctx.fillRect(x1, Math.min(py0, py1), x2 - x1, Math.abs(py1 - py0));
+            ctx.fillRect(Math.min(x1, x2), Math.min(py0, py1), Math.abs(x2 - x1), Math.abs(py1 - py0));
           }
         }
         if (shape.gannTimeBg && tBgOp > 0 && tLvls.length >= 2) {
@@ -598,32 +597,33 @@
             const l0 = tLvls[i], l1 = tLvls[i + 1];
             const px0 = x1 + l0 * (x2 - x1);
             const px1 = x1 + l1 * (x2 - x1);
-            const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && shape.gannTimeColors[String(l0)]) || col);
+            const lc = shape.gannOneColor ? oneCol : ((shape.gannTimeColors && (shape.gannTimeColors[String(l1)] || shape.gannTimeColors[String(l0)])) || col);
             ctx.fillStyle = lc;
             ctx.globalAlpha = tBgOp;
-            ctx.fillRect(px0, y1, px1 - px0, y2 - y1);
+            ctx.fillRect(Math.min(px0, px1), Math.min(yStart, yEnd), Math.abs(px1 - px0), Math.abs(yEnd - yStart));
           }
         }
 
         ctx.globalAlpha = lineOp;
         ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+        const xMin = Math.min(x1, x2), xMax = Math.max(x1, x2);
+        const yMin = Math.min(yStart, yEnd), yMax = Math.max(yStart, yEnd);
         for (const l of pLvls) {
-          const t = shape.gannReverse ? 1 - l : l;
-          const gy = y1 + t * (y2 - y1);
+          const gy = yStart + l * (yEnd - yStart);
           const lc = shape.gannOneColor ? oneCol : ((shape.gannPriceColors && shape.gannPriceColors[String(l)]) || col);
           ctx.strokeStyle = lc;
           ctx.fillStyle = lc;
           ctx.beginPath();
-          ctx.moveTo(x1, gy);
-          ctx.lineTo(x2, gy);
+          ctx.moveTo(xMin, gy);
+          ctx.lineTo(xMax, gy);
           ctx.stroke();
           if (shape.gannLeftLabels) {
             ctx.textAlign = "right";
-            ctx.fillText(String(l), x1 - 6, gy + 4);
+            ctx.fillText(String(l), xMin - 6, gy + 4);
           }
           if (shape.gannRightLabels !== false) {
             ctx.textAlign = "left";
-            ctx.fillText(String(l), x2 + 6, gy + 4);
+            ctx.fillText(String(l), xMax + 6, gy + 4);
           }
         }
         for (const l of tLvls) {
@@ -632,21 +632,21 @@
           ctx.strokeStyle = lc;
           ctx.fillStyle = lc;
           ctx.beginPath();
-          ctx.moveTo(gx, y1);
-          ctx.lineTo(gx, y2);
+          ctx.moveTo(gx, yMin);
+          ctx.lineTo(gx, yMax);
           ctx.stroke();
           ctx.textAlign = "center";
-          if (shape.gannTopLabels) ctx.fillText(String(l), gx, y1 - 6);
-          if (shape.gannBottomLabels !== false) ctx.fillText(String(l), gx, y2 + 14);
+          if (shape.gannTopLabels) ctx.fillText(String(l), gx, yMin - 6);
+          if (shape.gannBottomLabels !== false) ctx.fillText(String(l), gx, yMax + 14);
         }
         ctx.textAlign = "start";
         if (shape.gannAngles !== false) {
           ctx.strokeStyle = shape.gannOneColor ? oneCol : (shape.gannAnglesColor || col);
           ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.moveTo(x1, y2);
-          ctx.lineTo(x2, y1);
+          ctx.moveTo(x1, yStart);
+          ctx.lineTo(x2, yEnd);
+          ctx.moveTo(x1, yEnd);
+          ctx.lineTo(x2, yStart);
           ctx.stroke();
         }
         break;
