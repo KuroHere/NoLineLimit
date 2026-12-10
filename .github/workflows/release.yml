@@ -2,18 +2,24 @@ name: Build Multi-Platform NoLineLimit
 
 on:
   push:
+    branches:
+      - "main"
     tags:
       - "v*"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact: NoLineLimit-windows-x86_64.exe
+            artifact: NoLineLimit.exe
             bin: NoLineLimit.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -56,3 +62,20 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}"
+          gh release upload "$TAG" dist/* --clobber

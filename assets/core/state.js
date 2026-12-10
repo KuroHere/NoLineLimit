@@ -192,12 +192,16 @@
     if (obj.backgroundColor || obj.fillColor) p.fillColor = obj.backgroundColor || obj.fillColor;
     if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
     if (obj.fillBackground === false) p.fillOpacity = 0;
+    if (obj.showBorder === false) p.lineOpacity = 0;
     if (typeof obj.linewidth === "number") p.lineWidth = Math.max(1, Math.min(4, obj.linewidth));
     if (obj.linestyle === 1 || obj.linestyle === 2) p.lineStyle = obj.linestyle === 1 ? "dot" : "dash";
     else if (obj.linestyle === 0) p.lineStyle = "solid";
     if (typeof obj.extendLeft === "boolean") p.extendLeft = obj.extendLeft;
     if (typeof obj.extendRight === "boolean") p.extendRight = obj.extendRight;
     if (typeof obj.showMidline === "boolean") p.showMidline = obj.showMidline;
+    if (typeof obj.middleLine === "boolean") p.showMidline = obj.middleLine;
+    if (obj.midlineColor) p.midlineColor = obj.midlineColor;
+    if (typeof obj.midlineWidth === "number") p.midlineWidth = obj.midlineWidth;
     if (typeof obj.fontsize === "number") p.fontSize = obj.fontsize;
     if (typeof obj.bold === "boolean") p.boldText = obj.bold;
     if (typeof obj.italic === "boolean") p.italicText = obj.italic;
@@ -222,6 +226,78 @@
     }
     return Object.keys(p).length ? p : null;
   }
+
+  function saveCloudTemplate(toolId, name, content) {
+    if (!toolId || !name || !content || typeof content !== "object") return false;
+    const mapped = tvPropsToOverlayProps(content, toolId);
+    if (!mapped) return false;
+    let existing = {};
+    try {
+      existing = JSON.parse(localStorage.getItem("tv_draw_templates_v1") || "{}");
+    } catch {}
+    if (!existing[toolId]) existing[toolId] = {};
+    existing[toolId][name] = mapped;
+    try {
+      localStorage.setItem("tv_draw_templates_v1", JSON.stringify(existing));
+    } catch {}
+    return true;
+  }
+
+  (function installTvCloudTemplateHook() {
+    if (window.__nllFetchHooked || typeof window.fetch !== "function") return;
+    window.__nllFetchHooked = true;
+    const origFetch = window.fetch.bind(window);
+    const fetchedKeys = new Set();
+    window.fetch = function (input, init) {
+      const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
+      const p = origFetch(input, init);
+      if (reqUrl.includes("drawing_templates")) {
+        p.then((resp) => {
+          if (!resp || !resp.ok) return;
+          const clone = resp.clone();
+          clone.json().then((data) => {
+            try {
+              const u = new URL(reqUrl, location.origin);
+              const tvTool = u.searchParams.get("tool") || "";
+              const tplName = u.searchParams.get("name") || "";
+              const toolId = mapTvToolId(tvTool);
+              if (!toolId) return;
+              const payload = data && data.data !== undefined ? data.data : data;
+              if (tplName && payload && typeof payload === "object" && !Array.isArray(payload)) {
+                let parsedContent = payload.content || payload;
+                if (typeof parsedContent === "string") {
+                  try { parsedContent = JSON.parse(parsedContent); } catch {}
+                }
+                saveCloudTemplate(toolId, tplName, parsedContent);
+              } else if (Array.isArray(payload)) {
+                for (const item of payload) {
+                  const name = typeof item === "string" ? item : item && item.name;
+                  if (!name) continue;
+                  const cacheKey = `${toolId}::${name}`;
+                  if (fetchedKeys.has(cacheKey)) continue;
+                  fetchedKeys.add(cacheKey);
+                  const itemUrl = new URL(u.toString());
+                  itemUrl.searchParams.set("name", name);
+                  origFetch(itemUrl.toString(), { credentials: "include" })
+                    .then((r) => (r && r.ok ? r.json() : null))
+                    .then((d) => {
+                      const inner = d && d.data !== undefined ? d.data : d;
+                      let c = inner && inner.content ? inner.content : inner;
+                      if (typeof c === "string") {
+                        try { c = JSON.parse(c); } catch {}
+                      }
+                      saveCloudTemplate(toolId, name, c);
+                    })
+                    .catch(() => {});
+                }
+              }
+            } catch {}
+          }).catch(() => {});
+        }).catch(() => {});
+      }
+      return p;
+    };
+  })();
 
   function syncTvTemplates() {
     let added = 0;
