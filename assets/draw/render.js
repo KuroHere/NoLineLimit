@@ -1169,22 +1169,247 @@
         const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
         const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
         const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
+        const sweep = Math.atan2(Math.sin(ang2 - ang1), Math.cos(ang2 - ang1));
+        const ccw = sweep < 0;
         if (shape.showFill !== false && fillOp > 0) {
           ctx.save();
           ctx.fillStyle = fillCol;
           ctx.globalAlpha = fillOp;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
-          ctx.arc(a.x, a.y, r, ang1, ang2);
+          ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
         }
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
-        ctx.arc(a.x, a.y, r, ang1, ang2);
+        ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
         ctx.closePath();
         ctx.stroke();
+        if (isSelected || isHovered || isDrafting) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.globalAlpha = 0.55;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case "forecast": {
+        const cp = { x: b.x, y: a.y };
+        ctx.save();
+        ctx.strokeStyle = col || "#2962ff";
+        ctx.lineWidth = shape.lineWidth || 2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cp.x, cp.y, b.x, b.y);
+        ctx.stroke();
+
+        const p0 = shape.pts[0]?.price;
+        const p1 = shape.pts[1]?.price;
+        const t0 = shape.pts[0]?.time;
+        const t1 = shape.pts[1]?.time;
+        const fmtDt = (sec) => {
+          if (sec == null || !Number.isFinite(sec)) return "";
+          const d = new Date(sec * 1000);
+          const pad = (n) => String(n).padStart(2, "0");
+          return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+        };
+        const fmtDur = (s0, s1) => {
+          if (s0 == null || s1 == null) return "";
+          const mins = Math.max(0, Math.round(Math.abs(s1 - s0) / 60));
+          const days = Math.floor(mins / 1440);
+          const hrs = Math.floor((mins % 1440) / 60);
+          const rem = mins % 60;
+          if (days > 0) return `${days}d ${hrs}h`;
+          if (hrs > 0) return `${hrs}h ${rem}m`;
+          return `${rem}m`;
+        };
+        const fmtP = (v) => (v != null && Number.isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : "0.00");
+
+        const badgeBg = col || "#2962ff";
+        ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const sLine1 = fmtP(p0);
+        const sLine2 = fmtDt(t0);
+        const sw = Math.max(ctx.measureText(sLine1).width, ctx.measureText(sLine2).width) + 14;
+        const sh = sLine2 ? 32 : 20;
+        const sx0 = a.x - 6;
+        const sy0 = a.y - sh - 10;
+        ctx.fillStyle = badgeBg;
+        ctx.beginPath();
+        ctx.roundRect(sx0, sy0, sw, sh, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(sLine1, sx0 + 7, sy0 + 13);
+        if (sLine2) {
+          ctx.font = "500 10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+          ctx.fillText(sLine2, sx0 + 7, sy0 + 26);
+        }
+
+        const diff = p0 != null && p1 != null ? p1 - p0 : 0;
+        const pct = p0 ? (diff / p0) * 100 : 0;
+        const dur = fmtDur(t0, t1);
+        const tLine1 = `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)${dur ? " in " + dur : ""}`;
+        const tLine2 = `${fmtP(p1)}${t1 != null ? "  " + fmtDt(t1) : ""}`;
+        ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const w1 = ctx.measureText(tLine1).width;
+        ctx.font = "500 10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const w2 = ctx.measureText(tLine2).width;
+        const tw = Math.max(w1, w2) + 16;
+        const th = 34;
+        const tx0 = b.x - tw / 2;
+        const ty0 = b.y + 10;
+        ctx.fillStyle = badgeBg;
+        ctx.beginPath();
+        ctx.roundRect(tx0, ty0, tw, th, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        ctx.fillText(tLine1, tx0 + 8, ty0 + 14);
+        ctx.font = "500 10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        ctx.fillText(tLine2, tx0 + 8, ty0 + 28);
+
+        let statusText = "IN PROGRESS";
+        let statusCol = "#787b86";
+        const tv = frameTv || tvChart();
+        if (tv && p0 != null && p1 != null && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+          const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
+          const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
+          const bars = tv.series.bars();
+          const lastIdx = bars.lastIndex();
+          const loIdx = Math.min(i0, i1);
+          const hiIdx = Math.max(i0, i1);
+          const bullish = p1 >= p0;
+          let hitTarget = false;
+          if (Number.isFinite(loIdx) && Number.isFinite(hiIdx) && Number.isFinite(lastIdx)) {
+            const checkEnd = Math.min(hiIdx, lastIdx);
+            for (let idx = loIdx + 1; idx <= checkEnd; idx++) {
+              const bar = bars.valueAt(idx);
+              if (!bar || typeof bar[2] !== "number" || typeof bar[3] !== "number") continue;
+              if (bullish ? bar[2] >= p1 : bar[3] <= p1) {
+                hitTarget = true;
+                break;
+              }
+            }
+            if (hitTarget) {
+              statusText = "SUCCESS";
+              statusCol = "#089981";
+            } else if (lastIdx >= hiIdx) {
+              statusText = "FAILURE";
+              statusCol = "#f23645";
+            }
+          }
+        }
+        ctx.fillStyle = statusCol;
+        ctx.beginPath();
+        ctx.roundRect(tx0, ty0 + th + 3, tw, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        const stW = ctx.measureText(statusText).width;
+        ctx.fillText(statusText, tx0 + (tw - stW) / 2, ty0 + th + 15.5);
+        ctx.restore();
+        break;
+      }
+
+      case "frvp": {
+        const tv = frameTv || tvChart();
+        const x = Math.min(a.x, b.x);
+        const w = Math.max(12, Math.abs(b.x - a.x));
+        const yTop = Math.min(a.y, b.y);
+        const yBot = Math.max(a.y, b.y);
+        let drawn = false;
+        if (tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+          const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
+          const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
+          const sIdx = Math.min(i0, i1);
+          const eIdx = Math.max(i0, i1);
+          const bars = tv.series.bars();
+          const rangeBars = [];
+          let minP = Infinity;
+          let maxP = -Infinity;
+          for (let idx = sIdx; idx <= Math.min(eIdx, sIdx + 1500); idx++) {
+            const bar = bars.valueAt(idx);
+            if (!bar || typeof bar[2] !== "number" || typeof bar[3] !== "number") continue;
+            if (bar[3] < minP) minP = bar[3];
+            if (bar[2] > maxP) maxP = bar[2];
+            rangeBars.push(bar);
+          }
+          if (rangeBars.length && maxP > minP) {
+            const bins = 28;
+            const upVol = new Array(bins).fill(0);
+            const dnVol = new Array(bins).fill(0);
+            const span = maxP - minP;
+            for (const bar of rangeBars) {
+              const mid = (bar[2] + bar[3]) / 2;
+              const bi = Math.max(0, Math.min(bins - 1, Math.floor(((mid - minP) / span) * bins)));
+              const vol = typeof bar[5] === "number" && bar[5] > 0 ? bar[5] : 1;
+              if (bar[4] >= bar[1]) upVol[bi] += vol;
+              else dnVol[bi] += vol;
+            }
+            let maxVol = 0;
+            let pocIdx = 0;
+            for (let i = 0; i < bins; i++) {
+              const tot = upVol[i] + dnVol[i];
+              if (tot > maxVol) {
+                maxVol = tot;
+                pocIdx = i;
+              }
+            }
+            if (maxVol > 0) {
+              const maxBarW = w * 0.65;
+              const pTopY = tv.ps.priceToCoordinate(maxP, tv.fv);
+              const pBotY = tv.ps.priceToCoordinate(minP, tv.fv);
+              const rowH = Math.max(2, Math.abs(pBotY - pTopY) / bins);
+              ctx.save();
+              for (let i = 0; i < bins; i++) {
+                const pLow = minP + (i / bins) * span;
+                const pHigh = minP + ((i + 1) / bins) * span;
+                const ry1 = tv.ps.priceToCoordinate(pHigh, tv.fv);
+                const ry2 = tv.ps.priceToCoordinate(pLow, tv.fv);
+                const y0 = Math.min(ry1, ry2);
+                const h0 = Math.max(1.5, Math.abs(ry2 - ry1) - 1);
+                const uW = (upVol[i] / maxVol) * maxBarW;
+                const dW = (dnVol[i] / maxVol) * maxBarW;
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = "#2962ff";
+                ctx.fillRect(x, y0, uW, h0);
+                ctx.fillStyle = "#ff9800";
+                ctx.fillRect(x + uW, y0, dW, h0);
+              }
+              const pocP = minP + ((pocIdx + 0.5) / bins) * span;
+              const pocY = tv.ps.priceToCoordinate(pocP, tv.fv);
+              if (Number.isFinite(pocY)) {
+                ctx.globalAlpha = 0.9;
+                ctx.strokeStyle = "#f23645";
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(x, pocY);
+                ctx.lineTo(x + w, pocY);
+                ctx.stroke();
+              }
+              ctx.globalAlpha = isSelected || isHovered ? 0.6 : 0.25;
+              ctx.strokeStyle = col || "#787b86";
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 4]);
+              ctx.strokeRect(x, Math.min(pTopY, pBotY), w, Math.max(rowH, Math.abs(pBotY - pTopY)));
+              ctx.restore();
+              drawn = true;
+            }
+          }
+        }
+        if (!drawn) {
+          ctx.save();
+          ctx.globalAlpha = 0.35;
+          ctx.strokeStyle = col;
+          ctx.strokeRect(x, yTop, w, Math.max(16, yBot - yTop));
+          ctx.restore();
+        }
         break;
       }
 
@@ -1238,54 +1463,159 @@
         break;
       }
 
-      case "barspattern":
-      case "ghostfeed": {
+      case "barspattern": {
         const tv = frameTv || tvChart();
-        const c = pts[2] || b;
-        const candles = [];
-        if (shape.tool === "barspattern" && tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+        shape._bpBounds = null;
+        let barsList = !isDrafting && Array.isArray(shape.patternBars) && shape.patternBars.length ? shape.patternBars : null;
+        if (!barsList && tv && Number.isFinite(a.x) && Number.isFinite(b.x)) {
           const i0 = Math.round(tv.ts.coordinateToFloatIndex(a.x));
           const i1 = Math.round(tv.ts.coordinateToFloatIndex(b.x));
-          const sIdx = Math.min(i0, i1), eIdx = Math.max(i0, i1);
+          const sIdx = Math.min(i0, i1);
+          const eIdx = Math.max(i0, i1);
           const baseBar = tv.series.bars().valueAt(sIdx);
           if (baseBar && typeof baseBar[1] === "number") {
             const baseP = baseBar[1];
-            const baseX = tv.ts.indexToCoordinate(sIdx);
-            const anchorY = c.y;
-            const anchorX = pts[2] ? c.x : b.x + 20;
-            for (let idx = sIdx; idx <= Math.min(eIdx, sIdx + 120); idx++) {
+            const captured = [];
+            for (let idx = sIdx; idx <= Math.min(eIdx, sIdx + 250); idx++) {
               const bar = tv.series.bars().valueAt(idx);
-              const bx = tv.ts.indexToCoordinate(idx);
-              if (!bar || !Number.isFinite(bx) || typeof bar[1] !== "number") continue;
-              const dyO = tv.ps.priceToCoordinate(bar[1], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
-              const dyH = tv.ps.priceToCoordinate(bar[2], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
-              const dyL = tv.ps.priceToCoordinate(bar[3], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
-              const dyC = tv.ps.priceToCoordinate(bar[4], tv.fv) - tv.ps.priceToCoordinate(baseP, tv.fv);
-              candles.push({ x: anchorX + (bx - baseX), o: anchorY + dyO, h: anchorY + dyH, l: anchorY + dyL, c: anchorY + dyC });
+              if (!bar || typeof bar[1] !== "number") continue;
+              captured.push({
+                dIdx: idx - sIdx,
+                dO: bar[1] - baseP,
+                dH: bar[2] - baseP,
+                dL: bar[3] - baseP,
+                dC: bar[4] - baseP,
+              });
             }
-          }
-        } else {
-          const steps = 16;
-          const stepX = (b.x - a.x) / steps;
-          const stepY = (b.y - a.y) / steps;
-          for (let i = 0; i <= steps; i++) {
-            const cx = a.x + stepX * i;
-            const cy = a.y + stepY * i + Math.sin(i * 1.1) * 10;
-            const dir = i % 3 === 0 ? -1 : 1;
-            candles.push({ x: cx, o: cy - dir * 5, h: cy - 11, l: cy + 11, c: cy + dir * 5 });
+            barsList = captured;
+            if (!isDrafting && captured.length) shape.patternBars = captured;
           }
         }
-        ctx.save();
-        ctx.globalAlpha = lineOp * 0.72;
-        for (const k of candles) {
-          const up = k.c <= k.o;
-          ctx.strokeStyle = up ? "#26a69a" : "#ef5350";
-          ctx.fillStyle = up ? "#26a69a" : "#ef5350";
+        if (barsList && barsList.length && tv && Number.isFinite(a.x)) {
+          const leftPt = a.x <= b.x ? shape.pts[0] : (shape.pts[1] || shape.pts[0]);
+          const leftScreen = a.x <= b.x ? a : b;
+          const anchorIdx = Math.round(tv.ts.coordinateToFloatIndex(leftScreen.x));
+          const anchorP = leftPt?.price ?? 0;
+          const sign = shape.mirrored ? -1 : 1;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          ctx.save();
+          ctx.globalAlpha = lineOp * 0.72;
+          const barW = Math.max(2, Math.min(8, Math.abs((tv.ts.indexToCoordinate(anchorIdx + 1) || leftScreen.x + 6) - (tv.ts.indexToCoordinate(anchorIdx) || leftScreen.x)) * 0.6));
+          for (const pb of barsList) {
+            const bx = tv.ts.indexToCoordinate(anchorIdx + pb.dIdx);
+            const o = tv.ps.priceToCoordinate(anchorP + sign * pb.dO, tv.fv);
+            const h = tv.ps.priceToCoordinate(anchorP + sign * pb.dH, tv.fv);
+            const l = tv.ps.priceToCoordinate(anchorP + sign * pb.dL, tv.fv);
+            const c = tv.ps.priceToCoordinate(anchorP + sign * pb.dC, tv.fv);
+            if (![bx, o, h, l, c].every(Number.isFinite)) continue;
+            const hi = Math.min(h, l);
+            const lo = Math.max(h, l);
+            if (bx < minX) minX = bx;
+            if (bx > maxX) maxX = bx;
+            if (hi < minY) minY = hi;
+            if (lo > maxY) maxY = lo;
+            const up = c <= o;
+            ctx.strokeStyle = up ? "#26a69a" : "#ef5350";
+            ctx.fillStyle = up ? "#26a69a" : "#ef5350";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(bx, hi);
+            ctx.lineTo(bx, lo);
+            ctx.stroke();
+            ctx.fillRect(bx - barW / 2, Math.min(o, c), barW, Math.max(1.5, Math.abs(c - o)));
+          }
+          if (Number.isFinite(minX)) {
+            shape._bpBounds = { minX, maxX, minY, maxY };
+            if (isSelected || isHovered || isDrafting) {
+              ctx.globalAlpha = 0.4;
+              ctx.strokeStyle = col || "#2962ff";
+              ctx.setLineDash([4, 4]);
+              ctx.strokeRect(minX - 4, minY - 4, Math.max(8, maxX - minX + 8), Math.max(8, maxY - minY + 8));
+            }
+          }
+          ctx.restore();
+        }
+        break;
+      }
+
+      case "ghostfeed": {
+        const tv = frameTv || tvChart();
+        if (isSelected || isHovered || isDrafting) {
+          ctx.save();
+          ctx.globalAlpha = 0.45;
+          ctx.strokeStyle = col || "#787b86";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
           ctx.beginPath();
-          ctx.moveTo(k.x, k.h);
-          ctx.lineTo(k.x, k.l);
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
           ctx.stroke();
-          ctx.fillRect(k.x - 2.5, Math.min(k.o, k.c), 5, Math.max(1.5, Math.abs(k.c - k.o)));
+          ctx.restore();
+        }
+        let seed = 2166136261;
+        const idStr = String(shape.id || "gf");
+        for (let k = 0; k < idStr.length; k++) {
+          seed ^= idStr.charCodeAt(k);
+          seed = Math.imul(seed, 16777619);
+        }
+        const nextRand = () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        const avgH = shape.ghostAvgHeight ?? 14;
+        const variance = (shape.ghostVariance ?? 50) / 100;
+        ctx.save();
+        ctx.globalAlpha = lineOp * 0.65;
+        let walkY = pts[0].y;
+        for (let seg = 0; seg < pts.length - 1; seg++) {
+          const p0 = pts[seg];
+          const p1 = pts[seg + 1];
+          let stepsList = [];
+          if (tv && Number.isFinite(p0.x) && Number.isFinite(p1.x)) {
+            const i0 = Math.round(tv.ts.coordinateToFloatIndex(p0.x));
+            const i1 = Math.round(tv.ts.coordinateToFloatIndex(p1.x));
+            const span = Math.abs(i1 - i0);
+            if (span >= 1) {
+              const count = Math.min(span, 300);
+              const dir = i1 >= i0 ? 1 : -1;
+              for (let s = 0; s <= count; s++) {
+                const idx = i0 + dir * s;
+                const bx = tv.ts.indexToCoordinate(idx);
+                if (Number.isFinite(bx)) stepsList.push({ x: bx, t: s / count });
+              }
+            }
+          }
+          if (!stepsList.length) {
+            const dx = p1.x - p0.x;
+            const count = Math.max(1, Math.min(180, Math.round(Math.abs(dx) / 8)));
+            for (let s = 0; s <= count; s++) {
+              stepsList.push({ x: p0.x + (dx * s) / count, t: s / count });
+            }
+          }
+          const barW = stepsList.length >= 2
+            ? Math.max(2, Math.min(7, Math.abs(stepsList[1].x - stepsList[0].x) * 0.62))
+            : 4;
+          for (let s = 0; s < stepsList.length; s++) {
+            const st = stepsList[s];
+            const yTrend = p0.y + (p1.y - p0.y) * st.t;
+            const open = walkY;
+            const pull = (yTrend - open) * (0.28 + st.t * 0.22);
+            const jitter = (nextRand() - 0.5) * avgH * (0.6 + variance * 1.4);
+            const close = s === stepsList.length - 1 ? p1.y : open + pull + jitter;
+            const wickUp = (0.15 + nextRand() * 0.65) * avgH * (0.4 + variance * 0.8);
+            const wickDn = (0.15 + nextRand() * 0.65) * avgH * (0.4 + variance * 0.8);
+            const hi = Math.min(open, close) - wickUp;
+            const lo = Math.max(open, close) + wickDn;
+            const up = close <= open;
+            ctx.strokeStyle = up ? "#26a69a" : "#ef5350";
+            ctx.fillStyle = up ? "#26a69a" : "#ef5350";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(st.x, hi);
+            ctx.lineTo(st.x, lo);
+            ctx.stroke();
+            ctx.fillRect(st.x - barW / 2, Math.min(open, close), barW, Math.max(1.5, Math.abs(close - open)));
+            walkY = close;
+          }
         }
         ctx.restore();
         break;

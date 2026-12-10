@@ -431,6 +431,8 @@
       anchoredvwap: "LineToolAnchoredVWAP",
       barspattern: "LineToolBarsPattern",
       ghostfeed: "LineToolGhostFeed",
+      forecast: "LineToolForecast",
+      frvp: "LineToolFixedRangeVolumeProfile",
       box: "LineToolRectangle",
       channel: "LineToolParallelChannel",
       flatchannel: "LineToolFlatBottom",
@@ -874,6 +876,8 @@
     if (s.includes("anchoredvwap")) return "anchoredvwap";
     if (s.includes("barspattern")) return "barspattern";
     if (s.includes("ghostfeed")) return "ghostfeed";
+    if (s.includes("forecast")) return "forecast";
+    if (s.includes("fixedrangevolumeprofile") || s.includes("volumeprofile")) return "frvp";
     if (s.includes("elliott") || s.includes("pattern")) return "pattern";
     if (s.includes("longposition") || s.includes("riskrewardlong")) return "long";
     if (s.includes("shortposition") || s.includes("riskrewardshort")) return "short";

@@ -618,7 +618,7 @@
     { key: "grpLines", tools: ["trend", "ray", "infoline", "ext", "trendangle", "hline", "hray", "vline", "cross", "channel", "flatchannel", "disjointchannel", "regression", "pitchfork", "schiff", "modschiff", "inside"] },
     { key: "grpFibGann", tools: ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibspiral", "fibwedge", "fibtimeext", "pitchfan", "fibtime", "gannbox", "gannfan", "cyclic", "timecycles", "sineline"] },
     { key: "grpShapes", tools: ["box", "circle", "ellipse", "triangle", "sector", "path", "brush", "highlighter", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz"] },
-    { key: "grpTrading", tools: ["long", "short", "anchoredvwap", "barspattern", "ghostfeed", "measure", "daterange", "datepricerange"] },
+    { key: "grpTrading", tools: ["long", "short", "forecast", "anchoredvwap", "frvp", "barspattern", "ghostfeed", "measure", "daterange", "datepricerange"] },
     { key: "grpAnnotation", tools: ["text", "callout", "pricelabel", "arrow", "arrowup", "arrowdown", "eraser"] },
   ];
 
@@ -681,6 +681,8 @@
       pattern: [['[data-name*="XABCD" i] svg', '[aria-label*="XABCD" i] svg'], `<polyline points="5 19 9.5 8 14.5 17 19.5 6 23.5 15"/><circle cx="5" cy="19" r="1.6" fill="#181a20"/><circle cx="9.5" cy="8" r="1.6" fill="#181a20"/><circle cx="14.5" cy="17" r="1.6" fill="#181a20"/><circle cx="19.5" cy="6" r="1.6" fill="#181a20"/>`],
       long: [['[data-name*="RiskRewardLong" i] svg', '[aria-label*="Long position" i] svg'], `<line x1="5.5" y1="7" x2="22.5" y2="7"/><line x1="5.5" y1="14" x2="22.5" y2="14"/><line x1="5.5" y1="21" x2="22.5" y2="21"/><circle cx="5.5" cy="7" r="1.8" fill="#181a20"/><circle cx="5.5" cy="21" r="1.8" fill="#181a20"/><path d="M12.5 10.5v5.5h3" stroke-width="1.4"/>`],
       short: [['[data-name*="RiskRewardShort" i] svg', '[aria-label*="Short position" i] svg'], `<line x1="5.5" y1="7" x2="22.5" y2="7"/><line x1="5.5" y1="14" x2="22.5" y2="14"/><line x1="5.5" y1="21" x2="22.5" y2="21"/><circle cx="5.5" cy="7" r="1.8" fill="#181a20"/><circle cx="5.5" cy="21" r="1.8" fill="#181a20"/><path d="M15.5 11.2c0-.7-.7-1-1.5-1s-1.5.4-1.5 1c0 1.4 3 1.1 3 2.6 0 .7-.7 1.2-1.5 1.2s-1.5-.4-1.5-1.1" stroke-width="1.3"/>`],
+      forecast: [['[data-name*="Forecast" i] svg', '[aria-label*="Position forecast" i] svg'], `<path d="M6 19Q18 19 21 7"/><circle cx="6" cy="19" r="1.8"/><circle cx="21" cy="7" r="1.8"/>`],
+      frvp: [['[data-name*="FixedRangeVolumeProfile" i] svg', '[aria-label*="Fixed range volume" i] svg'], `<line x1="6" y1="5" x2="6" y2="23"/><rect x="7" y="7" width="8" height="2.5"/><rect x="7" y="11" width="14" height="2.5"/><rect x="7" y="15" width="10" height="2.5"/><rect x="7" y="19" width="6" height="2.5"/>`],
       measure: [['[data-name*="PriceRange" i] svg', '[aria-label*="Price range" i] svg'], `<line x1="14" y1="5" x2="14" y2="23"/><polyline points="10.5 8.5 14 5 17.5 8.5"/><polyline points="10.5 19.5 14 23 17.5 19.5"/>`],
       daterange: [['[data-name*="DateRange" i] svg', '[aria-label*="Date range" i] svg'], `<line x1="5" y1="14" x2="23" y2="14"/><polyline points="8.5 10.5 5 14 8.5 17.5"/><polyline points="19.5 10.5 23 14 19.5 17.5"/>`],
       datepricerange: [['[data-name*="DateAndPrice" i] svg', '[aria-label*="Date and price" i] svg'], `<rect x="6" y="6" width="16" height="16"/><line x1="6" y1="22" x2="22" y2="6"/>`],
@@ -751,6 +753,8 @@
     fibtimeext: "Trend-based fib time",
     sector: "Sector",
     anchoredvwap: "Anchored VWAP",
+    frvp: "Fixed range volume profile",
+    forecast: "Position forecast",
     barspattern: "Bars pattern",
     ghostfeed: "Ghost feed",
     cyclic: "Cyclic lines",

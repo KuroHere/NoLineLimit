@@ -136,6 +136,36 @@
   SHAPE_INPUT_PANELS.short = renderLongShortInputs;
   SHAPE_STYLE_PANELS.long = renderLongShortStyle;
   SHAPE_STYLE_PANELS.short = renderLongShortStyle;
+  SHAPE_INPUT_PANELS.barspattern = (ctx, s) => {
+    ctx.addCheckRow("Mirrored", !!s.mirrored, (v) => { s.mirrored = v; });
+  };
+  SHAPE_INPUT_PANELS.ghostfeed = (ctx, s) => {
+    const mk = (val, min, max, onCh) => {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.className = "tvd-input";
+      inp.style.flex = "1";
+      inp.value = String(val);
+      inp.oninput = () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v)) onCh(Math.max(min, Math.min(max, v)));
+      };
+      return inp;
+    };
+    ctx.addRow("Avg Height (px)", (ctrl) => {
+      ctrl.appendChild(mk(s.ghostAvgHeight ?? 14, 2, 100, (v) => { s.ghostAvgHeight = v; }));
+    });
+    ctx.addRow("Variance (%)", (ctrl) => {
+      ctrl.appendChild(mk(s.ghostVariance ?? 50, 0, 100, (v) => { s.ghostVariance = v; }));
+    });
+  };
+  SHAPE_STYLE_PANELS.forecast = (ctx) => {
+    ctx.addBorderOrLineRow(false);
+  };
+  SHAPE_STYLE_PANELS.sector = renderRangePanel;
+  SHAPE_STYLE_PANELS.frvp = renderRangePanel;
   for (const t of ["measure", "daterange", "datepricerange"]) {
     SHAPE_STYLE_PANELS[t] = renderRangePanel;
   }

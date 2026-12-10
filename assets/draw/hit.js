@@ -96,10 +96,49 @@
     if (shape.tool === "vline" || shape.tool === "fibtime" || shape.tool === "cyclic" || shape.tool === "fibtimeext") return Math.abs(sx - a.x) < 10 || Math.abs(sx - b.x) < 10;
     if (shape.tool === "anchoredvwap") return Math.hypot(sx - a.x, sy - a.y) < 18 || (sx >= a.x - 6 && Math.abs(sy - a.y) < 28);
     if (shape.tool === "sector") {
+      const c = pts[2] || { x: b.x, y: b.y + 40 };
       const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
-      return Math.hypot(sx - a.x, sy - a.y) <= r + 8;
+      const d = Math.hypot(sx - a.x, sy - a.y);
+      if (d > r + 8) return false;
+      if (d <= 10) return true;
+      const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
+      const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
+      const sweep = Math.atan2(Math.sin(ang2 - ang1), Math.cos(ang2 - ang1));
+      const angP = Math.atan2(sy - a.y, sx - a.x);
+      const rel = Math.atan2(Math.sin(angP - ang1), Math.cos(angP - ang1));
+      if (sweep >= 0) return rel >= -0.08 && rel <= sweep + 0.08;
+      return rel <= 0.08 && rel >= sweep - 0.08;
     }
-    if (shape.tool === "fibspiral" || shape.tool === "fibwedge" || shape.tool === "barspattern" || shape.tool === "ghostfeed") {
+    if (shape.tool === "ghostfeed") {
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (distToSegment(sx, sy, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) < 26) return true;
+      }
+      return Math.hypot(sx - a.x, sy - a.y) < 18;
+    }
+    if (shape.tool === "barspattern" && shape._bpBounds) {
+      const bb = shape._bpBounds;
+      return sx >= bb.minX - 10 && sx <= bb.maxX + 10 && sy >= bb.minY - 10 && sy <= bb.maxY + 10;
+    }
+    if (shape.tool === "forecast") {
+      const cp = { x: b.x, y: a.y };
+      let px = a.x, py = a.y;
+      for (let t = 1; t <= 12; t++) {
+        const u = t / 12;
+        const m = 1 - u;
+        const nx = m * m * a.x + 2 * m * u * cp.x + u * u * b.x;
+        const ny = m * m * a.y + 2 * m * u * cp.y + u * u * b.y;
+        if (distToSegment(sx, sy, px, py, nx, ny) < 12) return true;
+        px = nx;
+        py = ny;
+      }
+      return (Math.abs(sx - a.x) < 70 && sy >= a.y - 44 && sy <= a.y + 10) || (Math.abs(sx - b.x) < 95 && sy >= b.y - 10 && sy <= b.y + 72);
+    }
+    if (shape.tool === "frvp") {
+      const minX = Math.min(a.x, b.x) - 8, maxX = Math.max(a.x, b.x) + 8;
+      const minY = Math.min(a.y, b.y) - 8, maxY = Math.max(a.y, b.y) + 8;
+      return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
+    }
+    if (shape.tool === "fibspiral" || shape.tool === "fibwedge" || shape.tool === "barspattern") {
       const c = pts[2] || b;
       const minX = Math.min(a.x, b.x, c.x) - 16, maxX = Math.max(a.x, b.x, c.x) + 16;
       const minY = Math.min(a.y, b.y, c.y) - 16, maxY = Math.max(a.y, b.y, c.y) + 16;

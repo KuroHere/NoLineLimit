@@ -222,6 +222,8 @@
     tool_arrowdown: "Mũi tên xuống",
     tool_long: "Lệnh Long",
     tool_short: "Lệnh Short",
+    tool_forecast: "Dự báo vị thế (Forecast)",
+    tool_frvp: "Volume Profile vùng cố định",
     tool_measure: "Đo khoảng giá",
     tool_daterange: "Khoảng thời gian",
     tool_datepricerange: "Khoảng giá & thời gian",

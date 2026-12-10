@@ -98,6 +98,8 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("anchored vwap")) return { tool: "anchoredvwap" };
   if (attrs.includes("bars pattern")) return { tool: "barspattern" };
   if (attrs.includes("ghost feed")) return { tool: "ghostfeed" };
+  if (attrs.includes("position forecast") || attrs.includes("forecast")) return { tool: "forecast" };
+  if (attrs.includes("fixed range volume")) return { tool: "frvp" };
 
   if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
   if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
@@ -283,7 +285,7 @@ function clampToChart(x, y) {
 const TOOL_POINT_COUNTS = {
   channel: 3, flatchannel: 3, disjointchannel: 3, fibchannel: 3, fibtimeext: 3, fibwedge: 3,
   pitchfork: 3, schiff: 3, modschiff: 3, inside: 3, pitchfan: 3, fibext: 3, triangle: 3,
-  sector: 3, barspattern: 3,
+  sector: 3,
   abcd: 4, elliottabc: 4, elliottwxy: 4,
   xabcd: 5, cypher: 5,
   elliott12345: 6, elliottabcde: 6, elliottwxyxz: 6,
@@ -458,7 +460,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (state.tool === "path" || state.tool === "pattern") {
+  if (state.tool === "path" || state.tool === "pattern" || state.tool === "ghostfeed") {
     if (!state.pathDraft) {
       pushHistory();
       state.pathDraft = buildShapeFromPreset(state.tool, [toChartPt(x, y), toChartPt(x, y)]);
@@ -875,6 +877,7 @@ window.addEventListener(
           ny = snapped.y;
         }
         s.pts[state.drag.ptIdx] = toChartPt(nx, ny);
+        if (s.tool === "barspattern") s.patternBars = null;
         setChartCursor("grabbing");
       } else if (state.drag.mode === "move") {
         state.magnetSnap = null;
@@ -1028,7 +1031,18 @@ window.addEventListener(
         state.draft = null;
       }
       state.selectBox = null;
-      state.pathDraft = null;
+      if (state.pathDraft && state.pathDraft.tool === "ghostfeed" && state.pathDraft.pts.length >= 3) {
+        state.pathDraft.pts.pop();
+        state.pathDraft = null;
+        saveDb();
+      } else {
+        if (state.pathDraft) {
+          const arr = getShapes();
+          const idx = arr.indexOf(state.pathDraft);
+          if (idx !== -1) arr.splice(idx, 1);
+        }
+        state.pathDraft = null;
+      }
       clearSelection();
       refreshPropBar();
       selectTool("cursor");
