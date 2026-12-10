@@ -238,20 +238,21 @@ function selectTool(id) {
 
 function refreshStatus() {
   const toolLabel = state.nativeTvMode ? "TradingView" : trTool(state.tool);
-  const flags = [];
-  if (state.magnet) flags.push(state.magnetMode === "strong" ? "Strong Magnet" : tr("magnetBadge"));
-  if (state.config.stayInDrawingMode) flags.push(tr("stayBadge"));
-  if (state.config.lockAll) flags.push(tr("lockedBadge"));
-  if (state.drawingsHidden) flags.push(tr("hiddenBadge"));
-  const flagStr = flags.length ? ` · ${flags.join(", ")}` : "";
-  pillText.innerHTML = `<span style="color:${state.nativeTvMode ? "#ff9800" : state.tool === "cursor" ? "#d1d4dc" : "#2962ff"}">${toolLabel}</span> <span class="tvd-pill-sub">· ${state.ticker} (${getShapes().length})${flagStr}</span>`;
-  modeSwitchBtn.textContent = state.nativeTvMode ? "TradingView" : "Overlay";
-  modeSwitchBtn.style.background = state.nativeTvMode ? "rgba(255, 152, 0, 0.2)" : "rgba(41, 98, 255, 0.22)";
+  const count = getShapes().length;
+  const activeCol = state.nativeTvMode ? "#ff9800" : state.tool === "cursor" ? "#e0e3eb" : "#5b9cf6";
+  pillText.innerHTML = `<span style="color:${activeCol}">${toolLabel}</span> <span class="tvd-pill-sub">(${count})</span>`;
+  pillText.title = `${state.ticker} · ${count} drawings`;
+  modeSwitchBtn.textContent = state.nativeTvMode ? "TV" : "Overlay";
+  modeSwitchBtn.style.background = state.nativeTvMode ? "rgba(255, 152, 0, 0.18)" : "rgba(41, 98, 255, 0.2)";
   modeSwitchBtn.style.color = state.nativeTvMode ? "#ff9800" : "#6897ff";
+  pillMagBtn.classList.toggle("active", !!state.magnet);
+  pillMagBtn.style.color = !state.magnet ? "#8a8f9b" : state.magnetMode === "strong" ? "#ff9800" : "#6897ff";
+  pillMagBtn.style.background = !state.magnet ? "transparent" : state.magnetMode === "strong" ? "rgba(255, 152, 0, 0.18)" : "rgba(41, 98, 255, 0.2)";
+  pillMagBtn.title = !state.magnet ? "Magnet: Off" : state.magnetMode === "strong" ? "Magnet: Strong" : "Magnet: Weak";
   stayToggleBtn.textContent = tr("stayBadge");
   stayToggleBtn.title = tr("stayMode");
-  stayToggleBtn.style.background = state.config.stayInDrawingMode ? "rgba(41, 98, 255, 0.22)" : "transparent";
-  stayToggleBtn.style.color = state.config.stayInDrawingMode ? "#6897ff" : "#787b86";
+  stayToggleBtn.style.background = state.config.stayInDrawingMode ? "rgba(41, 98, 255, 0.2)" : "transparent";
+  stayToggleBtn.style.color = state.config.stayInDrawingMode ? "#6897ff" : "#8a8f9b";
 }
 
 function refreshPropBar() {

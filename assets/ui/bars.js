@@ -29,9 +29,34 @@
   };
   statusPill.appendChild(modeSwitchBtn);
 
+  const mkSep = () => {
+    const d = document.createElement("span");
+    d.className = "tvd-sep";
+    return d;
+  };
+  const sep1 = mkSep();
+  statusPill.appendChild(sep1);
+
+  const pillMagBtn = document.createElement("button");
+  pillMagBtn.className = "tvd-btn";
+  pillMagBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15V9a6 6 0 0 1 12 0v6"/><path d="M6 15h3v4H6z"/><path d="M15 15h3v4h-3z"/></svg>`;
+  pillMagBtn.title = "Magnet (Off / Weak / Strong)";
+  pillMagBtn.onclick = () => {
+    if (!state.magnet) {
+      state.magnet = true;
+      state.magnetMode = "weak";
+    } else if (state.magnetMode !== "strong") {
+      state.magnetMode = "strong";
+    } else {
+      state.magnet = false;
+    }
+    refreshStatus();
+  };
+  statusPill.appendChild(pillMagBtn);
+
   const stayToggleBtn = document.createElement("button");
   stayToggleBtn.className = "tvd-prop-btn";
-  stayToggleBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 6px;height:22px;border-radius:4px;";
+  stayToggleBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 7px;height:24px;border-radius:5px;";
   stayToggleBtn.textContent = tr("stayBadge");
   stayToggleBtn.title = tr("stayMode");
   stayToggleBtn.onclick = () => {
@@ -39,6 +64,9 @@
     refreshStatus();
   };
   statusPill.appendChild(stayToggleBtn);
+
+  const sep2 = mkSep();
+  statusPill.appendChild(sep2);
 
   const pillUndo = document.createElement("button");
   pillUndo.className = "tvd-btn";
@@ -48,6 +76,15 @@
     undoAction();
   };
   statusPill.appendChild(pillUndo);
+
+  const pillRedo = document.createElement("button");
+  pillRedo.className = "tvd-btn";
+  pillRedo.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg>`;
+  pillRedo.title = "Redo (Ctrl+Y)";
+  pillRedo.onclick = () => {
+    redoAction();
+  };
+  statusPill.appendChild(pillRedo);
 
   const pillTrash = document.createElement("button");
   pillTrash.className = "tvd-btn danger";
@@ -87,6 +124,9 @@
     positionPopover(pillTrash);
   };
   statusPill.appendChild(pillTrash);
+
+  const sep3 = mkSep();
+  statusPill.appendChild(sep3);
 
   const pillStarBtn = document.createElement("button");
   pillStarBtn.className = "tvd-btn";
@@ -250,7 +290,7 @@
 
   let favOpen = !!uiSaved.favOpen;
   let pillCollapsed = uiSaved.pillCollapsed !== undefined ? !!uiSaved.pillCollapsed : !state.config.autoStartExpanded;
-  const pillExpandedChildren = [pillDrag, pillText, modeSwitchBtn, stayToggleBtn, pillUndo, pillTrash, pillStarBtn, pillCfg, pillCollapseBtn];
+  const pillExpandedChildren = [pillDrag, pillText, modeSwitchBtn, sep1, pillMagBtn, stayToggleBtn, sep2, pillUndo, pillRedo, pillTrash, sep3, pillStarBtn, pillCamBtn, pillCfg, pillCollapseBtn];
 
   function positionFavBar() {
     if (!favOpen || pillCollapsed) {

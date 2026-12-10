@@ -51,6 +51,13 @@
       }
       return -1;
     }
+    if (shape.tool === "sector" && shape._sectorHandles) {
+      for (let i = 0; i < shape._sectorHandles.length; i++) {
+        const hp = shape._sectorHandles[i];
+        if (Math.hypot(sx - hp.x, sy - hp.y) <= 12) return i;
+      }
+      return -1;
+    }
     const pts = shape.pts.map(toScreenPt);
     for (let i = 0; i < pts.length; i++) {
       if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;

@@ -1268,28 +1268,42 @@
       }
 
       case "sector": {
-        const c = pts[2] || { x: b.x + 40, y: b.y };
-        const r1 = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
-        const r2 = Math.max(12, Math.hypot(c.x - a.x, c.y - a.y));
+        shape._sectorHandles = null;
+        if (!pts[2]) {
+          const r = Math.max(4, Math.hypot(b.x - a.x, b.y - a.y));
+          ctx.save();
+          ctx.strokeStyle = shape.color || "#787b86";
+          ctx.lineWidth = shape.lineWidth || 1.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          ctx.setLineDash([4, 4]);
+          ctx.globalAlpha = 0.35;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          break;
+        }
+        const c = pts[2];
+        const r = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
         const ang1 = Math.atan2(b.y - a.y, b.x - a.x);
         const ang2 = Math.atan2(c.y - a.y, c.x - a.x);
         const sweep = Math.atan2(Math.sin(ang2 - ang1), Math.cos(ang2 - ang1));
-        const steps = 36;
+        const ccw = sweep < 0;
+        const cArc = { x: a.x + Math.cos(ang2) * r, y: a.y + Math.sin(ang2) * r };
+        shape._sectorHandles = [a, b, cArc];
         const buildSectorPath = () => {
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
-          for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            const ang = ang1 + sweep * t;
-            const rr = r1 + (r2 - r1) * t;
-            ctx.lineTo(a.x + Math.cos(ang) * rr, a.y + Math.sin(ang) * rr);
-          }
+          ctx.arc(a.x, a.y, r, ang1, ang2, ccw);
           ctx.closePath();
         };
         if (shape.showFill !== false && fillOp > 0) {
           ctx.save();
           if (!shape.fillColor) {
-            const grad = ctx.createLinearGradient(b.x, b.y, c.x, c.y);
+            const grad = ctx.createLinearGradient(b.x, b.y, cArc.x, cArc.y);
             grad.addColorStop(0, "rgba(41, 98, 255, 0.35)");
             grad.addColorStop(1, "rgba(156, 39, 176, 0.35)");
             ctx.fillStyle = grad;
@@ -1872,9 +1886,11 @@
       } else {
         const handlePts = shape.tool === "regression" && shape._regHandles
           ? shape._regHandles
-          : (shape.tool === "brush" || shape.tool === "highlighter")
-            ? [pts[0], pts[pts.length - 1]]
-            : pts.slice(0, 8);
+          : shape.tool === "sector" && shape._sectorHandles
+            ? shape._sectorHandles
+            : (shape.tool === "brush" || shape.tool === "highlighter")
+              ? [pts[0], pts[pts.length - 1]]
+              : pts.slice(0, 8);
         if (shape.tool === "regression" && shape._regCorners) {
           ctx.save();
           ctx.fillStyle = "#ffffff";
