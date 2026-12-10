@@ -325,6 +325,14 @@ function applyMagnet(x, y, forceMagnet) {
   return { x: bestX, y: bestY, snapped };
 }
 
+function snapXToCandle(x) {
+  const tv = tvChart();
+  if (!tv) return x;
+  const idx = Math.round(tv.ts.coordinateToFloatIndex(x));
+  const bx = tv.ts.indexToCoordinate(idx);
+  return Number.isFinite(bx) ? bx : x;
+}
+
 function applyShiftSnap(anchor, x, y, shiftKey, tool) {
   if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) return { x, y };
   const dx = x - anchor.x;
@@ -808,7 +816,7 @@ window.addEventListener(
     if (state.pathDraft) {
       state.magnetSnap = mag.snapped ? { x, y } : null;
       const pts = state.pathDraft.pts;
-      pts[pts.length - 1] = toChartPt(x, y);
+      pts[pts.length - 1] = toChartPt(e.shiftKey ? snapXToCandle(x) : x, y);
       return;
     }
     if (state.draft) {
@@ -819,11 +827,12 @@ window.addEventListener(
       }
       const reqPts = TOOL_POINT_COUNTS[s.tool] || 2;
       if (reqPts > 2 && state.draft.step >= 2) {
-        s.pts[state.draft.step] = toChartPt(x, y);
+        s.pts[state.draft.step] = toChartPt(e.shiftKey ? snapXToCandle(x) : x, y);
       } else {
         const anchor = toScreenPt(s.pts[0]);
         const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
-        s.pts[1] = toChartPt(snapped.x, snapped.y);
+        const fx = e.shiftKey && snapped.x === x && snapped.y === y ? snapXToCandle(snapped.x) : snapped.x;
+        s.pts[1] = toChartPt(fx, snapped.y);
       }
       return;
     }
@@ -862,8 +871,8 @@ window.addEventListener(
         let y1 = state.drag.origMinY;
         let y2 = state.drag.origMaxY;
         const k = state.drag.key;
-        if (k.includes("w")) x1 = x;
-        if (k.includes("e")) x2 = x;
+        if (k.includes("w")) x1 = e.shiftKey ? snapXToCandle(x) : x;
+        if (k.includes("e")) x2 = e.shiftKey ? snapXToCandle(x) : x;
         if (k.includes("n")) y1 = y;
         if (k.includes("s")) y2 = y;
         s.pts[0] = toChartPt(x1, y1);
@@ -874,8 +883,10 @@ window.addEventListener(
         if (s.pts.length >= 2 && (state.drag.ptIdx === 0 || state.drag.ptIdx === 1)) {
           const anchor = toScreenPt(s.pts[state.drag.ptIdx === 0 ? 1 : 0]);
           const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
-          nx = snapped.x;
+          nx = e.shiftKey && snapped.x === x && snapped.y === y ? snapXToCandle(x) : snapped.x;
           ny = snapped.y;
+        } else if (e.shiftKey) {
+          nx = snapXToCandle(x);
         }
         s.pts[state.drag.ptIdx] = toChartPt(nx, ny);
         if (s.tool === "barspattern") s.patternBars = null;
@@ -884,8 +895,17 @@ window.addEventListener(
         state.magnetSnap = null;
         const dx = rawX - state.drag.startX;
         const dy = rawY - state.drag.startY;
+        const tv = e.shiftKey ? tvChart() : null;
+        const dBars = tv ? Math.round(tv.ts.coordinateToFloatIndex(rawX)) - Math.round(tv.ts.coordinateToFloatIndex(state.drag.startX)) : null;
         for (const item of state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }]) {
-          item.shape.pts = item.origScreenPts.map((p) => toChartPt(p.x + dx, p.y + dy));
+          item.shape.pts = item.origScreenPts.map((p) => {
+            let nx = p.x + dx;
+            if (tv && dBars !== null) {
+              const bx = tv.ts.indexToCoordinate(Math.round(tv.ts.coordinateToFloatIndex(p.x)) + dBars);
+              if (Number.isFinite(bx)) nx = bx;
+            }
+            return toChartPt(nx, p.y + dy);
+          });
         }
         setChartCursor("grabbing");
       }
