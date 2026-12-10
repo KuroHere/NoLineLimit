@@ -133,6 +133,9 @@ pub fn load_launcher_config() -> LauncherConfig {
     let path = config_path();
     if let Ok(raw) = std::fs::read_to_string(&path) {
         if let Ok(cfg) = serde_json::from_str::<LauncherConfig>(&raw) {
+            if cfg.auto_start_os {
+                let _ = set_os_autostart(true);
+            }
             return cfg;
         }
     }
@@ -185,6 +188,19 @@ pub fn set_os_autostart(enabled: bool) -> Result<(), String> {
             if !out.status.success() {
                 return Err(String::from_utf8_lossy(&out.stderr).to_string());
             }
+            let _ = hidden_cmd("reg")
+                .args([
+                    "add",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                    "/v",
+                    "NoLineLimit",
+                    "/t",
+                    "REG_BINARY",
+                    "/d",
+                    "020000000000000000000000",
+                    "/f",
+                ])
+                .output();
         } else {
             let _ = hidden_cmd("reg")
                 .args(["delete", key, "/v", "NoLineLimit", "/f"])
