@@ -578,7 +578,7 @@ impl NoLineLimitApp {
         });
     }
 
-    fn render_release_markdown(ui: &mut egui::Ui, body: &str, empty_fallback: &str) {
+    fn render_release_markdown(ui: &mut egui::Ui, body: &str, empty_fallback: &str, max_w: f32) {
         let trimmed = body.trim();
         if trimmed.is_empty() {
             ui.add(egui::Label::new(egui::RichText::new(empty_fallback).size(11.5).color(egui::Color32::from_rgb(100, 116, 139))).wrap());
@@ -598,7 +598,10 @@ impl NoLineLimitApp {
                 ui.horizontal_top(|ui| {
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new("•").size(11.5).color(egui::Color32::from_rgb(96, 165, 250)));
-                    ui.add(egui::Label::new(egui::RichText::new(bullet.trim()).size(11.5).color(egui::Color32::from_rgb(203, 213, 225))).wrap());
+                    ui.vertical(|ui| {
+                        ui.set_max_width((max_w - 22.0).max(120.0));
+                        ui.add(egui::Label::new(egui::RichText::new(bullet.trim()).size(11.5).color(egui::Color32::from_rgb(203, 213, 225))).wrap());
+                    });
                 });
             } else {
                 ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(186, 198, 214))).wrap());
@@ -620,14 +623,19 @@ impl NoLineLimitApp {
         }
         let mut open = true;
         let screen = ctx.screen_rect();
-        let win_w = (screen.width() - 28.0).clamp(320.0, 410.0);
-        let win_h = (screen.height() - 40.0).clamp(320.0, 440.0);
+        let win_w = (screen.width() - 28.0).clamp(300.0, 404.0);
+        let win_h = (screen.height() - 44.0).clamp(300.0, 440.0);
+        let content_w = (win_w - 36.0).max(240.0);
+        let card_inner_w = (content_w - 28.0).max(200.0);
         egui::Window::new(tr(vi, "Release Notes & Updates", "Nhật ký thay đổi & Cập nhật"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .fixed_size(egui::vec2(win_w, win_h))
+            .min_width(win_w)
+            .max_width(win_w)
+            .min_height(win_h)
+            .max_height(win_h)
             .frame(
                 egui::Frame::window(&ctx.style())
                     .fill(egui::Color32::from_rgb(18, 22, 32))
@@ -676,7 +684,8 @@ impl NoLineLimitApp {
                 ui.add_space(10.0);
 
                 egui::ScrollArea::vertical().max_height((win_h - 115.0).max(180.0)).auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_max_width(ui.available_width());
+                    ui.set_width(content_w);
+                    ui.set_max_width(content_w);
                     if upd_checking {
                         ui.add_space(12.0);
                         ui.label(egui::RichText::new(tr(vi, "Checking GitHub Releases & main commits...", "Đang kiểm tra bản phát hành & thay đổi mới...")).color(egui::Color32::from_rgb(148, 163, 184)));
@@ -693,7 +702,8 @@ impl NoLineLimitApp {
                             .rounding(10.0)
                             .inner_margin(12.0)
                             .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
+                                ui.set_width(card_inner_w);
+                                ui.set_max_width(card_inner_w);
                                 ui.horizontal(|ui| {
                                     egui::Frame::none()
                                         .fill(egui::Color32::from_rgb(20, 36, 68))
@@ -704,13 +714,14 @@ impl NoLineLimitApp {
                                         });
                                     ui.add_space(6.0);
                                     let title = if info.release_name.is_empty() { info.tag_name.as_str() } else { info.release_name.as_str() };
-                                    ui.label(egui::RichText::new(title).size(12.5).strong().color(egui::Color32::from_rgb(241, 245, 249)));
+                                    ui.add(egui::Label::new(egui::RichText::new(title).size(12.5).strong().color(egui::Color32::from_rgb(241, 245, 249))).wrap());
                                 });
                                 ui.add_space(8.0);
                                 Self::render_release_markdown(
                                     ui,
                                     &info.body,
                                     tr(vi, "No main release notes provided.", "Không có ghi chú cho phiên bản chính."),
+                                    card_inner_w,
                                 );
                             });
 
@@ -725,7 +736,8 @@ impl NoLineLimitApp {
                             .rounding(10.0)
                             .inner_margin(12.0)
                             .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
+                                ui.set_width(card_inner_w);
+                                ui.set_max_width(card_inner_w);
                                 ui.horizontal(|ui| {
                                     egui::Frame::none()
                                         .fill(egui::Color32::from_rgb(12, 36, 56))
@@ -761,6 +773,7 @@ impl NoLineLimitApp {
                                                 });
                                             ui.add_space(6.0);
                                             ui.vertical(|ui| {
+                                                ui.set_max_width((card_inner_w - 78.0).max(120.0));
                                                 ui.add(egui::Label::new(egui::RichText::new(&c.message).size(11.5).color(egui::Color32::from_rgb(226, 232, 240))).wrap());
                                                 if !c.date.is_empty() {
                                                     ui.label(egui::RichText::new(&c.date).size(10.0).color(egui::Color32::from_rgb(100, 116, 139)));
