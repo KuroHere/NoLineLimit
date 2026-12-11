@@ -1317,6 +1317,7 @@ function frame() {
   if (!legacyMigrated && frameTv) legacyMigrated = migrateLegacyShapes();
   syncOverlayBounds();
   ctx.clearRect(0, 0, chartRect.width, chartRect.height);
+  if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
   if (state.visible && !state.drawingsHidden) {
     for (const s of getShapes()) {
       drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
@@ -1356,6 +1357,7 @@ window.__TV_DRAW_PRO__ = {
     state.visible = !state.visible;
     statusPill.style.display = state.visible ? "flex" : "none";
     overlay.style.display = state.visible ? "block" : "none";
+    axisOverlay.style.display = state.visible && axisRect.width > 0 ? "block" : "none";
     if (!state.visible) {
       propBar.style.display = "none";
       closePopover();

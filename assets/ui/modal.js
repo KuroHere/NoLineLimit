@@ -894,7 +894,7 @@
     if (s && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(s.tool)) {
       tabDefs.push({ id: "text", label: tr("tabText") });
     }
-    if (s && (!hasInputs || s.tool === "regression")) tabDefs.push({ id: "coords", label: tr("tabCoords") });
+    if (s && Array.isArray(s.pts) && s.pts.length) tabDefs.push({ id: "coords", label: tr("tabCoords") });
     tabDefs.push({ id: "vis", label: tr("tabVis") });
 
     for (const td of tabDefs) {
@@ -1111,19 +1111,39 @@
         });
       }
     } else if (modalCtx.tab === "coords" && s) {
+      const tv = tvChart();
       s.pts.forEach((pt, idx) => {
-        addRow(`#${idx + 1} (${tr("coordPoint")})`, (ctrl) => {
-          const inp = document.createElement("input");
-          inp.type = "number";
-          inp.step = "any";
-          inp.className = "tvd-input";
-          inp.style.flex = "1";
-          inp.value = pt.price !== null && pt.price !== undefined ? pt.price.toFixed(2) : "";
-          inp.oninput = () => {
-            const v = parseFloat(inp.value);
+        addRow(`#${idx + 1} (${tr("coordPriceBar")})`, (ctrl) => {
+          const priceInp = document.createElement("input");
+          priceInp.type = "number";
+          priceInp.step = "any";
+          priceInp.className = "tvd-input";
+          priceInp.style.flex = "1";
+          priceInp.title = tr("coordPoint");
+          priceInp.value = pt.price !== null && pt.price !== undefined ? pt.price.toFixed(2) : "";
+          priceInp.oninput = () => {
+            const v = parseFloat(priceInp.value);
             if (Number.isFinite(v)) pt.price = v;
           };
-          ctrl.appendChild(inp);
+          ctrl.appendChild(priceInp);
+
+          const barInp = document.createElement("input");
+          barInp.type = "number";
+          barInp.step = "1";
+          barInp.className = "tvd-input";
+          barInp.style.width = "92px";
+          barInp.title = tr("coordBar");
+          const barIdx = tv && pt.time != null ? timeToBarIndex(tv, pt.time) : null;
+          barInp.value = barIdx !== null && barIdx !== undefined ? String(barIdx) : "";
+          barInp.oninput = () => {
+            const v = parseInt(barInp.value, 10);
+            const curTv = tvChart();
+            if (Number.isFinite(v) && curTv) {
+              const t = barIndexToTime(curTv, v);
+              if (t !== null) pt.time = t;
+            }
+          };
+          ctrl.appendChild(barInp);
         });
       });
     } else {

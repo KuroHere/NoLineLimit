@@ -90,6 +90,45 @@
     return firstT + (fi - firstIdx) * resolutionSeconds(tv.c.resolution());
   }
 
+  function timeToBarIndex(tv, t) {
+    if (!tv || t == null || !Number.isFinite(t)) return null;
+    const bars = tv.series.bars();
+    const firstIdx = bars.firstIndex();
+    const lastIdx = bars.lastIndex();
+    const firstT = timeAtIndex(tv, firstIdx);
+    const lastT = timeAtIndex(tv, lastIdx);
+    const sec = resolutionSeconds(tv.c.resolution());
+    if (firstT !== null && t < firstT) {
+      return Math.round(firstIdx - (firstT - t) / sec);
+    }
+    if (lastT !== null && t > lastT) {
+      return Math.round(lastIdx + (t - lastT) / sec);
+    }
+    let idx = tv.ts.timePointToIndex(t);
+    if (idx === null || idx === undefined) return null;
+    const t0 = timeAtIndex(tv, idx);
+    if (t0 !== null && t0 > t) idx -= 1;
+    return idx;
+  }
+
+  function barIndexToTime(tv, barIdx) {
+    if (!tv || barIdx == null || !Number.isFinite(barIdx)) return null;
+    const idx = Math.round(barIdx);
+    const bars = tv.series.bars();
+    const firstIdx = bars.firstIndex();
+    const lastIdx = bars.lastIndex();
+    const sec = resolutionSeconds(tv.c.resolution());
+    if (idx < firstIdx) {
+      const firstT = timeAtIndex(tv, firstIdx);
+      return firstT !== null ? firstT - (firstIdx - idx) * sec : null;
+    }
+    if (idx > lastIdx) {
+      const lastT = timeAtIndex(tv, lastIdx);
+      return lastT !== null ? lastT + (idx - lastIdx) * sec : null;
+    }
+    return timeAtIndex(tv, idx);
+  }
+
   let frameTv = null;
   let lastScreenCache = new WeakMap();
 
@@ -345,8 +384,39 @@
   document.body.appendChild(overlay);
   const ctx = overlay.getContext("2d");
 
+  const axisOverlay = document.createElement("canvas");
+  axisOverlay.id = "tv-draw-axis-overlay";
+  Object.assign(axisOverlay.style, {
+    position: "fixed",
+    zIndex: "5",
+    pointerEvents: "none",
+    left: "0px",
+    top: "0px",
+  });
+  document.body.appendChild(axisOverlay);
+  const axisCtx = axisOverlay.getContext("2d");
+
   let chartPane = null;
   let chartRect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  let axisRect = { left: 0, top: 0, width: 0, height: 0 };
+
+  function findPriceAxisPane(paneRect) {
+    const canvases = Array.from(document.querySelectorAll("canvas"));
+    for (const c of canvases) {
+      if (c === overlay || c === axisOverlay) continue;
+      const r = c.getBoundingClientRect();
+      if (
+        r.width >= 24 &&
+        r.width <= 180 &&
+        Math.abs(r.top - paneRect.top) <= 3 &&
+        Math.abs(r.height - paneRect.height) <= 3 &&
+        Math.abs(r.left - paneRect.right) <= 4
+      ) {
+        return r;
+      }
+    }
+    return null;
+  }
 
   function findChartPane() {
     const tv = frameTv || tvChart();
@@ -362,7 +432,7 @@
     let best = null;
     let bestArea = 0;
     for (const c of canvases) {
-      if (c === overlay) continue;
+      if (c === overlay || c === axisOverlay) continue;
       const r = c.getBoundingClientRect();
       if (w && h && Math.abs(r.width - w) < 2 && Math.abs(r.height - h) < 2) return c;
       if (r.width > 250 && r.height > 180 && r.width * r.height > bestArea) {
@@ -390,6 +460,25 @@
       overlay.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ax = findPriceAxisPane(r);
+    if (ax) {
+      axisRect = ax;
+      axisOverlay.style.display = "block";
+      axisOverlay.style.left = `${ax.left}px`;
+      axisOverlay.style.top = `${ax.top}px`;
+      axisOverlay.style.width = `${ax.width}px`;
+      axisOverlay.style.height = `${ax.height}px`;
+      const axW = Math.round(ax.width * dpr);
+      const axH = Math.round(ax.height * dpr);
+      if (axisOverlay.width !== axW || axisOverlay.height !== axH) {
+        axisOverlay.width = axW;
+        axisOverlay.height = axH;
+      }
+      axisCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } else {
+      axisRect = { left: r.right, top: r.top, width: 0, height: r.height };
+      axisOverlay.style.display = "none";
+    }
   }
 
   function isInsideChart(clientX, clientY) {

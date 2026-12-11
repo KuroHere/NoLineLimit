@@ -8,6 +8,45 @@
     return price.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
+  function drawAxisPriceTag(py, price, bg) {
+    if (price == null || !Number.isFinite(price)) return;
+    if (py < -20 || py > chartRect.height + 20) return;
+    const txt = formatAnnotationPrice(price);
+    const y = Math.round(py) - 9;
+    if (axisRect.width > 0) {
+      axisCtx.save();
+      axisCtx.globalAlpha = 1;
+      axisCtx.setLineDash([]);
+      axisCtx.font = `600 11px ${ANNOTATION_TEXT_FONT}`;
+      const w = Math.max(axisRect.width - 2, Math.ceil(axisCtx.measureText(txt).width) + 10);
+      axisCtx.fillStyle = bg;
+      axisCtx.beginPath();
+      axisCtx.roundRect(0, y, w, 18, [0, 3, 3, 0]);
+      axisCtx.fill();
+      axisCtx.fillStyle = "#ffffff";
+      axisCtx.textBaseline = "middle";
+      axisCtx.textAlign = "center";
+      axisCtx.fillText(txt, w / 2, Math.round(py) + 0.5);
+      axisCtx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.font = `600 11px ${ANNOTATION_TEXT_FONT}`;
+    const tw = Math.ceil(ctx.measureText(txt).width) + 12;
+    const x = chartRect.width - tw;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(x, y, tw, 18, [2, 0, 0, 2]);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    ctx.fillText(txt, chartRect.width - 5, Math.round(py) + 0.5);
+    ctx.restore();
+  }
+
   function measureAnnotationText(shape, defaultSize, defaultColor, placeholder = "Add text") {
     const raw = shape.text || "";
     const isPlaceholder = !raw;
@@ -221,17 +260,16 @@
 
       case "hline":
         strokeLineWithTextGap(shape, 0, a.y, chartRect.width, a.y, chartRect.width * 0.5, a.y, 0, { x: 0, y: a.y }, { x: chartRect.width, y: a.y }, showTextHint);
-        if (state.config.showPriceLabels && shape.pts[0]?.price != null) {
-          ctx.fillStyle = col;
-          ctx.fillRect(chartRect.width - 66, a.y - 9, 64, 18);
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "11px sans-serif";
-          ctx.fillText(shape.pts[0].price.toFixed(2), chartRect.width - 62, a.y + 4);
+        if (shape.showEndpointPrices !== false && state.config.showPriceLabels && shape.pts[0]?.price != null) {
+          drawAxisPriceTag(a.y, shape.pts[0].price, col);
         }
         break;
 
       case "hray":
         strokeLineWithTextGap(shape, a.x, a.y, chartRect.width, a.y, Math.min(chartRect.width - 60, a.x + 80), a.y, 0, a, { x: chartRect.width, y: a.y }, showTextHint);
+        if (shape.showEndpointPrices !== false && state.config.showPriceLabels && shape.pts[0]?.price != null) {
+          drawAxisPriceTag(a.y, shape.pts[0].price, col);
+        }
         break;
 
       case "vline":
@@ -696,16 +734,8 @@
           const tpP = isLong ? entryP + tpAbs : entryP - tpAbs;
           const tpScreenY = isLong ? tpY : tpY + tpPx;
           const slScreenY = isLong ? slY + riskPx : slY;
-          ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
           for (const [py, pr, bg] of [[tpScreenY, tpP, tCol], [a.y, entryP, "#787b86"], [slScreenY, slP, sCol]]) {
-            const txt = pr.toFixed(2);
-            const tw = ctx.measureText(txt).width + 10;
-            ctx.fillStyle = bg;
-            ctx.beginPath();
-            ctx.roundRect(chartRect.width - tw - 2, py - 9, tw, 18, 3);
-            ctx.fill();
-            ctx.fillStyle = "#ffffff";
-            ctx.fillText(txt, chartRect.width - tw + 3, py + 4);
+            drawAxisPriceTag(py, pr, bg);
           }
         }
         break;
@@ -2528,22 +2558,9 @@
       }
     }
 
-    if (shape.showEndpointPrices && state.config.showPriceLabels) {
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-      ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+    if (shape.showEndpointPrices && state.config.showPriceLabels && !["hline", "hray", "long", "short"].includes(shape.tool)) {
       for (let i = 0; i < Math.min(2, pts.length); i++) {
-        const pr = shape.pts[i]?.price;
-        if (pr == null) continue;
-        const py = pts[i].y;
-        const txt = pr.toFixed(2);
-        const tw = ctx.measureText(txt).width + 10;
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.roundRect(chartRect.width - tw - 2, py - 9, tw, 18, 3);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText(txt, chartRect.width - tw + 3, py + 4);
+        drawAxisPriceTag(pts[i].y, shape.pts[i]?.price, col);
       }
     }
     if (isSelected || isHovered) {

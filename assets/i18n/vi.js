@@ -158,6 +158,8 @@
     bottomLabels: "Nhãn phía dưới",
     anglesLabel: "Đường góc",
     coordPoint: "Giá",
+    coordBar: "Thanh",
+    coordPriceBar: "giá, thanh",
     importCopyBtn: "Nhập bản sao",
     importFreeBtn: "Nhập & Xóa gốc",
     migrateBtn: "Chuyển đổi",

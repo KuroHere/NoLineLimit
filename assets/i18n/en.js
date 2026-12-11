@@ -158,6 +158,8 @@
     bottomLabels: "Bottom labels",
     anglesLabel: "Angles",
     coordPoint: "Price",
+    coordBar: "Bar",
+    coordPriceBar: "price, bar",
     importCopyBtn: "Import Copy",
     importFreeBtn: "Import & Free Slots",
     migrateBtn: "Migrate",

@@ -9,6 +9,14 @@
     if (s.tool === "channel" || s.tool === "pitchfork") {
       ctx.addBackgroundRow();
     }
+    if (["hline", "hray"].includes(s.tool)) {
+      ctx.addCheckRow(tr("priceLabels"), s.showEndpointPrices !== false, (v) => { s.showEndpointPrices = v; });
+      return;
+    }
+    if (["ray", "ext"].includes(s.tool)) {
+      ctx.addCheckRow(tr("priceLabels"), !!s.showEndpointPrices, (v) => { s.showEndpointPrices = v; });
+      return;
+    }
     if (!["trend", "infoline", "trendangle"].includes(s.tool)) return;
 
     ctx.addRow(tr("lineEndsLabel"), (ctrl) => {
