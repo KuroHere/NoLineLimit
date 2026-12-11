@@ -46,6 +46,8 @@ pub struct ReleaseInfo {
     pub published_at: String,
     pub asset_url: String,
     pub asset_stamp: String,
+    pub release_sha: String,
+    pub building_sha: Option<String>,
     pub update_available: bool,
     pub is_push_update: bool,
     pub push_changes: Vec<PushCommitInfo>,

@@ -123,6 +123,52 @@ async fn fetch_recent_push_commits(client: &reqwest::Client) -> Vec<PushCommitIn
     out
 }
 
+async fn fetch_workflow_build_status(client: &reqwest::Client) -> (String, Option<String>) {
+    let Ok(resp) = client
+        .get("https://api.github.com/repos/KuroHere/NoLineLimit/actions/workflows/release.yml/runs?branch=main&per_page=6")
+        .header("User-Agent", "NoLineLimit")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+    else {
+        return (String::new(), None);
+    };
+    if !resp.status().is_success() {
+        return (String::new(), None);
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return (String::new(), None);
+    };
+    let Some(runs) = val.get("workflow_runs").and_then(|v| v.as_array()) else {
+        return (String::new(), None);
+    };
+    let mut building_sha: Option<String> = None;
+    let mut release_sha = String::new();
+    for (idx, run) in runs.iter().enumerate() {
+        let status = run.get("status").and_then(|s| s.as_str()).unwrap_or("");
+        let conclusion = run.get("conclusion").and_then(|s| s.as_str()).unwrap_or("");
+        let sha: String = run
+            .get("head_sha")
+            .and_then(|s| s.as_str())
+            .unwrap_or("")
+            .chars()
+            .take(7)
+            .collect();
+        if sha.is_empty() {
+            continue;
+        }
+        if idx == 0 && (status == "in_progress" || status == "queued" || status == "waiting" || status == "pending") {
+            building_sha = Some(sha);
+            continue;
+        }
+        if release_sha.is_empty() && status == "completed" && conclusion == "success" {
+            release_sha = sha;
+            break;
+        }
+    }
+    (release_sha, building_sha)
+}
+
 pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
     let saved_stamp = {
         let Ok(mut st) = shared.lock() else {
@@ -194,6 +240,14 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
             };
 
             let push_changes = fetch_recent_push_commits(&client).await;
+            let (wf_release_sha, building_sha) = fetch_workflow_build_status(&client).await;
+            let release_sha = if !wf_release_sha.is_empty() {
+                wf_release_sha
+            } else if building_sha.is_none() {
+                push_changes.first().map(|c| c.sha.clone()).unwrap_or_default()
+            } else {
+                String::new()
+            };
 
             let cur_ver = parse_semver(env!("CARGO_PKG_VERSION"));
             let rem_ver = parse_semver(&tag_name);
@@ -207,6 +261,8 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                 published_at,
                 asset_url,
                 asset_stamp,
+                release_sha,
+                building_sha,
                 update_available,
                 is_push_update,
                 push_changes,

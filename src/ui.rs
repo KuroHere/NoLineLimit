@@ -22,6 +22,8 @@ pub struct NoLineLimitApp {
     tray: Option<TrayState>,
     copied_until: Option<std::time::Instant>,
     show_changelog: bool,
+    expand_main_notes: bool,
+    expand_push_notes: bool,
     dark_titlebar_applied: bool,
 }
 
@@ -42,6 +44,7 @@ mod theme {
     pub const TEXT_DIM: Color32 = Color32::from_rgb(100, 116, 139);
     pub const ACCENT: Color32 = Color32::from_rgb(41, 98, 255);
     pub const ACCENT_LIGHT: Color32 = Color32::from_rgb(96, 165, 250);
+    pub const WARNING: Color32 = Color32::from_rgb(251, 191, 36);
     pub const SUCCESS: Color32 = Color32::from_rgb(16, 185, 129);
     pub const SUCCESS_BRIGHT: Color32 = Color32::from_rgb(74, 222, 128);
     pub const WARN: Color32 = Color32::from_rgb(245, 158, 11);
@@ -262,6 +265,8 @@ impl NoLineLimitApp {
             tray,
             copied_until: None,
             show_changelog: false,
+            expand_main_notes: true,
+            expand_push_notes: true,
             dark_titlebar_applied: false,
         }
     }
@@ -410,10 +415,15 @@ impl NoLineLimitApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        let banner_title = if info.is_push_update {
-                            format!("{} ({})", tr(vi, "Push update ready:", "Có bản cập nhật mới (Push):"), info.tag_name)
+                        let sha_suffix = if info.release_sha.is_empty() {
+                            String::new()
                         } else {
-                            format!("{} {}", tr(vi, "Update ready:", "Có bản cập nhật mới:"), info.tag_name)
+                            format!(" · #{}", info.release_sha)
+                        };
+                        let banner_title = if info.is_push_update {
+                            format!("{} ({}{})", tr(vi, "Push update ready:", "Có bản cập nhật mới (Push):"), info.tag_name, sha_suffix)
+                        } else {
+                            format!("{} {}{}", tr(vi, "Update ready:", "Có bản cập nhật mới:"), info.tag_name, sha_suffix)
                         };
                         ui.label(
                             egui::RichText::new(banner_title)
@@ -421,6 +431,17 @@ impl NoLineLimitApp {
                                 .strong()
                                 .color(if info.is_push_update { egui::Color32::from_rgb(125, 211, 252) } else { egui::Color32::from_rgb(147, 197, 253) }),
                         );
+                        if let Some(ref bsha) = info.building_sha {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} #{}",
+                                    tr(vi, "GitHub CI is building newer push", "GitHub đang build bản mới"),
+                                    bsha
+                                ))
+                                .size(10.5)
+                                .color(theme::WARNING),
+                            );
+                        }
                         if let Some(ref err) = upd_err {
                             ui.label(egui::RichText::new(err).size(11.0).color(theme::DANGER));
                         }
@@ -428,7 +449,11 @@ impl NoLineLimitApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let upd_label = if upd_downloading {
                             let pct = upd_progress.map(|p| (p * 100.0).round() as u32).unwrap_or(0);
-                            format!("{} {}%", tr(vi, "Updating", "Đang tải"), pct)
+                            if info.release_sha.is_empty() {
+                                format!("{} {}%", tr(vi, "Updating", "Đang tải"), pct)
+                            } else {
+                                format!("{} #{} ({}%)", tr(vi, "Updating", "Đang tải"), info.release_sha, pct)
+                            }
                         } else {
                             tr(vi, "Update & Restart", "Cập nhật ngay").to_string()
                         };
@@ -693,6 +718,22 @@ impl NoLineLimitApp {
         });
     }
 
+    fn draw_chevron_button(ui: &mut egui::Ui, expanded: bool) -> bool {
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+        let col = if resp.hovered() { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED };
+        let c = rect.center();
+        let stroke = egui::Stroke::new(1.6_f32, col);
+        let p = ui.painter();
+        if expanded {
+            p.line_segment([egui::pos2(c.x - 4.0, c.y - 2.0), egui::pos2(c.x, c.y + 2.5)], stroke);
+            p.line_segment([egui::pos2(c.x, c.y + 2.5), egui::pos2(c.x + 4.0, c.y - 2.0)], stroke);
+        } else {
+            p.line_segment([egui::pos2(c.x - 2.0, c.y - 4.0), egui::pos2(c.x + 2.5, c.y)], stroke);
+            p.line_segment([egui::pos2(c.x + 2.5, c.y), egui::pos2(c.x - 2.0, c.y + 4.0)], stroke);
+        }
+        resp.clicked()
+    }
+
     fn render_release_markdown(ui: &mut egui::Ui, body: &str, empty_fallback: &str, max_w: f32) {
         let trimmed = body.trim();
         if trimmed.is_empty() {
@@ -755,8 +796,6 @@ impl NoLineLimitApp {
             });
         let win_w = (screen.width() - 28.0).clamp(300.0, 404.0);
         let win_h = (screen.height() - 44.0).clamp(300.0, 440.0);
-        let content_w = (win_w - 36.0).max(240.0);
-        let card_inner_w = (content_w - 28.0).max(200.0);
         egui::Window::new(tr(vi, "Release Notes & Updates", "Nhật ký thay đổi & Cập nhật"))
             .open(&mut open)
             .collapsible(false)
@@ -778,7 +817,16 @@ impl NoLineLimitApp {
                     let ver_txt = upd_info.as_ref().map(|u| u.tag_name.as_str()).unwrap_or(concat!("v", env!("CARGO_PKG_VERSION")));
                     ui.label(egui::RichText::new(format!("NoLineLimit {ver_txt}")).size(16.0).strong().color(egui::Color32::from_rgb(241, 245, 249)));
                     if let Some(ref info) = upd_info {
-                        if !info.published_at.is_empty() {
+                        if !info.release_sha.is_empty() {
+                            egui::Frame::none()
+                                .fill(egui::Color32::from_rgb(15, 24, 38))
+                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(30, 58, 95)))
+                                .rounding(5.0)
+                                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                .show(ui, |ui| {
+                                    ui.label(egui::RichText::new(format!("#{}", info.release_sha)).size(10.5).monospace().color(egui::Color32::from_rgb(56, 189, 248)));
+                                });
+                        } else if !info.published_at.is_empty() {
                             ui.label(egui::RichText::new(format!("· {}", info.published_at)).size(11.5).color(egui::Color32::from_rgb(148, 163, 184)));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -814,14 +862,45 @@ impl NoLineLimitApp {
                 ui.add_space(10.0);
 
                 egui::ScrollArea::vertical().max_height((win_h - 115.0).max(180.0)).auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_width(content_w);
-                    ui.set_max_width(content_w);
+                    let scroll_w = (ui.available_width() - 10.0).max(200.0);
+                    let card_inner_w = (scroll_w - 26.0).max(180.0);
+                    ui.set_width(scroll_w);
+                    ui.set_max_width(scroll_w);
                     if upd_checking {
                         ui.add_space(12.0);
                         ui.label(egui::RichText::new(tr(vi, "Checking GitHub Releases & main commits...", "Đang kiểm tra bản phát hành & thay đổi mới...")).color(egui::Color32::from_rgb(148, 163, 184)));
                     } else if let Some(ref err) = upd_err {
                         ui.label(egui::RichText::new(err).color(egui::Color32::from_rgb(248, 113, 113)));
                     } else if let Some(ref info) = upd_info {
+                        if let Some(ref bsha) = info.building_sha {
+                            egui::Frame::none()
+                                .fill(egui::Color32::from_rgb(38, 30, 14))
+                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(180, 118, 18)))
+                                .rounding(8.0)
+                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                .show(ui, |ui| {
+                                    ui.set_width((scroll_w - 22.0).max(180.0));
+                                    let rel_txt = if info.release_sha.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(" ({}: #{})", tr(vi, "current release", "bản release hiện tại"), info.release_sha)
+                                    };
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(format!(
+                                                "{} #{}{}",
+                                                tr(vi, "GitHub CI is building newer push", "GitHub đang build bản đẩy mới"),
+                                                bsha,
+                                                rel_txt
+                                            ))
+                                            .size(11.0)
+                                            .color(egui::Color32::from_rgb(251, 191, 36)),
+                                        )
+                                        .wrap(),
+                                    );
+                                });
+                            ui.add_space(8.0);
+                        }
                         let main_active = info.update_available && !info.is_push_update;
                         egui::Frame::none()
                             .fill(egui::Color32::from_rgb(23, 29, 43))
@@ -845,14 +924,21 @@ impl NoLineLimitApp {
                                     ui.add_space(6.0);
                                     let title = if info.release_name.is_empty() { info.tag_name.as_str() } else { info.release_name.as_str() };
                                     ui.add(egui::Label::new(egui::RichText::new(title).size(12.5).strong().color(egui::Color32::from_rgb(241, 245, 249))).wrap());
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if Self::draw_chevron_button(ui, self.expand_main_notes) {
+                                            self.expand_main_notes = !self.expand_main_notes;
+                                        }
+                                    });
                                 });
-                                ui.add_space(8.0);
-                                Self::render_release_markdown(
-                                    ui,
-                                    &info.body,
-                                    tr(vi, "No main release notes provided.", "Không có ghi chú cho phiên bản chính."),
-                                    card_inner_w,
-                                );
+                                if self.expand_main_notes {
+                                    ui.add_space(8.0);
+                                    Self::render_release_markdown(
+                                        ui,
+                                        &info.body,
+                                        tr(vi, "No main release notes provided.", "Không có ghi chú cho phiên bản chính."),
+                                        card_inner_w,
+                                    );
+                                }
                             });
 
                         ui.add_space(10.0);
@@ -877,39 +963,53 @@ impl NoLineLimitApp {
                                             ui.label(egui::RichText::new(tr(vi, "PUSH UPDATE", "THAY ĐỔI ĐẨY MỚI")).size(10.0).strong().color(egui::Color32::from_rgb(56, 189, 248)));
                                         });
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if Self::draw_chevron_button(ui, self.expand_push_notes) {
+                                            self.expand_push_notes = !self.expand_push_notes;
+                                        }
                                         ui.label(egui::RichText::new("branch: main").size(10.5).color(egui::Color32::from_rgb(100, 116, 139)));
                                     });
                                 });
-                                ui.add_space(8.0);
-                                if info.push_changes.is_empty() {
-                                    ui.label(
-                                        egui::RichText::new(tr(vi, "No push commit logs available.", "Chưa có dữ liệu thay đổi từ push mới."))
-                                            .size(12.0)
-                                            .color(egui::Color32::from_rgb(100, 116, 139)),
-                                    );
-                                } else {
-                                    for (idx, c) in info.push_changes.iter().enumerate() {
-                                        if idx > 0 {
-                                            ui.add_space(5.0);
-                                        }
-                                        ui.horizontal_top(|ui| {
-                                            egui::Frame::none()
-                                                .fill(egui::Color32::from_rgb(15, 22, 34))
-                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(30, 46, 70)))
-                                                .rounding(4.0)
-                                                .inner_margin(egui::Margin { left: 5.0, right: 5.0, top: 1.0, bottom: 1.0 })
-                                                .show(ui, |ui| {
-                                                    ui.label(egui::RichText::new(&c.sha).size(10.5).monospace().color(egui::Color32::from_rgb(56, 189, 248)));
+                                if self.expand_push_notes {
+                                    ui.add_space(8.0);
+                                    if info.push_changes.is_empty() {
+                                        ui.label(
+                                            egui::RichText::new(tr(vi, "No push commit logs available.", "Chưa có dữ liệu thay đổi từ push mới."))
+                                                .size(12.0)
+                                                .color(egui::Color32::from_rgb(100, 116, 139)),
+                                        );
+                                    } else {
+                                        for (idx, c) in info.push_changes.iter().enumerate() {
+                                            if idx > 0 {
+                                                ui.add_space(5.0);
+                                            }
+                                            ui.horizontal_top(|ui| {
+                                                let is_rel = !info.release_sha.is_empty() && c.sha == info.release_sha;
+                                                egui::Frame::none()
+                                                    .fill(if is_rel { egui::Color32::from_rgb(14, 42, 62) } else { egui::Color32::from_rgb(15, 22, 34) })
+                                                    .stroke(egui::Stroke::new(
+                                                        1.0_f32,
+                                                        if is_rel { egui::Color32::from_rgb(56, 189, 248) } else { egui::Color32::from_rgb(30, 46, 70) },
+                                                    ))
+                                                    .rounding(4.0)
+                                                    .inner_margin(egui::Margin { left: 5.0, right: 5.0, top: 1.0, bottom: 1.0 })
+                                                    .show(ui, |ui| {
+                                                        ui.label(egui::RichText::new(&c.sha).size(10.5).monospace().color(egui::Color32::from_rgb(56, 189, 248)));
+                                                    });
+                                                ui.add_space(6.0);
+                                                ui.vertical(|ui| {
+                                                    ui.set_max_width((card_inner_w - 78.0).max(120.0));
+                                                    ui.add(egui::Label::new(egui::RichText::new(&c.message).size(11.5).color(egui::Color32::from_rgb(226, 232, 240))).wrap());
+                                                    if !c.date.is_empty() {
+                                                        let meta = if is_rel {
+                                                            format!("{} · {}", c.date, tr(vi, "in release", "trong release"))
+                                                        } else {
+                                                            c.date.clone()
+                                                        };
+                                                        ui.label(egui::RichText::new(meta).size(10.0).color(if is_rel { egui::Color32::from_rgb(56, 189, 248) } else { egui::Color32::from_rgb(100, 116, 139) }));
+                                                    }
                                                 });
-                                            ui.add_space(6.0);
-                                            ui.vertical(|ui| {
-                                                ui.set_max_width((card_inner_w - 78.0).max(120.0));
-                                                ui.add(egui::Label::new(egui::RichText::new(&c.message).size(11.5).color(egui::Color32::from_rgb(226, 232, 240))).wrap());
-                                                if !c.date.is_empty() {
-                                                    ui.label(egui::RichText::new(&c.date).size(10.0).color(egui::Color32::from_rgb(100, 116, 139)));
-                                                }
                                             });
-                                        });
+                                        }
                                     }
                                 }
                             });
