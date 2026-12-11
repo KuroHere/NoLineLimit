@@ -581,7 +581,7 @@ impl NoLineLimitApp {
     fn render_release_markdown(ui: &mut egui::Ui, body: &str, empty_fallback: &str) {
         let trimmed = body.trim();
         if trimmed.is_empty() {
-            ui.label(egui::RichText::new(empty_fallback).size(12.0).color(egui::Color32::from_rgb(100, 116, 139)));
+            ui.add(egui::Label::new(egui::RichText::new(empty_fallback).size(11.5).color(egui::Color32::from_rgb(100, 116, 139))).wrap());
             return;
         }
         for raw_line in trimmed.lines() {
@@ -592,16 +592,16 @@ impl NoLineLimitApp {
             }
             if let Some(heading) = line.strip_prefix("### ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("# ")) {
                 ui.add_space(3.0);
-                ui.label(egui::RichText::new(heading.trim()).size(12.5).strong().color(egui::Color32::from_rgb(226, 232, 240)));
+                ui.add(egui::Label::new(egui::RichText::new(heading.trim()).size(12.0).strong().color(egui::Color32::from_rgb(226, 232, 240))).wrap());
                 ui.add_space(2.0);
             } else if let Some(bullet) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
                 ui.horizontal_top(|ui| {
-                    ui.add_space(4.0);
-                    ui.label(egui::RichText::new("•").size(12.0).color(egui::Color32::from_rgb(96, 165, 250)));
-                    ui.label(egui::RichText::new(bullet.trim()).size(12.0).color(egui::Color32::from_rgb(203, 213, 225)));
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new("•").size(11.5).color(egui::Color32::from_rgb(96, 165, 250)));
+                    ui.add(egui::Label::new(egui::RichText::new(bullet.trim()).size(11.5).color(egui::Color32::from_rgb(203, 213, 225))).wrap());
                 });
             } else {
-                ui.label(egui::RichText::new(line).size(12.0).color(egui::Color32::from_rgb(186, 198, 214)));
+                ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(186, 198, 214))).wrap());
             }
         }
     }
@@ -619,12 +619,15 @@ impl NoLineLimitApp {
             return;
         }
         let mut open = true;
+        let screen = ctx.screen_rect();
+        let win_w = (screen.width() - 28.0).clamp(320.0, 410.0);
+        let win_h = (screen.height() - 40.0).clamp(320.0, 440.0);
         egui::Window::new(tr(vi, "Release Notes & Updates", "Nhật ký thay đổi & Cập nhật"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .fixed_size(egui::vec2(460.0, 470.0))
+            .fixed_size(egui::vec2(win_w, win_h))
             .frame(
                 egui::Frame::window(&ctx.style())
                     .fill(egui::Color32::from_rgb(18, 22, 32))
@@ -672,7 +675,8 @@ impl NoLineLimitApp {
                 });
                 ui.add_space(10.0);
 
-                egui::ScrollArea::vertical().max_height(345.0).auto_shrink([false, false]).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height((win_h - 115.0).max(180.0)).auto_shrink([false, false]).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width());
                     if upd_checking {
                         ui.add_space(12.0);
                         ui.label(egui::RichText::new(tr(vi, "Checking GitHub Releases & main commits...", "Đang kiểm tra bản phát hành & thay đổi mới...")).color(egui::Color32::from_rgb(148, 163, 184)));
@@ -757,7 +761,7 @@ impl NoLineLimitApp {
                                                 });
                                             ui.add_space(6.0);
                                             ui.vertical(|ui| {
-                                                ui.label(egui::RichText::new(&c.message).size(12.0).color(egui::Color32::from_rgb(226, 232, 240)));
+                                                ui.add(egui::Label::new(egui::RichText::new(&c.message).size(11.5).color(egui::Color32::from_rgb(226, 232, 240))).wrap());
                                                 if !c.date.is_empty() {
                                                     ui.label(egui::RichText::new(&c.date).size(10.0).color(egui::Color32::from_rgb(100, 116, 139)));
                                                 }
