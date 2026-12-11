@@ -1,9 +1,77 @@
   const styleEl = document.createElement("style");
   styleEl.id = "tv-draw-styles";
   styleEl.textContent = `
+    :root {
+      --tvd-bg-bar: rgba(26, 28, 34, 0.86);
+      --tvd-bg-popover: rgba(28, 30, 36, 0.9);
+      --tvd-bg-modal: rgba(28, 30, 36, 0.88);
+      --tvd-bg-sidebar: rgba(18, 20, 24, 0.55);
+      --tvd-bg-input: #25272d;
+      --tvd-bg-seg: #252525;
+      --tvd-bg-seg-active: #363636;
+      --tvd-bg-kbd: #24262c;
+      --tvd-bg-hover: #2e2e2e;
+      --tvd-bg-menu-hover: #2a2e39;
+      --tvd-bg-nav-hover: #25272d;
+      --tvd-bg-nav-active: #2c2f36;
+      --tvd-bg-prop-hover: rgba(255, 255, 255, 0.08);
+      --tvd-border: rgba(255, 255, 255, 0.09);
+      --tvd-border-strong: rgba(255, 255, 255, 0.14);
+      --tvd-border-input: #3c3f48;
+      --tvd-border-hover: #5b5f6d;
+      --tvd-border-kbd: #383b44;
+      --tvd-sep: #2a2e39;
+      --tvd-text: #d1d4dc;
+      --tvd-text-strong: #f0f3fa;
+      --tvd-text-btn: #b2b5be;
+      --tvd-text-nav: #9598a1;
+      --tvd-text-muted: #787b86;
+      --tvd-btn-pri-bg: #f0f3fa;
+      --tvd-btn-pri-fg: #131722;
+      --tvd-btn-pri-hover: #ffffff;
+      --tvd-accent: #2962ff;
+      --tvd-accent-soft: rgba(41, 98, 255, 0.22);
+      --tvd-danger: #f23645;
+      --tvd-danger-soft: rgba(242, 54, 69, 0.18);
+      --tvd-shadow-bar: 0 10px 30px rgba(0, 0, 0, 0.55);
+      --tvd-shadow-popover: 0 14px 38px rgba(0, 0, 0, 0.68);
+      --tvd-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
+    }
+    :root.theme-light {
+      --tvd-bg-bar: rgba(255, 255, 255, 0.9);
+      --tvd-bg-popover: rgba(255, 255, 255, 0.96);
+      --tvd-bg-modal: rgba(255, 255, 255, 0.96);
+      --tvd-bg-sidebar: rgba(248, 249, 253, 0.9);
+      --tvd-bg-input: #f8f9fd;
+      --tvd-bg-seg: #f0f3fa;
+      --tvd-bg-seg-active: #e0e3eb;
+      --tvd-bg-kbd: #f0f3fa;
+      --tvd-bg-hover: #f0f3fa;
+      --tvd-bg-menu-hover: #f0f3fa;
+      --tvd-bg-nav-hover: #f0f3fa;
+      --tvd-bg-nav-active: #e0e3eb;
+      --tvd-bg-prop-hover: rgba(19, 23, 34, 0.06);
+      --tvd-border: rgba(19, 23, 34, 0.1);
+      --tvd-border-strong: rgba(19, 23, 34, 0.16);
+      --tvd-border-input: #d1d4dc;
+      --tvd-border-hover: #9598a1;
+      --tvd-border-kbd: #d1d4dc;
+      --tvd-sep: #e0e3eb;
+      --tvd-text: #131722;
+      --tvd-text-strong: #131722;
+      --tvd-text-btn: #434651;
+      --tvd-text-nav: #434651;
+      --tvd-text-muted: #787b86;
+      --tvd-btn-pri-bg: #131722;
+      --tvd-btn-pri-fg: #ffffff;
+      --tvd-btn-pri-hover: #2a2e39;
+      --tvd-shadow-bar: 0 8px 24px rgba(19, 23, 34, 0.12);
+      --tvd-shadow-popover: 0 12px 32px rgba(19, 23, 34, 0.16);
+      --tvd-shadow-modal: 0 20px 50px rgba(19, 23, 34, 0.2);
+    }
     #tv-draw-status, #tv-draw-propbar, #tv-draw-popover, #tv-draw-modal {
       font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, "Segoe UI", sans-serif;
-      color: #d1d4dc;
+      color: var(--tvd-text);
       box-sizing: border-box;
       user-select: none;
     }
@@ -22,12 +90,12 @@
       align-items: center;
       gap: 4px;
       padding: 5px 10px;
-      background: rgba(26, 28, 34, 0.86);
+      background: var(--tvd-bg-bar);
       backdrop-filter: blur(18px) saturate(140%);
       -webkit-backdrop-filter: blur(18px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--tvd-border);
       border-radius: 10px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--tvd-shadow-bar);
       transition: opacity 0.16s ease, transform 0.16s ease;
     }
     #tv-draw-propbar, #tv-draw-favbar {
@@ -45,13 +113,13 @@
     .tvd-sep {
       width: 1px;
       height: 18px;
-      background: #2a2e39;
+      background: var(--tvd-sep);
       margin: 0 2px;
     }
     .tvd-btn {
       background: transparent;
       border: none;
-      color: #b2b5be;
+      color: var(--tvd-text-btn);
       width: 26px;
       height: 26px;
       border-radius: 4px;
@@ -62,24 +130,24 @@
       padding: 0;
       transition: background 0.1s, color 0.1s;
     }
-    .tvd-btn:hover { background: #2e2e2e; color: #ffffff; }
-    .tvd-btn.active { background: rgba(41, 98, 255, 0.22); color: #2962ff; }
-    .tvd-btn.danger:hover { background: rgba(242, 54, 69, 0.18); color: #f23645; }
+    .tvd-btn:hover { background: var(--tvd-bg-hover); color: var(--tvd-text); }
+    .tvd-btn.active { background: var(--tvd-accent-soft); color: var(--tvd-accent); }
+    .tvd-btn.danger:hover { background: var(--tvd-danger-soft); color: var(--tvd-danger); }
     .tvd-pill-text {
       font-size: 11px;
       font-weight: 600;
-      color: #d1d4dc;
+      color: var(--tvd-text);
       padding: 0 4px;
       white-space: nowrap;
     }
     .tvd-pill-sub {
-      color: #787b86;
+      color: var(--tvd-text-muted);
       font-weight: 500;
     }
     .tvd-prop-btn {
       background: transparent;
       border: none;
-      color: #d1d4dc;
+      color: var(--tvd-text);
       height: 30px;
       padding: 0 8px;
       border-radius: 6px;
@@ -89,12 +157,12 @@
       gap: 5px;
       font-size: 13px;
     }
-    .tvd-prop-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .tvd-prop-btn:hover { background: var(--tvd-bg-prop-hover); }
     .tvd-swatch {
       width: 16px;
       height: 16px;
       border-radius: 4px;
-      border: 1px solid rgba(255,255,255,0.14);
+      border: 1px solid var(--tvd-border-strong);
       display: inline-block;
     }
     .tvd-inline-ta::placeholder {
@@ -104,13 +172,13 @@
     .tvd-popover {
       position: fixed;
       z-index: 100025;
-      background: rgba(28, 30, 36, 0.9);
+      background: var(--tvd-bg-popover);
       backdrop-filter: blur(18px) saturate(140%);
       -webkit-backdrop-filter: blur(18px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--tvd-border);
       border-radius: 12px;
       padding: 12px;
-      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.68);
+      box-shadow: var(--tvd-shadow-popover);
       display: none;
       animation: tvdFadeScaleIn 0.13s cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -137,10 +205,10 @@
       border-radius: 4px;
       cursor: pointer;
       font-size: 12px;
-      color: #d1d4dc;
+      color: var(--tvd-text);
       min-width: 120px;
     }
-    .tvd-menu-item:hover, .tvd-menu-item.active { background: #2a2e39; }
+    .tvd-menu-item:hover, .tvd-menu-item.active { background: var(--tvd-bg-menu-hover); }
     .tvd-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -153,12 +221,12 @@
     .tvd-modal {
       width: 480px;
       max-width: 94vw;
-      background: rgba(28, 30, 36, 0.88);
+      background: var(--tvd-bg-modal);
       backdrop-filter: blur(20px) saturate(140%);
       -webkit-backdrop-filter: blur(20px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--tvd-border);
       border-radius: 14px;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      box-shadow: var(--tvd-shadow-modal);
       overflow: hidden;
       animation: tvdFadeScaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -183,7 +251,7 @@
     .tvd-modal-title {
       font-size: 16px;
       font-weight: 600;
-      color: #f0f3fa;
+      color: var(--tvd-text-strong);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -194,7 +262,7 @@
       border: none;
       border-radius: 5px;
       background: transparent;
-      color: #868993;
+      color: var(--tvd-text-muted);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -203,14 +271,14 @@
       flex-shrink: 0;
     }
     .tvd-rename-btn:hover {
-      background: #2a2e39;
-      color: #f0f3fa;
+      background: var(--tvd-bg-menu-hover);
+      color: var(--tvd-text-strong);
     }
     .tvd-title-input {
-      background: #141414;
-      border: 1px solid #2962ff;
+      background: var(--tvd-bg-input);
+      border: 1px solid var(--tvd-accent);
       border-radius: 6px;
-      color: #f0f3fa;
+      color: var(--tvd-text-strong);
       font-size: 15px;
       font-weight: 600;
       padding: 3px 8px;
@@ -255,20 +323,20 @@
       display: flex;
       gap: 22px;
       padding: 0 20px;
-      border-bottom: 1px solid #2b2e38;
+      border-bottom: 1px solid var(--tvd-sep);
     }
     .tvd-tab {
       background: transparent;
       border: none;
-      color: #787b86;
+      color: var(--tvd-text-muted);
       font-size: 13px;
       font-weight: 600;
       padding: 8px 2px 10px;
       cursor: pointer;
       border-bottom: 2px solid transparent;
     }
-    .tvd-tab:hover { color: #d1d4dc; }
-    .tvd-tab.active { color: #f0f3fa; border-bottom-color: #f0f3fa; }
+    .tvd-tab:hover { color: var(--tvd-text); }
+    .tvd-tab.active { color: var(--tvd-text-strong); border-bottom-color: var(--tvd-text-strong); }
     .tvd-modal-body {
       padding: 18px 20px;
       max-height: 70vh;
@@ -307,17 +375,17 @@
     .tvd-sidebar {
       width: 184px;
       flex-shrink: 0;
-      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      border-right: 1px solid var(--tvd-border);
       padding: 12px 10px;
       display: flex;
       flex-direction: column;
       gap: 4px;
-      background: rgba(18, 20, 24, 0.55);
+      background: var(--tvd-bg-sidebar);
     }
     .tvd-nav-item {
       background: transparent;
       border: none;
-      color: #9598a1;
+      color: var(--tvd-text-nav);
       padding: 9px 11px;
       border-radius: 7px;
       font-size: 13px;
@@ -329,12 +397,12 @@
       text-align: left;
     }
     .tvd-nav-item:hover {
-      background: #25272d;
-      color: #f0f3fa;
+      background: var(--tvd-bg-nav-hover);
+      color: var(--tvd-text-strong);
     }
     .tvd-nav-item.active {
-      background: #2c2f36;
-      color: #ffffff;
+      background: var(--tvd-bg-nav-active);
+      color: var(--tvd-text-strong);
       font-weight: 600;
     }
     .tvd-content {
@@ -349,11 +417,11 @@
       font-size: 13px;
     }
     .tvd-kbd {
-      background: #24262c;
-      border: 1px solid #383b44;
-      box-shadow: inset 0 -1px 0 #17191e;
+      background: var(--tvd-bg-kbd);
+      border: 1px solid var(--tvd-border-kbd);
+      box-shadow: inset 0 -1px 0 var(--tvd-border);
       border-radius: 6px;
-      color: #d1d4dc;
+      color: var(--tvd-text);
       padding: 5px 10px;
       font-size: 11px;
       font-family: monospace;
@@ -362,13 +430,13 @@
       text-align: center;
     }
     .tvd-kbd:hover {
-      border-color: #5b5f6d;
-      color: #ffffff;
+      border-color: var(--tvd-border-hover);
+      color: var(--tvd-text-strong);
     }
     .tvd-kbd.recording {
-      border-color: #2962ff;
-      background: rgba(41, 98, 255, 0.16);
-      color: #6897ff;
+      border-color: var(--tvd-accent);
+      background: var(--tvd-accent-soft);
+      color: var(--tvd-accent);
     }
     .tvd-row {
       display: flex;
@@ -378,7 +446,7 @@
       min-height: 32px;
     }
     .tvd-row-label {
-      color: #d1d4dc;
+      color: var(--tvd-text);
       display: flex;
       align-items: center;
       gap: 8px;
@@ -393,10 +461,10 @@
       gap: 8px;
     }
     .tvd-input, .tvd-select, .tvd-icon-select {
-      background: #25272d;
-      border: 1px solid #3c3f48;
+      background: var(--tvd-bg-input);
+      border: 1px solid var(--tvd-border-input);
       border-radius: 6px;
-      color: #f0f3fa;
+      color: var(--tvd-text-strong);
       height: 30px;
       min-width: 0;
       padding: 0 9px;
@@ -411,16 +479,16 @@
       justify-content: space-between;
     }
     .tvd-input:hover, .tvd-select:hover, .tvd-icon-select:hover {
-      border-color: #5b5f6d;
+      border-color: var(--tvd-border-hover);
     }
     .tvd-input:focus, .tvd-select:focus, .tvd-icon-select:focus {
-      border-color: #2962ff;
+      border-color: var(--tvd-accent);
     }
     .tvd-seg-btn {
-      background: #252525;
-      border: 1px solid #383838;
+      background: var(--tvd-bg-seg);
+      border: 1px solid var(--tvd-border-input);
       border-radius: 6px;
-      color: #b2b5be;
+      color: var(--tvd-text-btn);
       height: 28px;
       padding: 0 8px;
       cursor: pointer;
@@ -429,14 +497,14 @@
       justify-content: center;
       gap: 4px;
     }
-    .tvd-seg-btn:hover { background: #2e2e2e; color: #ffffff; }
-    .tvd-seg-btn.active { background: #363636; border-color: #555; color: #ffffff; }
+    .tvd-seg-btn:hover { background: var(--tvd-bg-hover); color: var(--tvd-text-strong); }
+    .tvd-seg-btn.active { background: var(--tvd-bg-seg-active); border-color: var(--tvd-border-hover); color: var(--tvd-text-strong); }
     .tvd-swatch-btn {
       width: 32px;
       height: 30px;
-      border: 1px solid #3c3f48;
+      border: 1px solid var(--tvd-border-input);
       border-radius: 7px;
-      background: #25272d;
+      background: var(--tvd-bg-input);
       padding: 3px;
       overflow: hidden;
       cursor: pointer;
@@ -449,36 +517,36 @@
       border-radius: 4px;
       display: block;
     }
-    .tvd-swatch-btn:hover { border-color: #5b5f6d; }
+    .tvd-swatch-btn:hover { border-color: var(--tvd-border-hover); }
     .tvd-modal-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 12px 18px;
-      border-top: 1px solid #2a2e39;
+      border-top: 1px solid var(--tvd-sep);
     }
     .tvd-btn-sec {
       background: transparent;
-      border: 1px solid #434651;
-      color: #f0f3fa;
+      border: 1px solid var(--tvd-border-input);
+      color: var(--tvd-text-strong);
       border-radius: 6px;
       padding: 7px 16px;
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
     }
-    .tvd-btn-sec:hover { background: #2a2e39; }
+    .tvd-btn-sec:hover { background: var(--tvd-bg-menu-hover); }
     .tvd-btn-pri {
-      background: #f0f3fa;
-      border: 1px solid #f0f3fa;
-      color: #131722;
+      background: var(--tvd-btn-pri-bg);
+      border: 1px solid var(--tvd-btn-pri-bg);
+      color: var(--tvd-btn-pri-fg);
       border-radius: 6px;
       padding: 7px 18px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
     }
-    .tvd-btn-pri:hover { background: #ffffff; }
+    .tvd-btn-pri:hover { background: var(--tvd-btn-pri-hover); }
     .tvd-checkbox {
       -webkit-appearance: none;
       appearance: none;

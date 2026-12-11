@@ -1,7 +1,8 @@
+use crate::i18n::{tr, tray_labels};
 use crate::launcher::{is_tradingview_process_running, pick_tradingview_file, spawn_launch_tradingview};
-use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, trim_working_set, LauncherConfig, ReleaseInfo, SharedState};
+use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, trim_working_set, LauncherConfig, LogEntry, LogLevel, ReleaseInfo, SharedState};
 #[cfg(target_os = "windows")]
-use crate::state::{focus_existing_window, hide_main_window};
+use crate::state::{focus_existing_window, hide_main_window, set_dark_titlebar};
 use crate::updater::{spawn_apply_update, spawn_check_updates};
 use eframe::egui;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -21,21 +22,94 @@ pub struct NoLineLimitApp {
     tray: Option<TrayState>,
     copied_until: Option<std::time::Instant>,
     show_changelog: bool,
+    dark_titlebar_applied: bool,
 }
 
-fn tr<'a>(vi: bool, en: &'a str, v: &'a str) -> &'a str {
-    if vi { v } else { en }
+mod theme {
+    use eframe::egui::Color32;
+
+    pub const BG_BASE: Color32 = Color32::from_rgb(15, 18, 25);
+    pub const BG_SURFACE: Color32 = Color32::from_rgb(22, 27, 38);
+    pub const BG_INSET: Color32 = Color32::from_rgb(14, 17, 24);
+    pub const BG_ELEVATED: Color32 = Color32::from_rgb(27, 32, 44);
+    pub const BG_HOVER: Color32 = Color32::from_rgb(38, 43, 54);
+    pub const BORDER: Color32 = Color32::from_rgb(38, 46, 64);
+    pub const BORDER_HOVER: Color32 = Color32::from_rgb(70, 78, 96);
+    pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(241, 245, 249);
+    pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(203, 213, 225);
+    pub const TEXT_BODY: Color32 = Color32::from_rgb(176, 185, 202);
+    pub const TEXT_MUTED: Color32 = Color32::from_rgb(148, 163, 184);
+    pub const TEXT_DIM: Color32 = Color32::from_rgb(100, 116, 139);
+    pub const ACCENT: Color32 = Color32::from_rgb(41, 98, 255);
+    pub const ACCENT_LIGHT: Color32 = Color32::from_rgb(96, 165, 250);
+    pub const SUCCESS: Color32 = Color32::from_rgb(16, 185, 129);
+    pub const SUCCESS_BRIGHT: Color32 = Color32::from_rgb(74, 222, 128);
+    pub const WARN: Color32 = Color32::from_rgb(245, 158, 11);
+    pub const DANGER: Color32 = Color32::from_rgb(248, 113, 113);
 }
 
 fn card_frame() -> egui::Frame {
     egui::Frame::none()
-        .fill(egui::Color32::from_rgb(22, 27, 38))
-        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64)))
+        .fill(theme::BG_SURFACE)
+        .stroke(egui::Stroke::new(1.0_f32, theme::BORDER))
         .rounding(11.0)
 }
 
+fn toggle_row(ui: &mut egui::Ui, on: &mut bool, label: &str) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let desired = egui::vec2(34.0, 19.0);
+        let (rect, resp) = ui.allocate_exact_size(desired, egui::Sense::click());
+        if resp.clicked() {
+            *on = !*on;
+            changed = true;
+        }
+        let how_on = ui.ctx().animate_bool(resp.id, *on);
+        let bg = if *on {
+            theme::ACCENT
+        } else if resp.hovered() {
+            theme::BG_HOVER
+        } else {
+            theme::BG_ELEVATED
+        };
+        let stroke_col = if *on {
+            theme::ACCENT
+        } else if resp.hovered() {
+            theme::BORDER_HOVER
+        } else {
+            theme::BORDER
+        };
+        let radius = rect.height() * 0.5;
+        ui.painter().rect_filled(rect, radius, bg);
+        ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0_f32, stroke_col));
+        let circle_x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
+        let center = egui::pos2(circle_x, rect.center().y);
+        let thumb_col = if *on { egui::Color32::WHITE } else { theme::TEXT_MUTED };
+        ui.painter().circle_filled(center, radius - 3.0, thumb_col);
+        ui.add_space(4.0);
+        let lbl_resp = ui.add(
+            egui::Label::new(egui::RichText::new(label).size(12.5).color(theme::TEXT_SECONDARY))
+                .sense(egui::Sense::click()),
+        );
+        if lbl_resp.clicked() {
+            *on = !*on;
+            changed = true;
+        }
+    });
+    changed
+}
+
+fn log_level_color(level: LogLevel) -> egui::Color32 {
+    match level {
+        LogLevel::Error => theme::DANGER,
+        LogLevel::Warn => theme::WARN,
+        LogLevel::Success => theme::SUCCESS,
+        LogLevel::Info => theme::ACCENT_LIGHT,
+    }
+}
+
 fn load_system_font(ctx: &egui::Context) {
-    let candidates: &[&str] = &[
+    let prop_candidates: &[&str] = &[
         r"C:\Windows\Fonts\segoeui.ttf",
         r"C:\Windows\Fonts\arial.ttf",
         "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -43,14 +117,32 @@ fn load_system_font(ctx: &egui::Context) {
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
     ];
-    for path in candidates {
+    let mono_candidates: &[&str] = &[
+        r"C:\Windows\Fonts\consola.ttf",
+        "/System/Library/Fonts/SFNSMono.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ];
+    let mut fonts = egui::FontDefinitions::default();
+    let mut loaded = false;
+    for path in prop_candidates {
         if let Ok(bytes) = std::fs::read(path) {
-            let mut fonts = egui::FontDefinitions::default();
             fonts.font_data.insert("sys_font".to_owned(), egui::FontData::from_owned(bytes));
             fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "sys_font".to_owned());
-            ctx.set_fonts(fonts);
+            loaded = true;
             break;
         }
+    }
+    for path in mono_candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert("sys_mono".to_owned(), egui::FontData::from_owned(bytes));
+            fonts.families.entry(egui::FontFamily::Monospace).or_default().insert(0, "sys_mono".to_owned());
+            loaded = true;
+            break;
+        }
+    }
+    if loaded {
+        ctx.set_fonts(fonts);
     }
 }
 
@@ -61,14 +153,6 @@ fn restore_main_window(ctx: &egui::Context) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     ctx.request_repaint();
-}
-
-fn tray_labels(vi: bool) -> (&'static str, &'static str) {
-    if vi {
-        ("Mở NoLineLimit", "Thoát")
-    } else {
-        ("Open NoLineLimit", "Quit")
-    }
 }
 
 fn build_tray_icon(ctx: &egui::Context, vi: bool) -> Option<TrayState> {
@@ -154,13 +238,13 @@ impl NoLineLimitApp {
         }
         load_system_font(&cc.egui_ctx);
         let mut visuals = egui::Visuals::dark();
-        visuals.window_fill = egui::Color32::from_rgb(15, 17, 22);
-        visuals.panel_fill = egui::Color32::from_rgb(15, 17, 22);
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(28, 32, 40);
-        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 50, 62));
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(38, 43, 54);
-        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(70, 78, 96));
-        visuals.selection.bg_fill = egui::Color32::from_rgb(41, 98, 255);
+        visuals.window_fill = theme::BG_BASE;
+        visuals.panel_fill = theme::BG_BASE;
+        visuals.widgets.inactive.bg_fill = theme::BG_ELEVATED;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, theme::BORDER);
+        visuals.widgets.hovered.bg_fill = theme::BG_HOVER;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, theme::BORDER_HOVER);
+        visuals.selection.bg_fill = theme::ACCENT;
         cc.egui_ctx.set_visuals(visuals);
 
         let (port_buf, tv_path_buf, vi) = if let Ok(mut st) = shared.lock() {
@@ -178,6 +262,7 @@ impl NoLineLimitApp {
             tray,
             copied_until: None,
             show_changelog: false,
+            dark_titlebar_applied: false,
         }
     }
 
@@ -440,21 +525,21 @@ impl NoLineLimitApp {
 
     fn render_settings_card(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, vi: bool, cfg: &mut LauncherConfig, cfg_changed: &mut bool) {
         card_frame().inner_margin(14.0).show(ui, |ui| {
-            ui.label(egui::RichText::new(tr(vi, "Settings", "Cài đặt")).size(12.5).strong().color(egui::Color32::from_rgb(226, 232, 240)));
-            ui.add_space(8.0);
-            if ui.checkbox(&mut cfg.auto_inject, tr(vi, "Auto-inject whenever TradingView opens", "Tự động inject mỗi khi bật TradingView")).changed() {
+            ui.label(egui::RichText::new(tr(vi, "Settings", "Cài đặt")).size(12.5).strong().color(theme::TEXT_PRIMARY));
+            ui.add_space(10.0);
+            if toggle_row(ui, &mut cfg.auto_inject, tr(vi, "Auto-inject whenever TradingView opens", "Tự động inject mỗi khi bật TradingView")) {
                 *cfg_changed = true;
             }
-            ui.add_space(5.0);
-            if ui.checkbox(&mut cfg.auto_launch_tv, tr(vi, "Auto-launch TradingView in Debug Mode on startup", "Tự mở TradingView chế độ Debug khi bật app")).changed() {
+            ui.add_space(7.0);
+            if toggle_row(ui, &mut cfg.auto_launch_tv, tr(vi, "Auto-launch TradingView in Debug Mode on startup", "Tự mở TradingView chế độ Debug khi bật app")) {
                 *cfg_changed = true;
             }
-            ui.add_space(5.0);
-            if ui.checkbox(&mut cfg.auto_launch_tv_on_os_boot, tr(vi, "Also auto-launch TradingView on OS reboot", "Tự mở luôn TradingView khi khởi động lại máy")).changed() {
+            ui.add_space(7.0);
+            if toggle_row(ui, &mut cfg.auto_launch_tv_on_os_boot, tr(vi, "Also auto-launch TradingView on OS reboot", "Tự mở luôn TradingView khi khởi động lại máy")) {
                 *cfg_changed = true;
             }
-            ui.add_space(5.0);
-            if ui.checkbox(&mut cfg.auto_start_os, tr(vi, "Start NoLineLimit automatically with OS", "Tự khởi động NoLineLimit cùng hệ điều hành")).changed() {
+            ui.add_space(7.0);
+            if toggle_row(ui, &mut cfg.auto_start_os, tr(vi, "Start NoLineLimit automatically with OS", "Tự khởi động NoLineLimit cùng hệ điều hành")) {
                 let res = set_os_autostart(cfg.auto_start_os);
                 if let Ok(mut st) = self.shared.lock() {
                     match res {
@@ -519,10 +604,10 @@ impl NoLineLimitApp {
         });
     }
 
-    fn render_activity_card(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, vi: bool, logs: &[String]) {
+    fn render_activity_card(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, vi: bool, logs: &[LogEntry]) {
         card_frame().inner_margin(12.0).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(tr(vi, "Activity", "Nhật ký")).size(12.0).strong().color(egui::Color32::from_rgb(226, 232, 240)));
+                ui.label(egui::RichText::new(tr(vi, "Activity", "Nhật ký")).size(12.0).strong().color(theme::TEXT_PRIMARY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let is_copied = self.copied_until.map_or(false, |until| std::time::Instant::now() < until);
                     let copy_label = if is_copied {
@@ -533,20 +618,33 @@ impl NoLineLimitApp {
                     let copy_btn = egui::Button::new(
                         egui::RichText::new(copy_label)
                             .size(11.0)
-                            .color(if is_copied { egui::Color32::from_rgb(74, 222, 128) } else { egui::Color32::from_rgb(148, 163, 184) }),
+                            .color(if is_copied { theme::SUCCESS_BRIGHT } else { theme::TEXT_MUTED }),
                     )
-                    .fill(egui::Color32::from_rgb(28, 34, 48))
+                    .fill(theme::BG_ELEVATED)
                     .rounding(6.0);
                     if ui.add(copy_btn).clicked() {
-                        ctx.copy_text(logs.join("\n"));
+                        let text: Vec<String> = logs.iter().map(LogEntry::format_line).collect();
+                        ctx.copy_text(text.join("\n"));
                         self.copied_until = Some(std::time::Instant::now() + Duration::from_millis(1500));
                         ctx.request_repaint_after(Duration::from_millis(1550));
+                    }
+                    let clear_btn = egui::Button::new(
+                        egui::RichText::new(tr(vi, "Clear", "Xóa"))
+                            .size(11.0)
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .fill(theme::BG_ELEVATED)
+                    .rounding(6.0);
+                    if !logs.is_empty() && ui.add(clear_btn).clicked() {
+                        if let Ok(mut st) = self.shared.lock() {
+                            st.logs.clear();
+                        }
                     }
                 });
             });
             ui.add_space(6.0);
             egui::Frame::none()
-                .fill(egui::Color32::from_rgb(14, 17, 24))
+                .fill(theme::BG_INSET)
                 .rounding(8.0)
                 .inner_margin(9.0)
                 .show(ui, |ui| {
@@ -562,14 +660,20 @@ impl NoLineLimitApp {
                                 ui.label(
                                     egui::RichText::new(tr(vi, "Waiting for TradingView...", "Đang chờ kết nối TradingView..."))
                                         .size(11.5)
-                                        .color(egui::Color32::from_rgb(134, 137, 147)),
+                                        .color(theme::TEXT_DIM),
                                 );
                             } else {
-                                for line in logs {
+                                for entry in logs {
                                     ui.horizontal_top(|ui| {
                                         let (dr, _) = ui.allocate_exact_size(egui::vec2(6.0, 14.0), egui::Sense::hover());
-                                        ui.painter().circle_filled(dr.center(), 2.3, egui::Color32::from_rgb(59, 130, 246));
-                                        ui.add(egui::Label::new(egui::RichText::new(line).size(11.5).color(egui::Color32::from_rgb(176, 185, 202))).wrap());
+                                        ui.painter().circle_filled(dr.center(), 2.4, log_level_color(entry.level));
+                                        ui.label(
+                                            egui::RichText::new(&entry.time)
+                                                .size(10.5)
+                                                .monospace()
+                                                .color(theme::TEXT_DIM),
+                                        );
+                                        ui.add(egui::Label::new(egui::RichText::new(&entry.message).size(11.5).color(theme::TEXT_BODY)).wrap());
                                     });
                                 }
                             }
@@ -621,8 +725,22 @@ impl NoLineLimitApp {
         if !self.show_changelog {
             return;
         }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.show_changelog = false;
+            return;
+        }
         let mut open = true;
         let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("changelog_backdrop"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let (_, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter().rect_filled(screen, 0.0, egui::Color32::from_rgba_unmultiplied(6, 8, 13, 170));
+                if resp.clicked() {
+                    open = false;
+                }
+            });
         let win_w = (screen.width() - 28.0).clamp(300.0, 404.0);
         let win_h = (screen.height() - 44.0).clamp(300.0, 440.0);
         let content_w = (win_w - 36.0).max(240.0);
@@ -841,6 +959,10 @@ impl eframe::App for NoLineLimitApp {
         let is_minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
         if is_minimized {
             return;
+        }
+        #[cfg(target_os = "windows")]
+        if !self.dark_titlebar_applied {
+            self.dark_titlebar_applied = set_dark_titlebar();
         }
         let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_info, upd_err, mut cfg, logs) = {
             let st = self.shared.lock().unwrap();

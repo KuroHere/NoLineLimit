@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cdp;
+mod i18n;
 mod launcher;
 mod state;
 mod ui;
@@ -8,7 +9,7 @@ mod updater;
 
 use cdp::start_cdp_watcher;
 use eframe::egui;
-use state::{acquire_single_instance, load_launcher_config, local_hms, SharedState};
+use state::{acquire_single_instance, load_launcher_config, LogEntry, SharedState};
 use std::sync::{Arc, Mutex as StdMutex};
 use ui::NoLineLimitApp;
 use updater::spawn_check_updates;
@@ -24,12 +25,11 @@ fn main() -> eframe::Result<()> {
         config: cfg,
         cdp_reachable: false,
         connected_count: 0,
-        logs: vec![format!(
-            "[{}] NoLineLimit v{} started (CDP port {})",
-            local_hms(),
+        logs: vec![LogEntry::new(format!(
+            "NoLineLimit v{} started (CDP port {})",
             env!("CARGO_PKG_VERSION"),
             init_port
-        )],
+        ))],
         launching: false,
         update_checking: false,
         update_downloading: false,

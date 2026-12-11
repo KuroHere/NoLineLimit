@@ -51,12 +51,65 @@ pub struct ReleaseInfo {
     pub push_changes: Vec<PushCommitInfo>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    Info,
+    Success,
+    Warn,
+    Error,
+}
+
+impl LogLevel {
+    pub fn classify(msg: &str) -> Self {
+        let lower = msg.to_lowercase();
+        if lower.contains("error") || lower.contains("failed") {
+            Self::Error
+        } else if lower.contains("disconnected") || lower.contains("detached") || lower.contains("disabled") {
+            Self::Warn
+        } else if lower.contains("injected")
+            || lower.contains("connected")
+            || lower.contains("up to date")
+            || lower.contains("update available")
+            || lower.contains("enabled")
+            || lower.contains("launched")
+            || lower.contains("restarted")
+        {
+            Self::Success
+        } else {
+            Self::Info
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LogEntry {
+    pub time: String,
+    pub level: LogLevel,
+    pub message: String,
+}
+
+impl LogEntry {
+    pub fn new(message: impl Into<String>) -> Self {
+        let msg = message.into();
+        let level = LogLevel::classify(&msg);
+        Self {
+            time: local_hms(),
+            level,
+            message: msg,
+        }
+    }
+
+    pub fn format_line(&self) -> String {
+        format!("[{}] {}", self.time, self.message)
+    }
+}
+
 #[derive(Default)]
 pub struct SharedState {
     pub config: LauncherConfig,
     pub cdp_reachable: bool,
     pub connected_count: usize,
-    pub logs: Vec<String>,
+    pub logs: Vec<LogEntry>,
     pub launching: bool,
     pub update_checking: bool,
     pub update_downloading: bool,
@@ -73,8 +126,7 @@ impl SharedState {
     }
 
     pub fn push_log(&mut self, msg: impl Into<String>) {
-        let line = format!("[{}] {}", local_hms(), msg.into());
-        self.logs.push(line);
+        self.logs.push(LogEntry::new(msg));
         if self.logs.len() > 200 {
             let excess = self.logs.len() - 200;
             self.logs.drain(0..excess);
@@ -312,6 +364,28 @@ pub fn hide_main_window() {
     unsafe {
         let pid = GetCurrentProcessId();
         EnumWindows(enum_cb, pid as isize);
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_dark_titlebar() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+    }
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: isize, dw_attribute: u32, pv_attribute: *const i32, cb_attribute: u32) -> i32;
+    }
+    let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if hwnd == 0 {
+            return false;
+        }
+        let dark: i32 = 1;
+        let _ = DwmSetWindowAttribute(hwnd, 20, &dark, std::mem::size_of::<i32>() as u32);
+        true
     }
 }
 
