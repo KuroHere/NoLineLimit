@@ -1099,7 +1099,8 @@
       color: box0.color,
       caretColor: box0.color === "#ffffff" ? "#ffffff" : "#2962ff",
       border: "none",
-      padding: "0",
+      borderRadius: "0",
+      padding: box0.anchored ? "2px 6px" : "0",
       margin: "0",
       textIndent: "0",
       letterSpacing: "normal",
@@ -1137,8 +1138,14 @@
       ta.style.width = `${w}px`;
       ta.style.height = `${h}px`;
       if (box.anchored) {
-        const bLeft = box.align === "left" ? 0 : box.align === "right" ? -w : -w / 2;
-        const bTop = box.vAlign === "bottom" ? 6 : box.vAlign === "middle" ? -h / 2 : -6 - h;
+        const padX = 6;
+        const padY = 2;
+        const boxW = w + padX * 2;
+        const boxH = h + padY * 2;
+        ta.style.width = `${boxW}px`;
+        ta.style.height = `${boxH}px`;
+        const bLeft = (box.align === "left" ? 0 : box.align === "right" ? -w : -w / 2) - padX;
+        const bTop = (box.vAlign === "bottom" ? 6 : box.vAlign === "middle" ? -h / 2 : -6 - h) - padY;
         ta.style.transform = box.rot ? `rotate(${box.rot}rad) translate(${bLeft}px, ${bTop}px)` : `translate(${bLeft}px, ${bTop}px)`;
       } else {
         ta.style.transform = "none";

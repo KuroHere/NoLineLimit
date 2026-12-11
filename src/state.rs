@@ -283,15 +283,35 @@ pub fn trim_working_set() {}
 pub fn hide_main_window() {
     #[link(name = "user32")]
     extern "system" {
-        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+        fn EnumWindows(lpEnumFunc: extern "system" fn(isize, isize) -> i32, lParam: isize) -> i32;
+        fn GetWindowThreadProcessId(hWnd: isize, lpdwProcessId: *mut u32) -> u32;
+        fn GetWindowTextW(hWnd: isize, lpString: *mut u16, nMaxCount: i32) -> i32;
         fn ShowWindow(hWnd: isize, nCmdShow: i32) -> i32;
     }
-    let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
-    unsafe {
-        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
-        if hwnd != 0 {
-            ShowWindow(hwnd, 0);
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+    extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
+        let mut pid: u32 = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == lparam as u32 {
+                let mut buf = [0u16; 64];
+                let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+                if len > 0 {
+                    let title = String::from_utf16_lossy(&buf[..len as usize]);
+                    if title == "NoLineLimit" {
+                        ShowWindow(hwnd, 0);
+                    }
+                }
+            }
         }
+        1
+    }
+    unsafe {
+        let pid = GetCurrentProcessId();
+        EnumWindows(enum_cb, pid as isize);
     }
 }
 

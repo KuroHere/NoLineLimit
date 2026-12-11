@@ -257,6 +257,11 @@
     for (let i = 0; i < pts.length - 1; i++) {
       if (distToSegment(sx, sy, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) < 8) return true;
     }
+    if (["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline"].includes(shape.tool)) {
+      if ((shape.text || shape.id === state.hoverId || shape.id === state.selectedId) && hitTestShapeText(shape, sx, sy)) {
+        return true;
+      }
+    }
     return false;
   }
 
@@ -327,8 +332,12 @@
     if (pStart && pEnd) {
       const leftPt = pStart.x <= pEnd.x ? pStart : pEnd;
       const rightPt = pStart.x <= pEnd.x ? pEnd : pStart;
-      if (hAlign === "left") { tx = leftPt.x + (rightPt.x - leftPt.x) * 0.06; ty = leftPt.y + (rightPt.y - leftPt.y) * 0.06; }
-      else if (hAlign === "right") { tx = rightPt.x - (rightPt.x - leftPt.x) * 0.06; ty = rightPt.y - (rightPt.y - leftPt.y) * 0.06; }
+      const segDx = rightPt.x - leftPt.x;
+      const segDy = rightPt.y - leftPt.y;
+      const segLen = Math.hypot(segDx, segDy);
+      const t = segLen > 1 ? Math.min(0.25, 10 / segLen) : 0;
+      if (hAlign === "left") { tx = leftPt.x + segDx * t; ty = leftPt.y + segDy * t; }
+      else if (hAlign === "right") { tx = rightPt.x - segDx * t; ty = rightPt.y - segDy * t; }
       else { tx = (leftPt.x + rightPt.x) / 2; ty = (leftPt.y + rightPt.y) / 2; }
     }
     let rot = angleRad || 0;
@@ -467,6 +476,6 @@
     const sin = Math.sin(-lay.rot);
     const lx = dx * cos - dy * sin;
     const ly = dx * sin + dy * cos;
-    return lx >= lay.boxLeft - 8 && lx <= lay.boxLeft + lay.maxW + 8 && ly >= lay.boxTop - 6 && ly <= lay.boxTop + lay.totalH + 6;
+    return lx >= lay.boxLeft - 14 && lx <= lay.boxLeft + lay.maxW + 14 && ly >= lay.boxTop - 10 && ly <= lay.boxTop + lay.totalH + 10;
   }
 

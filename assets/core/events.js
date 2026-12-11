@@ -737,20 +737,19 @@ window.addEventListener(
     const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
     const shapes = getShapes();
     for (let i = shapes.length - 1; i >= 0; i--) {
-      if (hitTest(shapes[i], x, y)) {
+      const sh = shapes[i];
+      const textHit = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool) && hitTestShapeText(sh, rawX, rawY);
+      if (hitTest(sh, x, y) || textHit) {
         e.stopPropagation();
         e.preventDefault();
-        const hit = shapes[i];
+        const hit = sh;
         setSingleSelection(hit.id);
         refreshPropBar();
         if (hit.tool === "table") {
           const cell = hitTestTableCell(hit, rawX, rawY) || { r: 0, c: 0 };
           hit._activeCell = cell;
           openInlineShapeTextEditor(hit, e.clientX, e.clientY, { row: cell.r, col: cell.c });
-        } else if (
-          ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(hit.tool) &&
-          hitTestShapeText(hit, rawX, rawY)
-        ) {
+        } else if (textHit) {
           openInlineShapeTextEditor(hit, e.clientX, e.clientY);
         } else {
           openSettingsModal(hit);
