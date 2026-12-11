@@ -191,6 +191,7 @@ pub fn set_os_autostart(enabled: bool) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
+        let _ = std::fs::remove_file(format!("{exe_str}:Zone.Identifier"));
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         if enabled {
             let out = hidden_cmd("reg")
@@ -277,6 +278,22 @@ pub fn trim_working_set() {
 
 #[cfg(not(target_os = "windows"))]
 pub fn trim_working_set() {}
+
+#[cfg(target_os = "windows")]
+pub fn hide_main_window() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+        fn ShowWindow(hWnd: isize, nCmdShow: i32) -> i32;
+    }
+    let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if hwnd != 0 {
+            ShowWindow(hwnd, 0);
+        }
+    }
+}
 
 #[cfg(target_os = "windows")]
 pub fn focus_existing_window() {

@@ -1,7 +1,7 @@
 use crate::launcher::{is_tradingview_process_running, pick_tradingview_file, spawn_launch_tradingview};
 use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, trim_working_set, LauncherConfig, ReleaseInfo, SharedState};
 #[cfg(target_os = "windows")]
-use crate::state::focus_existing_window;
+use crate::state::{focus_existing_window, hide_main_window};
 use crate::updater::{spawn_apply_update, spawn_check_updates};
 use eframe::egui;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -832,6 +832,9 @@ impl eframe::App for NoLineLimitApp {
         if self.tray.is_some() && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            #[cfg(target_os = "windows")]
+            hide_main_window();
+            ctx.request_repaint();
             trim_working_set();
             return;
         }
