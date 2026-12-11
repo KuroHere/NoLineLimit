@@ -998,80 +998,272 @@
     });
   };
 
-  function openInlineShapeTextEditor(shape, clientX, clientY) {
+  let activeInlineEditorCleanup = null;
+
+  function openInlineShapeTextEditor(shape, clientX, clientY, opts) {
     if (!shape) return;
+    if (activeInlineEditorCleanup) activeInlineEditorCleanup(true);
+    const options = opts || {};
+    const isTable = shape.tool === "table";
+    const cellRow = isTable ? (options.row ?? shape._activeCell?.r ?? 0) : 0;
+    const cellCol = isTable ? (options.col ?? shape._activeCell?.c ?? 0) : 0;
+    if (isTable) shape._activeCell = { r: cellRow, c: cellCol };
+
     const preSnap = JSON.stringify(getShapes());
-    const origText = shape.text || "";
+    const origText = isTable
+      ? String((shape.cells && shape.cells[cellRow] && shape.cells[cellRow][cellCol]) || "")
+      : String(shape.text || "");
     shape._editingText = true;
+
     const fontFamily = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
-    const fSize = shape.fontSize || 14;
+    const fSize = shape.fontSize || (shape.tool === "text" ? 16 : shape.tool === "comment" ? 15 : shape.tool === "signpost" ? 13 : 14);
     const fWeight = shape.boldText ? "700" : "400";
     const fStyle = shape.italicText ? "italic" : "normal";
-    const inp = document.createElement("input");
-    inp.type = "text";
-    inp.placeholder = "";
-    inp.value = origText;
-    Object.assign(inp.style, {
+    const lhPx = Math.ceil(fSize * 1.3);
+
+    const ta = document.createElement("textarea");
+    ta.className = "tvd-inline-ta";
+    ta.placeholder = isTable ? "" : "Add text";
+    ta.value = origText;
+    ta.rows = 1;
+    ta.spellcheck = false;
+
+    const isMultilineAnnotation = ["text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(shape.tool);
+    const shouldRemoveIfEmpty = shape.tool === "text" || (options.isNew && ["callout", "textnote", "comment", "signpost"].includes(shape.tool));
+    ta.placeholder = "";
+
+    const getEditBox = () => {
+      const baseRect = typeof overlay !== "undefined" && overlay ? overlay.getBoundingClientRect() : chartRect;
+      if (isTable && shape._tableCells) {
+        const cr = shape._tableCells.find((c) => c.r === cellRow && c.c === cellCol);
+        if (cr) {
+          return {
+            left: baseRect.left + cr.x + 6,
+            top: baseRect.top + cr.y + 4,
+            w: Math.max(36, cr.w - 12),
+            h: Math.max(lhPx + 4, cr.h - 8),
+            align: shape.horzAlign || shape.textAlign || "left",
+            color: shape.textColor || "#131722",
+          };
+        }
+      }
+      if (shape._textEditRect) {
+        const r = shape._textEditRect;
+        if (r.tx != null && r.ty != null) {
+          return {
+            left: baseRect.left + r.tx,
+            top: baseRect.top + r.ty,
+            w: Math.max(52, r.w),
+            h: Math.max(lhPx + 2, r.h),
+            align: r.align || shape.textAlign || "center",
+            vAlign: r.vAlign || shape.textVAlign || "top",
+            rot: r.rot || 0,
+            anchored: true,
+            color: r.color || shape.textColor || "#d1d4dc",
+          };
+        }
+        return {
+          left: baseRect.left + r.x,
+          top: baseRect.top + r.y,
+          w: Math.max(52, r.w),
+          h: Math.max(lhPx + 2, r.h),
+          align: r.align || shape.textAlign || "left",
+          rot: 0,
+          anchored: false,
+          color: r.color || shape.textColor || "#d1d4dc",
+        };
+      }
+      return {
+        left: Math.max(24, Math.min(clientX, window.innerWidth - 160)),
+        top: Math.max(24, Math.min(clientY - lhPx / 2, window.innerHeight - 40)),
+        w: 110,
+        h: lhPx + 4,
+        align: shape.textAlign || "left",
+        rot: 0,
+        anchored: false,
+        color: shape.textColor || state.config.textColor || "#d1d4dc",
+      };
+    };
+
+    const box0 = getEditBox();
+    Object.assign(ta.style, {
       position: "fixed",
-      left: `${Math.max(40, Math.min(clientX, window.innerWidth - 40))}px`,
-      top: `${Math.max(24, Math.min(clientY, window.innerHeight - 24))}px`,
-      transform: "translate(-50%, -50%)",
+      left: `${box0.left}px`,
+      top: `${box0.top}px`,
+      width: `${box0.w}px`,
+      height: `${box0.h}px`,
+      transformOrigin: "0 0",
+      transform: "none",
       zIndex: "100030",
       background: "transparent",
-      color: shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc",
+      color: box0.color,
+      caretColor: box0.color === "#ffffff" ? "#ffffff" : "#2962ff",
       border: "none",
       padding: "0",
       margin: "0",
+      textIndent: "0",
+      letterSpacing: "normal",
+      minWidth: "0",
+      minHeight: "0",
+      maxWidth: "none",
+      maxHeight: "none",
       fontSize: `${fSize}px`,
       fontWeight: fWeight,
       fontStyle: fStyle,
       fontFamily,
-      lineHeight: "1.25",
-      textAlign: shape.textAlign || "center",
+      lineHeight: `${lhPx}px`,
+      textAlign: box0.align,
       outline: "none",
-      width: "40px",
+      resize: "none",
+      overflow: "hidden",
+      whiteSpace: "pre",
+      boxSizing: "border-box",
     });
+
     const measureCtx = document.createElement("canvas").getContext("2d");
-    const fitWidth = () => {
-      const txt = inp.value || " ";
+    const syncLayout = () => {
+      if (done) return;
+      const lines = (ta.value || ta.placeholder || " ").split("\n");
+      let maxW = 48;
       if (measureCtx) {
         measureCtx.font = `${fStyle} ${fWeight} ${fSize}px ${fontFamily}`;
-        const w = Math.ceil(measureCtx.measureText(txt).width) + 12;
-        inp.style.width = `${Math.max(28, Math.min(420, w))}px`;
+        for (const l of lines) maxW = Math.max(maxW, Math.ceil(measureCtx.measureText(l).width));
+      }
+      const box = getEditBox();
+      const w = isTable ? box.w : Math.max(box.w, maxW + 10);
+      const h = Math.max(box.h, lines.length * lhPx + 2);
+      ta.style.left = `${box.left}px`;
+      ta.style.top = `${box.top}px`;
+      ta.style.width = `${w}px`;
+      ta.style.height = `${h}px`;
+      if (box.anchored) {
+        const bLeft = box.align === "left" ? 0 : box.align === "right" ? -w : -w / 2;
+        const bTop = box.vAlign === "bottom" ? 6 : box.vAlign === "middle" ? -h / 2 : -6 - h;
+        ta.style.transform = box.rot ? `rotate(${box.rot}rad) translate(${bLeft}px, ${bTop}px)` : `translate(${bLeft}px, ${bTop}px)`;
+      } else {
+        ta.style.transform = "none";
       }
     };
-    inp.addEventListener("input", () => {
-      shape.text = inp.value;
-      fitWidth();
+
+    const syncLoop = () => {
+      if (done) return;
+      syncLayout();
+      requestAnimationFrame(syncLoop);
+    };
+
+    ta.addEventListener("input", () => {
+      if (isTable) {
+        if (!Array.isArray(shape.cells)) shape.cells = [];
+        if (!Array.isArray(shape.cells[cellRow])) shape.cells[cellRow] = [];
+        shape.cells[cellRow][cellCol] = ta.value;
+      } else {
+        shape.text = ta.value;
+      }
+      syncLayout();
     });
-    document.body.appendChild(inp);
-    fitWidth();
-    setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    for (const evName of ["mousedown", "pointerdown", "dblclick"]) {
+      ta.addEventListener(evName, (ev) => ev.stopPropagation());
+    }
+
+    document.body.appendChild(ta);
     let done = false;
-    const commit = (save) => {
+    syncLayout();
+    requestAnimationFrame(syncLoop);
+    setTimeout(() => {
+      if (done) return;
+      ta.focus();
+      const len = ta.value.length;
+      ta.setSelectionRange(len, len);
+    }, 0);
+
+    const commit = (save, nextCell = null) => {
       if (done) return;
       done = true;
+      activeInlineEditorCleanup = null;
       delete shape._editingText;
-      const val = inp.value;
-      inp.remove();
+      const rawVal = ta.value;
+      const val = !isTable && !rawVal.trim() ? "" : rawVal;
+      ta.remove();
       if (!save) {
-        shape.text = origText;
+        if (isTable && shape.cells?.[cellRow]) shape.cells[cellRow][cellCol] = origText;
+        else {
+          shape.text = origText;
+          if (shouldRemoveIfEmpty && !origText.trim()) {
+            state.db[state.ticker] = getShapes().filter((x) => x.id !== shape.id);
+            clearSelection();
+            saveDb();
+            refreshStatus();
+          }
+        }
+        refreshPropBar();
+        return;
+      }
+      if (!isTable && shouldRemoveIfEmpty && !val.trim()) {
+        state.db[state.ticker] = getShapes().filter((x) => x.id !== shape.id);
+        clearSelection();
+        saveDb();
+        refreshStatus();
         refreshPropBar();
         return;
       }
       if (val !== origText) {
-        shape.text = val;
+        if (isTable) {
+          if (!Array.isArray(shape.cells)) shape.cells = [];
+          if (!Array.isArray(shape.cells[cellRow])) shape.cells[cellRow] = [];
+          shape.cells[cellRow][cellCol] = val;
+        } else {
+          shape.text = val;
+        }
         pushHistory(preSnap);
         saveDb();
         refreshPropBar();
       }
+      if (nextCell && isTable) {
+        setTimeout(() => openInlineShapeTextEditor(shape, clientX, clientY, nextCell), 0);
+      }
     };
-    inp.addEventListener("keydown", (ke) => {
+
+    activeInlineEditorCleanup = commit;
+
+    ta.addEventListener("keydown", (ke) => {
       ke.stopPropagation();
-      if (ke.key === "Enter") commit(true);
-      else if (ke.key === "Escape") commit(false);
+      if (ke.key === "Escape") {
+        ke.preventDefault();
+        commit(false);
+      } else if (ke.key === "Enter") {
+        if (isTable) {
+          if (!ke.shiftKey) {
+            ke.preventDefault();
+            if (ke.ctrlKey || ke.metaKey) {
+              commit(true);
+            } else {
+              const rows = shape.rowsCount || shape.cells.length || 3;
+              if (cellRow + 1 < rows) commit(true, { row: cellRow + 1, col: cellCol });
+              else commit(true);
+            }
+          }
+        } else if (isMultilineAnnotation) {
+          if (ke.ctrlKey || ke.metaKey) {
+            ke.preventDefault();
+            commit(true);
+          } else {
+            requestAnimationFrame(syncLayout);
+          }
+        } else if (!ke.shiftKey) {
+          ke.preventDefault();
+          commit(true);
+        }
+      } else if (ke.key === "Tab" && isTable) {
+        ke.preventDefault();
+        const rows = shape.rowsCount || shape.cells.length || 3;
+        const cols = shape.colsCount || (shape.cells[0] && shape.cells[0].length) || 3;
+        const idx = cellRow * cols + cellCol + (ke.shiftKey ? -1 : 1);
+        const total = rows * cols;
+        const nextIdx = (idx + total) % total;
+        commit(true, { row: Math.floor(nextIdx / cols), col: nextIdx % cols });
+      }
     });
-    inp.addEventListener("blur", () => commit(true));
+    ta.addEventListener("blur", () => commit(true));
   }
 
   propTextBtn.onclick = (e) => {

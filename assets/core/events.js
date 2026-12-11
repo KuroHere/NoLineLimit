@@ -122,7 +122,14 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("path") || attrs.includes("polyline") || attrs.includes("curve") || attrs.includes("arc")) return { tool: "path" };
 
   if (attrs.includes("price-label") || attrs.includes("price label")) return { tool: "pricelabel" };
-  if (attrs.includes("callout") || attrs.includes("note") || attrs.includes("comment") || attrs.includes("flag")) return { tool: "callout" };
+  if (attrs.includes("price-note") || attrs.includes("price note")) return { tool: "pricenote" };
+  if (attrs.includes("text-note") || attrs.includes("text note")) return { tool: "textnote" };
+  if (attrs.includes("signpost")) return { tool: "signpost" };
+  if (attrs.includes("flag-mark") || attrs.includes("flag mark") || attrs.includes("flag")) return { tool: "flag" };
+  if (attrs.includes("comment")) return { tool: "comment" };
+  if (attrs.includes("callout")) return { tool: "callout" };
+  if (attrs.includes("table")) return { tool: "table" };
+  if (attrs.includes("note")) return { tool: "note" };
   if (attrs.includes("text")) return { tool: "text" };
 
   return null;
@@ -206,7 +213,7 @@ function handleTvToolbarEvent(e) {
         saveDb();
         refreshStatus();
         refreshPropBar();
-        nllLog(`Deleted ${delSet.size} shape(s)`);
+        nllLog("Deleted 1 shape(s)");
       }
     }
     return;
@@ -263,7 +270,7 @@ function refreshPropBar() {
   }
   propBar.style.display = "flex";
   propColorSwatch.style.background = s.color || state.config.color;
-  const hasFill = ["box", "circle", "ellipse", "triangle", "sector", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "fibchannel", "fibfan", "fibwedge", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "xabcd", "cypher", "headshoulders", "threedrives", "long", "short"].includes(s.tool);
+  const hasFill = ["box", "circle", "ellipse", "triangle", "sector", "channel", "flatchannel", "disjointchannel", "regression", "fibo", "fibext", "fibchannel", "fibfan", "fibwedge", "gannbox", "pitchfork", "schiff", "modschiff", "inside", "xabcd", "cypher", "headshoulders", "threedrives", "long", "short", "text", "textnote", "pricenote", "note", "table", "callout", "comment", "pricelabel", "signpost"].includes(s.tool);
   propFillBtn.style.display = hasFill ? "inline-flex" : "none";
   propFillSwatch.style.background = s.fillColor || s.color || state.config.fillColor;
   propTextSwatch.style.background = s.textColor || "#d1d4dc";
@@ -336,6 +343,33 @@ function snapXToCandle(x) {
   return Number.isFinite(bx) ? bx : x;
 }
 
+function snapSignpostToCandle(sx, sy) {
+  const tv = tvChart();
+  if (!tv) return { x: sx, y: sy, snapped: false };
+  try {
+    const bars = tv.series.bars();
+    let idx = Math.round(tv.ts.coordinateToFloatIndex(sx));
+    let bar = bars.valueAt(idx);
+    if (!bar) {
+      const firstIdx = typeof bars.firstIndex === "function" ? bars.firstIndex() : null;
+      const lastIdx = typeof bars.lastIndex === "function" ? bars.lastIndex() : null;
+      if (firstIdx != null && idx < firstIdx) idx = firstIdx;
+      else if (lastIdx != null && idx > lastIdx) idx = lastIdx;
+      bar = bars.valueAt(idx);
+    }
+    if (!bar) return { x: snapXToCandle(sx), y: sy, snapped: false };
+    const bx = tv.ts.indexToCoordinate(idx);
+    const ys = [bar[1], bar[2], bar[3], bar[4]]
+      .map((p) => tv.ps.priceToCoordinate(p, tv.fv))
+      .filter((v) => Number.isFinite(v));
+    if (!Number.isFinite(bx) || !ys.length) return { x: snapXToCandle(sx), y: sy, snapped: false };
+    const yHigh = Math.min(...ys);
+    return { x: bx, y: yHigh, snapped: true };
+  } catch {
+    return { x: snapXToCandle(sx), y: sy, snapped: false };
+  }
+}
+
 function applyShiftSnap(anchor, x, y, shiftKey, tool) {
   if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) return { x, y };
   const dx = x - anchor.x;
@@ -361,6 +395,7 @@ function isChartAreaTarget(target) {
   return true;
 }
 function isUiTarget(target) {
+  if (target && target.closest && target.closest(".tvd-inline-ta")) return true;
   return (
     statusPill.contains(target) ||
     propBar.contains(target) ||
@@ -410,68 +445,10 @@ overlay.addEventListener("mousedown", (e) => {
         saveDb();
         refreshStatus();
         refreshPropBar();
-        nllLog(`Deleted ${delSet.size} shape(s)`);
+        nllLog("Deleted 1 shape(s)");
         break;
       }
     }
-    return;
-  }
-
-  if (state.tool === "text" || state.tool === "callout") {
-    const toolType = state.tool;
-    const preset = state.toolPresets[toolType] || {};
-    const inp = document.createElement("input");
-    inp.type = "text";
-    inp.placeholder = "Type text & press Enter...";
-    Object.assign(inp.style, {
-      position: "fixed",
-      left: `${Math.min(e.clientX, window.innerWidth - 220)}px`,
-      top: `${Math.max(8, e.clientY - 14)}px`,
-      zIndex: "100020",
-      background: "#1e222d",
-      color: preset.color || state.config.color || "#d1d4dc",
-      border: "1px solid #2962ff",
-      borderRadius: "4px",
-      padding: "4px 8px",
-      fontSize: `${preset.fontSize || state.config.fontSize || 13}px`,
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif",
-      outline: "none",
-      minWidth: "180px",
-      boxShadow: "0 4px 14px rgba(0,0,0,0.5)",
-    });
-    document.body.appendChild(inp);
-    setTimeout(() => inp.focus(), 0);
-    let done = false;
-    const commit = (save) => {
-      if (done) return;
-      done = true;
-      const val = inp.value.trim();
-      inp.remove();
-      if (save && val) {
-        pushHistory();
-        const s = {
-          id: Date.now() + Math.random(),
-          tool: toolType,
-          color: preset.color || state.config.color,
-          fontSize: preset.fontSize || state.config.fontSize,
-          text: val,
-          pts: [toChartPt(x, y)],
-        };
-        shapes.push(s);
-        setSingleSelection(s.id);
-        saveDb();
-        refreshStatus();
-        refreshPropBar();
-        nllLog(`Deleted ${delSet.size} shape(s)`);
-        if (!state.config.stayInDrawingMode) selectTool("cursor");
-      }
-    };
-    inp.addEventListener("keydown", (ke) => {
-      ke.stopPropagation();
-      if (ke.key === "Enter") commit(true);
-      else if (ke.key === "Escape") commit(false);
-    });
-    inp.addEventListener("blur", () => commit(true));
     return;
   }
 
@@ -488,15 +465,22 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel", "anchoredvwap", "anchoredvp"].includes(state.tool)) {
+  if (["hline", "hray", "vline", "cross", "arrowup", "arrowdown", "pricelabel", "anchoredvwap", "anchoredvp", "text", "note", "comment", "signpost", "flag", "table"].includes(state.tool)) {
     pushHistory();
-    const s = buildShapeFromPreset(state.tool, [toChartPt(x, y)]);
+    const placePt = state.tool === "signpost" ? snapSignpostToCandle(rawX, rawY) : { x, y };
+    const s = buildShapeFromPreset(state.tool, [toChartPt(placePt.x, placePt.y)]);
+    if (s.tool === "table") s._activeCell = { r: 0, c: 0 };
     shapes.push(s);
     setSingleSelection(s.id);
     saveDb();
     refreshStatus();
     refreshPropBar();
     if (!state.config.stayInDrawingMode) selectTool("cursor");
+    if (["text", "note", "comment", "signpost"].includes(s.tool)) {
+      const cx = e.clientX;
+      const cy = e.clientY;
+      requestAnimationFrame(() => openInlineShapeTextEditor(s, cx, cy, { isNew: true }));
+    }
     return;
   }
 
@@ -521,6 +505,11 @@ overlay.addEventListener("mousedown", (e) => {
     refreshStatus();
     refreshPropBar();
     if (!state.config.stayInDrawingMode) selectTool("cursor");
+    if (["callout", "textnote"].includes(s.tool)) {
+      const cx = e.clientX;
+      const cy = e.clientY;
+      requestAnimationFrame(() => openInlineShapeTextEditor(s, cx, cy, { isNew: true }));
+    }
     return;
   }
 
@@ -595,18 +584,30 @@ window.addEventListener(
       if (bh) {
         e.stopPropagation();
         e.preventDefault();
-        const a = toScreenPt(sel.pts[0]);
-        const b = toScreenPt(sel.pts[1] || sel.pts[0]);
-        state.drag = {
-          mode: "boxHandle",
-          shape: sel,
-          key: bh.key,
-          origMinX: Math.min(a.x, b.x),
-          origMaxX: Math.max(a.x, b.x),
-          origMinY: Math.min(a.y, b.y),
-          origMaxY: Math.max(a.y, b.y),
-          preDragSnap: JSON.stringify(shapes),
-        };
+        if (sel.tool === "table" && sel._tableBounds) {
+          state.drag = {
+            mode: "tableHandle",
+            shape: sel,
+            key: bh.key,
+            origBounds: { ...sel._tableBounds },
+            origColWidths: [...(sel._tableBounds.colWidths || [])],
+            origRowHeights: [...(sel._tableBounds.rowHeights || [])],
+            preDragSnap: JSON.stringify(shapes),
+          };
+        } else {
+          const a = toScreenPt(sel.pts[0]);
+          const b = toScreenPt(sel.pts[1] || sel.pts[0]);
+          state.drag = {
+            mode: "boxHandle",
+            shape: sel,
+            key: bh.key,
+            origMinX: Math.min(a.x, b.x),
+            origMaxX: Math.max(a.x, b.x),
+            origMinY: Math.min(a.y, b.y),
+            origMaxY: Math.max(a.y, b.y),
+            preDragSnap: JSON.stringify(shapes),
+          };
+        }
         setChartCursor(getBoxHandleCursor(bh.key));
         return;
       }
@@ -636,18 +637,30 @@ window.addEventListener(
           e.preventDefault();
           setSingleSelection(hit.id);
           refreshPropBar();
-          const a = toScreenPt(hit.pts[0]);
-          const b = toScreenPt(hit.pts[1] || hit.pts[0]);
-          state.drag = {
-            mode: "boxHandle",
-            shape: hit,
-            key: bh.key,
-            origMinX: Math.min(a.x, b.x),
-            origMaxX: Math.max(a.x, b.x),
-            origMinY: Math.min(a.y, b.y),
-            origMaxY: Math.max(a.y, b.y),
-            preDragSnap: JSON.stringify(shapes),
-          };
+          if (hit.tool === "table" && hit._tableBounds) {
+            state.drag = {
+              mode: "tableHandle",
+              shape: hit,
+              key: bh.key,
+              origBounds: { ...hit._tableBounds },
+              origColWidths: [...(hit._tableBounds.colWidths || [])],
+              origRowHeights: [...(hit._tableBounds.rowHeights || [])],
+              preDragSnap: JSON.stringify(shapes),
+            };
+          } else {
+            const a = toScreenPt(hit.pts[0]);
+            const b = toScreenPt(hit.pts[1] || hit.pts[0]);
+            state.drag = {
+              mode: "boxHandle",
+              shape: hit,
+              key: bh.key,
+              origMinX: Math.min(a.x, b.x),
+              origMaxX: Math.max(a.x, b.x),
+              origMinY: Math.min(a.y, b.y),
+              origMaxY: Math.max(a.y, b.y),
+              preDragSnap: JSON.stringify(shapes),
+            };
+          }
           setChartCursor(getBoxHandleCursor(bh.key));
           return;
         }
@@ -674,10 +687,15 @@ window.addEventListener(
       if (hitTest(hit, rawX, rawY)) {
         e.stopPropagation();
         e.preventDefault();
-        if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(hit.tool)) {
+        if (hit.tool === "table") {
+          const cell = hitTestTableCell(hit, rawX, rawY);
+          if (cell) hit._activeCell = cell;
+        }
+        if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost", "table"].includes(hit.tool)) {
           setSingleSelection(hit.id);
           refreshPropBar();
-          openInlineShapeTextEditor(hit, e.clientX, e.clientY);
+          const cellOpts = hit.tool === "table" ? { row: hit._activeCell?.r ?? 0, col: hit._activeCell?.c ?? 0 } : undefined;
+          openInlineShapeTextEditor(hit, e.clientX, e.clientY, cellOpts);
           return;
         }
         if (!state.selectedIds.has(hit.id)) {
@@ -692,8 +710,8 @@ window.addEventListener(
           state.drag = {
             mode: "move",
             shape: hit,
-            startX: x,
-            startY: y,
+            startX: rawX,
+            startY: rawY,
             preDragSnap: JSON.stringify(shapes),
             origAll: movingShapes.map((sh) => ({ shape: sh, origScreenPts: sh.pts.map(toScreenPt) })),
           };
@@ -725,8 +743,12 @@ window.addEventListener(
         const hit = shapes[i];
         setSingleSelection(hit.id);
         refreshPropBar();
-        if (
-          ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(hit.tool) &&
+        if (hit.tool === "table") {
+          const cell = hitTestTableCell(hit, rawX, rawY) || { r: 0, c: 0 };
+          hit._activeCell = cell;
+          openInlineShapeTextEditor(hit, e.clientX, e.clientY, { row: cell.r, col: cell.c });
+        } else if (
+          ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(hit.tool) &&
           hitTestShapeText(hit, rawX, rawY)
         ) {
           openInlineShapeTextEditor(hit, e.clientX, e.clientY);
@@ -783,7 +805,7 @@ function resolveHoverCursor(shapes, sx, sy) {
       const ptIdx = hitTestPoint(sh, sx, sy);
       if (ptIdx !== -1) return getPointCursor(sh, ptIdx);
     }
-    if (typeof hitTestShapeText === "function" && hitTestShapeText(sh, sx, sy)) {
+    if (typeof hitTestShapeText === "function" && hitTestShapeText(sh, sx, sy) && !["text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool)) {
       return sh.locked || state.config.lockAll ? "default" : "text";
     }
     if (hitTest(sh, sx, sy)) {
@@ -870,6 +892,31 @@ window.addEventListener(
         const riskPx = Math.max(Math.abs(b.y - a.y), 14);
         const tpPx = s.tool === "long" ? Math.max(8, a.y - y) : Math.max(8, y - a.y);
         s.rrRatio = Math.max(0.1, Number((tpPx / riskPx).toFixed(2)));
+      } else if (state.drag.mode === "tableHandle") {
+        state.magnetSnap = null;
+        const ob = state.drag.origBounds;
+        const k = state.drag.key;
+        let nx = ob.x;
+        let ny = ob.y;
+        let nw = ob.w;
+        let nh = ob.h;
+        if (k.includes("e")) nw = Math.max(90, rawX - ob.x);
+        if (k.includes("w")) {
+          const right = ob.x + ob.w;
+          nx = Math.min(rawX, right - 90);
+          nw = right - nx;
+        }
+        if (k.includes("s")) nh = Math.max(48, rawY - ob.y);
+        if (k.includes("n")) {
+          const bot = ob.y + ob.h;
+          ny = Math.min(rawY, bot - 48);
+          nh = bot - ny;
+        }
+        const scaleX = nw / Math.max(1, ob.w);
+        const scaleY = nh / Math.max(1, ob.h);
+        s.columnWidths = state.drag.origColWidths.map((w) => Math.max(32, Math.round(w * scaleX)));
+        s.rowHeights = state.drag.origRowHeights.map((h) => Math.max(24, Math.round(h * scaleY)));
+        s.pts[0] = toChartPt(nx, ny);
       } else if (state.drag.mode === "boxHandle") {
         state.magnetSnap = mag.snapped ? { x, y } : null;
         let x1 = state.drag.origMinX;
@@ -898,27 +945,47 @@ window.addEventListener(
         if (s.tool === "barspattern") s.patternBars = null;
         setChartCursor("grabbing");
       } else if (state.drag.mode === "move") {
-        state.magnetSnap = null;
         const dx = rawX - state.drag.startX;
         const dy = rawY - state.drag.startY;
-        const tv = e.shiftKey ? tvChart() : null;
-        const dBars = tv ? Math.round(tv.ts.coordinateToFloatIndex(rawX)) - Math.round(tv.ts.coordinateToFloatIndex(state.drag.startX)) : null;
-        for (const item of state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }]) {
-          item.shape.pts = item.origScreenPts.map((p) => {
-            let nx = p.x + dx;
-            if (tv && dBars !== null) {
-              const bx = tv.ts.indexToCoordinate(Math.round(tv.ts.coordinateToFloatIndex(p.x)) + dBars);
-              if (Number.isFinite(bx)) nx = bx;
-            }
-            return toChartPt(nx, p.y + dy);
-          });
+        const moveItems = state.drag.origAll || [{ shape: s, origScreenPts: state.drag.origScreenPts }];
+        const forceMag = e.ctrlKey || e.metaKey;
+        if (moveItems.length === 1 && moveItems[0].origScreenPts.length === 1 && moveItems[0].shape.tool === "signpost") {
+          const p0 = moveItems[0].origScreenPts[0];
+          const snappedPt = snapSignpostToCandle(p0.x + dx, p0.y + dy);
+          state.magnetSnap = snappedPt.snapped ? { x: snappedPt.x, y: snappedPt.y } : null;
+          moveItems[0].shape.pts = [toChartPt(snappedPt.x, snappedPt.y)];
+        } else if (moveItems.length === 1 && moveItems[0].origScreenPts.length === 1 && (state.magnet || forceMag)) {
+          const p0 = moveItems[0].origScreenPts[0];
+          const clampedPt = clampToChart(p0.x + dx, p0.y + dy);
+          const snappedPt = applyMagnet(clampedPt.x, clampedPt.y, forceMag);
+          state.magnetSnap = snappedPt.snapped ? { x: snappedPt.x, y: snappedPt.y } : null;
+          moveItems[0].shape.pts = [toChartPt(snappedPt.x, snappedPt.y)];
+        } else {
+          state.magnetSnap = null;
+          const tv = e.shiftKey ? tvChart() : null;
+          const dBars = tv ? Math.round(tv.ts.coordinateToFloatIndex(rawX)) - Math.round(tv.ts.coordinateToFloatIndex(state.drag.startX)) : null;
+          for (const item of moveItems) {
+            item.shape.pts = item.origScreenPts.map((p) => {
+              let nx = p.x + dx;
+              if (tv && dBars !== null) {
+                const bx = tv.ts.indexToCoordinate(Math.round(tv.ts.coordinateToFloatIndex(p.x)) + dBars);
+                if (Number.isFinite(bx)) nx = bx;
+              }
+              return toChartPt(nx, p.y + dy);
+            });
+          }
         }
         setChartCursor("grabbing");
       }
       return;
     }
     if (!state.nativeTvMode && state.tool !== "cursor" && isInsideChart(e.clientX, e.clientY)) {
-      state.magnetSnap = mag.snapped ? { x, y } : null;
+      if (state.tool === "signpost") {
+        const sp = snapSignpostToCandle(rawX, rawY);
+        state.magnetSnap = sp.snapped ? { x: sp.x, y: sp.y } : null;
+      } else {
+        state.magnetSnap = mag.snapped ? { x, y } : null;
+      }
     } else {
       state.magnetSnap = null;
     }
@@ -952,11 +1019,15 @@ window.addEventListener(
       return;
     }
     if (state.draft && state.draft.moved && !(TOOL_POINT_COUNTS[state.draft.shape.tool] > 2)) {
+      const doneShape = state.draft.shape;
       state.draft = null;
       saveDb();
       refreshStatus();
       refreshPropBar();
       if (!state.config.stayInDrawingMode) selectTool("cursor");
+      if (["callout", "textnote"].includes(doneShape.tool)) {
+        requestAnimationFrame(() => openInlineShapeTextEditor(doneShape, 0, 0, { isNew: true }));
+      }
       return;
     }
     if (!state.drag) return;
@@ -1086,7 +1157,7 @@ window.addEventListener(
         saveDb();
         refreshStatus();
         refreshPropBar();
-        nllLog(`Deleted ${delSet.size} shape(s)`);
+        nllLog("Deleted 1 shape(s)");
       }
       return;
     }

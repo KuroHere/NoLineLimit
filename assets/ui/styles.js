@@ -97,6 +97,10 @@
       border: 1px solid rgba(255,255,255,0.14);
       display: inline-block;
     }
+    .tvd-inline-ta::placeholder {
+      color: currentColor;
+      opacity: 0.72;
+    }
     .tvd-popover {
       position: fixed;
       z-index: 100025;
@@ -619,7 +623,7 @@
     { key: "grpFibGann", tools: ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibspiral", "fibwedge", "fibtimeext", "pitchfan", "fibtime", "gannbox", "gannfixed", "gannsquare", "gannfan", "cyclic", "timecycles", "sineline"] },
     { key: "grpShapes", tools: ["box", "circle", "ellipse", "triangle", "sector", "path", "brush", "highlighter", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz"] },
     { key: "grpTrading", tools: ["long", "short", "forecast", "anchoredvwap", "frvp", "anchoredvp", "barspattern", "ghostfeed", "measure", "daterange", "datepricerange"] },
-    { key: "grpAnnotation", tools: ["text", "callout", "pricelabel", "arrow", "arrowup", "arrowdown", "eraser"] },
+    { key: "grpAnnotation", tools: ["text", "textnote", "pricenote", "note", "table", "callout", "comment", "pricelabel", "signpost", "flag", "arrow", "arrowup", "arrowdown", "eraser"] },
   ];
 
   function getToolIconSvg(toolId) {
@@ -690,8 +694,15 @@
       daterange: [['[data-name*="DateRange" i] svg', '[aria-label*="Date range" i] svg'], `<line x1="5" y1="14" x2="23" y2="14"/><polyline points="8.5 10.5 5 14 8.5 17.5"/><polyline points="19.5 10.5 23 14 19.5 17.5"/>`],
       datepricerange: [['[data-name*="DateAndPrice" i] svg', '[aria-label*="Date and price" i] svg'], `<rect x="6" y="6" width="16" height="16"/><line x1="6" y1="22" x2="22" y2="6"/>`],
       text: [['[data-name*="LineToolText" i] svg', '[aria-label="Text" i] svg'], `<path d="M8 7h12M14 7v14M10.5 21h7"/>`],
+      textnote: [['[data-name*="TextNote" i] svg', '[aria-label*="Text note" i] svg'], `<circle cx="6.5" cy="20.5" r="2"/><line x1="8" y1="19" x2="14" y2="13"/><rect x="13" y="6.5" width="10.5" height="8" rx="2"/>`],
+      pricenote: [['[data-name*="PriceNote" i] svg', '[aria-label*="Price note" i] svg'], `<circle cx="6.5" cy="20.5" r="2"/><line x1="8" y1="19" x2="14" y2="13"/><rect x="13" y="7" width="10" height="7" rx="2"/><line x1="15.5" y1="10.5" x2="20.5" y2="10.5"/>`],
+      note: [['[data-name*="LineToolNote" i] svg', '[aria-label="Note" i] svg'], `<path d="M14 23s-5.5-5.6-5.5-10a5.5 5.5 0 1111 0c0 4.4-5.5 10-5.5 10z"/><circle cx="14" cy="13" r="2"/>`],
+      table: [['[data-name*="LineToolTable" i] svg', '[aria-label="Table" i] svg'], `<rect x="5.5" y="6.5" width="17" height="15" rx="1.5"/><line x1="5.5" y1="11.5" x2="22.5" y2="11.5"/><line x1="5.5" y1="16.5" x2="22.5" y2="16.5"/><line x1="11.5" y1="6.5" x2="11.5" y2="21.5"/><line x1="17" y1="6.5" x2="17" y2="21.5"/>`],
       callout: [['[data-name*="Callout" i] svg', '[aria-label*="Callout" i] svg'], `<path d="M5.5 6.5h17v11h-11l-4 4v-4h-2z"/>`],
+      comment: [['[data-name*="LineToolComment" i] svg', '[aria-label="Comment" i] svg'], `<path d="M6 19.5V12a6 6 0 016-6h4a6 6 0 016 6v1.5a6 6 0 01-6 6H6z"/>`],
       pricelabel: [['[data-name*="PriceLabel" i] svg', '[aria-label*="Price label" i] svg'], `<path d="M5.5 14l5.5-5.5h11.5v11H11l-5.5-5.5z"/><circle cx="11" cy="14" r="1.5"/>`],
+      signpost: [['[data-name*="Signpost" i] svg', '[aria-label*="Signpost" i] svg'], `<rect x="6.5" y="6.5" width="15" height="8.5" rx="2"/><line x1="14" y1="15" x2="14" y2="23"/>`],
+      flag: [['[data-name*="FlagMark" i] svg', '[aria-label*="Flag" i] svg'], `<line x1="8.5" y1="6.5" x2="8.5" y2="22.5"/><path d="M8.5 7.5h11l-2.5 3.5 2.5 3.5h-11"/>`],
       arrow: [['[data-name*="LineToolArrow" i] svg', '[aria-label="Arrow" i] svg'], `<line x1="7" y1="21" x2="21" y2="7"/><polyline points="14.5 7 21 7 21 13.5"/>`],
       arrowup: [['[data-name*="ArrowMarkUp" i] svg', '[aria-label*="Arrow mark up" i] svg'], `<line x1="14" y1="22" x2="14" y2="6"/><polyline points="8.5 11.5 14 6 19.5 11.5"/>`],
       arrowdown: [['[data-name*="ArrowMarkDown" i] svg', '[aria-label*="Arrow mark down" i] svg'], `<line x1="14" y1="6" x2="14" y2="22"/><polyline points="8.5 16.5 14 22 19.5 16.5"/>`],
@@ -765,8 +776,15 @@
     ghostfeed: "Ghost feed",
     cyclic: "Cyclic lines",
     text: "Text",
+    textnote: "Text note",
+    pricenote: "Price note",
+    note: "Note",
+    table: "Table",
     callout: "Callout",
+    comment: "Comment",
     pricelabel: "Price label",
+    signpost: "Signpost",
+    flag: "Flag mark",
     eraser: "Eraser",
   };
 

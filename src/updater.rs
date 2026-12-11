@@ -1,4 +1,4 @@
-use crate::state::{save_launcher_config, ReleaseInfo, SharedState};
+use crate::state::{save_launcher_config, PushCommitInfo, ReleaseInfo, SharedState};
 #[cfg(target_os = "windows")]
 use crate::state::hidden_cmd;
 use serde_json::Value;
@@ -73,6 +73,56 @@ async fn fallback_web_release(client: &reqwest::Client) -> Result<(String, Strin
     Ok((tag_name, String::new(), String::new(), String::new(), String::new()))
 }
 
+async fn fetch_recent_push_commits(client: &reqwest::Client) -> Vec<PushCommitInfo> {
+    let Ok(resp) = client
+        .get("https://api.github.com/repos/KuroHere/NoLineLimit/commits?sha=main&per_page=8")
+        .header("User-Agent", "NoLineLimit")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    if !resp.status().is_success() {
+        return Vec::new();
+    }
+    let Ok(Value::Array(items)) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let sha_full = item.get("sha").and_then(|v| v.as_str()).unwrap_or("");
+        let sha: String = sha_full.chars().take(7).collect();
+        let raw_msg = item
+            .get("commit")
+            .and_then(|c| c.get("message"))
+            .and_then(|m| m.as_str())
+            .unwrap_or("");
+        let first_line = raw_msg.lines().next().unwrap_or("").trim().to_string();
+        if first_line.is_empty() || first_line.starts_with("Merge ") {
+            continue;
+        }
+        let date = item
+            .get("commit")
+            .and_then(|c| c.get("committer"))
+            .and_then(|a| a.get("date"))
+            .and_then(|d| d.as_str())
+            .unwrap_or("")
+            .chars()
+            .take(10)
+            .collect::<String>();
+        out.push(PushCommitInfo {
+            sha,
+            message: first_line,
+            date,
+        });
+        if out.len() >= 6 {
+            break;
+        }
+    }
+    out
+}
+
 pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
     let saved_stamp = {
         let Ok(mut st) = shared.lock() else {
@@ -106,13 +156,20 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
-            let (tag_name, body, published_at, asset_url, asset_stamp) = if resp.status().as_u16() == 403 || resp.status().as_u16() == 429 {
-                fallback_web_release(&client).await?
+            let (tag_name, release_name, body, published_at, asset_url, asset_stamp) = if resp.status().as_u16() == 403 || resp.status().as_u16() == 429 {
+                let (t, b, p, u, s) = fallback_web_release(&client).await?;
+                (t.clone(), t, b, p, u, s)
             } else if !resp.status().is_success() {
                 return Err(format!("HTTP {}", resp.status()));
             } else {
                 let val: Value = resp.json().await.map_err(|e| e.to_string())?;
                 let tag_name = val.get("tag_name").and_then(|v| v.as_str()).unwrap_or("v0.1.0").to_string();
+                let release_name = val
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(&tag_name)
+                    .to_string();
                 let body = val.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let published_at = val
                     .get("published_at")
@@ -133,26 +190,26 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                         }
                     }
                 }
-                (tag_name, body, published_at, asset_url, asset_stamp)
+                (tag_name, release_name, body, published_at, asset_url, asset_stamp)
             };
+
+            let push_changes = fetch_recent_push_commits(&client).await;
 
             let cur_ver = parse_semver(env!("CARGO_PKG_VERSION"));
             let rem_ver = parse_semver(&tag_name);
-            let update_available = if rem_ver > cur_ver {
-                true
-            } else if rem_ver == cur_ver && !saved_stamp.is_empty() && !asset_stamp.is_empty() {
-                asset_stamp != saved_stamp
-            } else {
-                false
-            };
+            let is_push_update = rem_ver == cur_ver && !saved_stamp.is_empty() && !asset_stamp.is_empty() && asset_stamp != saved_stamp;
+            let update_available = rem_ver > cur_ver || is_push_update;
 
             Ok(ReleaseInfo {
                 tag_name,
+                release_name,
                 body,
                 published_at,
                 asset_url,
                 asset_stamp,
                 update_available,
+                is_push_update,
+                push_changes,
             })
         });
 

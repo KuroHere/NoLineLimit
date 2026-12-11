@@ -213,19 +213,24 @@
   function tvPropsToOverlayProps(obj, toolId) {
     if (!obj || typeof obj !== "object") return null;
     const p = {};
-    const mainCol = obj.linecolor || obj.color || obj.borderColor;
+    const mainCol = obj.linecolor || obj.lineColor || obj.color || obj.borderColor || obj.bordercolor || obj.markerColor || obj.plateColor || obj.flagColor;
     if (mainCol) p.color = mainCol;
     const bgCol = obj.backgroundColor || obj.fillColor;
     const bgRgba = parseRgba(bgCol);
     if (bgCol) p.fillColor = bgRgba ? bgRgba.rgb : bgCol;
     if (typeof obj.fillBackground === "boolean") p.showFill = obj.fillBackground;
-    if (obj.fillBackground === false) p.fillOpacity = 0;
+    else if (typeof obj.drawBackground === "boolean") p.showFill = obj.drawBackground;
+    if (obj.fillBackground === false || obj.drawBackground === false) p.fillOpacity = 0;
     else if (bgRgba) p.fillOpacity = bgRgba.alpha;
+    else if (typeof obj.backgroundTransparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.backgroundTransparency / 100));
     else if (typeof obj.transparency === "number") p.fillOpacity = Math.max(0, Math.min(1, 1 - obj.transparency / 100));
-    else if (obj.fillBackground === true) p.fillOpacity = 0.2;
+    else if (obj.fillBackground === true || obj.drawBackground === true) p.fillOpacity = bgCol === "#ffffff" ? 1 : 0.2;
     if (typeof obj.showBorder === "boolean") {
       p.showBorder = obj.showBorder;
       p.lineOpacity = obj.showBorder ? 1 : 0;
+    } else if (typeof obj.drawBorder === "boolean") {
+      p.showBorder = obj.drawBorder;
+      p.lineOpacity = obj.drawBorder ? 1 : 0;
     } else if (hasRgbaAlphaZero(mainCol)) {
       p.showBorder = false;
       p.lineOpacity = 0;
@@ -260,9 +265,20 @@
     if (typeof fs === "number") p.fontSize = fs;
     if (typeof obj.bold === "boolean") p.boldText = obj.bold;
     if (typeof obj.italic === "boolean") p.italicText = obj.italic;
-    if (obj.textcolor || obj.textColor) p.textColor = obj.textcolor || obj.textColor;
-    if (obj.horzLabelsAlign || obj.textAlign) p.textAlign = obj.horzLabelsAlign || obj.textAlign;
+    if (obj.textcolor || obj.textColor || (["text", "callout", "comment", "pricelabel"].includes(toolId) ? obj.color : null)) {
+      p.textColor = obj.textcolor || obj.textColor || obj.color;
+    }
+    if (obj.horzLabelsAlign || obj.textAlign || obj.horzAlign) p.textAlign = obj.horzLabelsAlign || obj.textAlign || obj.horzAlign;
     if (obj.vertLabelsAlign || obj.textVAlign) p.textVAlign = obj.vertLabelsAlign || obj.textVAlign;
+    if (obj.borderColor || obj.bordercolor) p.borderColor = obj.borderColor || obj.bordercolor;
+    if (obj.priceLabelBackgroundColor) p.priceLabelBackgroundColor = obj.priceLabelBackgroundColor;
+    if (obj.priceLabelTextColor) p.priceLabelTextColor = obj.priceLabelTextColor;
+    if (typeof obj.rowsCount === "number") p.rowsCount = obj.rowsCount;
+    if (typeof obj.colsCount === "number") p.colsCount = obj.colsCount;
+    if (Array.isArray(obj.cells)) p.cells = obj.cells;
+    if (Array.isArray(obj.columnWidths)) p.columnWidths = obj.columnWidths;
+    if (Array.isArray(obj.rowHeights)) p.rowHeights = obj.rowHeights;
+    if (typeof obj.emoji === "string") p.emoji = obj.emoji;
     if (toolId === "fibo" || toolId === "fibext") {
       if (typeof obj.showPrices === "boolean") p.showFibPrices = obj.showPrices;
       if (typeof obj.showCoeffs === "boolean") p.showFibLevels = obj.showCoeffs;
@@ -926,7 +942,14 @@
     if (s.includes("rectangle") || s.includes("rect")) return "box";
     if (s.includes("path") || s.includes("polyline") || s.includes("curve") || s.includes("arc")) return "path";
     if (s.includes("pricelabel")) return "pricelabel";
-    if (s.includes("callout") || s.includes("note") || s.includes("comment")) return "callout";
+    if (s.includes("pricenote")) return "pricenote";
+    if (s.includes("textnote")) return "textnote";
+    if (s.includes("signpost")) return "signpost";
+    if (s.includes("flagmark") || s === "flag") return "flag";
+    if (s.includes("comment")) return "comment";
+    if (s.includes("callout")) return "callout";
+    if (s.includes("table")) return "table";
+    if (s.includes("note")) return "note";
     if (s.includes("text")) return "text";
     return null;
   }
@@ -984,25 +1007,46 @@
     } catch {}
   }
 
+  const ANNOTATION_DEFAULTS = {
+    text: { color: "#707070", fillColor: "#2962ff", fillOpacity: 0.25, fillBackground: false, drawBorder: false, fontSize: 16, textColor: "#d1d4dc", wordWrap: false, wordWrapWidth: 220 },
+    textnote: { color: "#787b86", fillColor: "#ffffff", fillOpacity: 1, drawBackground: true, drawBorder: false, borderColor: "#ebebeb", textColor: "#131722", fontSize: 14, lineWidth: 1 },
+    pricenote: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 13, lineWidth: 1 },
+    note: { color: "#2962ff", fillColor: "#ffffff", fillOpacity: 1, drawBackground: true, drawBorder: false, borderColor: "#ebebeb", textColor: "#131722", fontSize: 14 },
+    table: { color: "#dbdbdb", fillColor: "#ffffff", fillOpacity: 1, textColor: "#131722", fontSize: 14, rowsCount: 3, colsCount: 3, horzAlign: "left" },
+    callout: { color: "#0097a7", fillColor: "#0097a7", fillOpacity: 0.7, textColor: "#ffffff", fontSize: 14, lineWidth: 2, wordWrap: false, wordWrapWidth: 220 },
+    comment: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 15 },
+    pricelabel: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 14, boldText: true },
+    signpost: { color: "#2962ff", fillColor: "#ffffff", fillOpacity: 1, textColor: "#131722", fontSize: 13 },
+    flag: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1 },
+  };
+
   function buildShapeFromPreset(tool, pts, extra) {
     const p = clonePresetVal(state.toolPresets[tool] || {});
-    const s = Object.assign({}, p, {
+    const td = ANNOTATION_DEFAULTS[tool] || {};
+    const s = Object.assign({}, td, p, {
       id: Date.now() + Math.random(),
       tool,
-      color: p.color || state.config.color,
-      fillColor: p.fillColor || state.config.fillColor,
-      fillOpacity: p.fillOpacity ?? state.config.fillOpacity,
+      color: p.color || td.color || state.config.color,
+      fillColor: p.fillColor || td.fillColor || state.config.fillColor,
+      fillOpacity: p.fillOpacity ?? td.fillOpacity ?? state.config.fillOpacity,
       lineOpacity: p.lineOpacity ?? state.config.lineOpacity,
       lineStyle: p.lineStyle || state.config.lineStyle,
-      lineWidth: p.lineWidth || state.config.lineWidth,
+      lineWidth: p.lineWidth || td.lineWidth || state.config.lineWidth,
       extendLeft: p.extendLeft ?? state.config.extendLeft,
       extendRight: p.extendRight ?? state.config.extendRight,
       showMidline: p.showMidline ?? state.config.showMidline,
       rrRatio: p.rrRatio || state.config.rrRatio,
-      fontSize: p.fontSize || state.config.fontSize,
-      textColor: p.textColor || state.config.textColor,
+      fontSize: p.fontSize || td.fontSize || state.config.fontSize,
+      textColor: p.textColor || td.textColor || state.config.textColor,
       pts,
     });
+    if (tool === "table" && !Array.isArray(s.cells)) {
+      const rows = s.rowsCount || 3;
+      const cols = s.colsCount || 3;
+      s.cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
+      s.columnWidths = Array.from({ length: cols }, () => 96);
+      s.rowHeights = Array.from({ length: rows }, () => 0);
+    }
     if (extra) Object.assign(s, extra);
     return s;
   }

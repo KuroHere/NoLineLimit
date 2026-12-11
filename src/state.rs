@@ -32,13 +32,23 @@ impl Default for LauncherConfig {
 }
 
 #[derive(Clone, Default)]
+pub struct PushCommitInfo {
+    pub sha: String,
+    pub message: String,
+    pub date: String,
+}
+
+#[derive(Clone, Default)]
 pub struct ReleaseInfo {
     pub tag_name: String,
+    pub release_name: String,
     pub body: String,
     pub published_at: String,
     pub asset_url: String,
     pub asset_stamp: String,
     pub update_available: bool,
+    pub is_push_update: bool,
+    pub push_changes: Vec<PushCommitInfo>,
 }
 
 #[derive(Default)]

@@ -240,7 +240,14 @@
     if (n.includes("rectangle") || n.includes("rect")) return "box";
     if (n.includes("path") || n.includes("polyline") || n.includes("curve")) return "path";
     if (n.includes("price_label")) return "pricelabel";
-    if (n.includes("callout") || n.includes("note") || n.includes("comment") || n.includes("flag")) return "callout";
+    if (n.includes("price_note")) return "pricenote";
+    if (n.includes("text_note")) return "textnote";
+    if (n.includes("signpost")) return "signpost";
+    if (n.includes("flag")) return "flag";
+    if (n.includes("comment")) return "comment";
+    if (n.includes("callout")) return "callout";
+    if (n.includes("table")) return "table";
+    if (n.includes("note")) return "note";
     if (n.includes("text")) return "text";
     return "trend";
   }

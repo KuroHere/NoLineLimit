@@ -891,7 +891,7 @@
     const tabDefs = [];
     if (hasInputs) tabDefs.push({ id: "inputs", label: tr("tabInputs") });
     if (!s || s.tool !== "text") tabDefs.push({ id: "style", label: tr("tabStyle") });
-    if (s && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "callout"].includes(s.tool)) {
+    if (s && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(s.tool)) {
       tabDefs.push({ id: "text", label: tr("tabText") });
     }
     if (s && (!hasInputs || s.tool === "regression")) tabDefs.push({ id: "coords", label: tr("tabCoords") });

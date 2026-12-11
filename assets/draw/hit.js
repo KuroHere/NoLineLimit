@@ -36,6 +36,12 @@
   }
 
   function hitTestBoxHandle(shape, sx, sy) {
+    if (shape.tool === "table" && shape._tableHandles) {
+      for (const h of shape._tableHandles) {
+        if (Math.hypot(sx - h.x, sy - h.y) <= 10) return h;
+      }
+      return null;
+    }
     if (!BOX_HANDLE_TOOLS.has(shape.tool)) return null;
     for (const h of getBoxHandleDefs(shape)) {
       if (Math.hypot(sx - h.x, sy - h.y) <= 10) return h;
@@ -43,7 +49,20 @@
     return null;
   }
 
+  function hitTestTableCell(shape, sx, sy) {
+    if (shape.tool !== "table" || !shape._tableCells) return null;
+    for (const cell of shape._tableCells) {
+      if (sx >= cell.x && sx <= cell.x + cell.w && sy >= cell.y && sy <= cell.y + cell.h) {
+        return { r: cell.r, c: cell.c };
+      }
+    }
+    return null;
+  }
+
+  const SINGLE_PT_MOVE_TOOLS = new Set(["text", "note", "comment", "pricelabel", "signpost", "flag", "table"]);
+
   function hitTestPoint(shape, sx, sy) {
+    if (SINGLE_PT_MOVE_TOOLS.has(shape.tool)) return -1;
     if (shape.tool === "regression" && shape._regHandles) {
       for (let i = 0; i < shape._regHandles.length; i++) {
         const hp = shape._regHandles[i];
@@ -152,7 +171,18 @@
       return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
     }
     if (shape.tool === "cross") return Math.abs(sx - a.x) < 8 || Math.abs(sy - a.y) < 8;
-    if (["text", "callout", "pricelabel", "arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
+    if (["text", "textnote", "pricenote", "note", "table", "callout", "comment", "pricelabel", "signpost", "flag"].includes(shape.tool)) {
+      if (shape._hitRects) {
+        for (const r of shape._hitRects) {
+          if (sx >= r.x - 6 && sx <= r.x + r.w + 6 && sy >= r.y - 6 && sy <= r.y + r.h + 6) return true;
+        }
+      }
+      if (["textnote", "pricenote", "callout"].includes(shape.tool) && pts.length >= 2) {
+        if (distToSegment(sx, sy, a.x, a.y, b.x, b.y) < 10) return true;
+      }
+      return Math.hypot(sx - a.x, sy - a.y) < 24;
+    }
+    if (["arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
     if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool)) {
       const c = pts[2] || { x: b.x, y: a.y + 50 };
       const dx = b.x - a.x;
@@ -256,6 +286,11 @@
       const sy2 = shape.tool === "long" ? a.y + riskPx : a.y + tpPx;
       return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;
     }
+    if (shape._hitRects && shape._hitRects.length) {
+      for (const r of shape._hitRects) {
+        if (r.x + r.w >= minX && r.x <= maxX && r.y + r.h >= minY && r.y <= maxY) return true;
+      }
+    }
     for (const p of pts) {
       if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) return true;
     }
@@ -341,14 +376,32 @@
   }
 
   function drawShapeTextLayout(shape, lay) {
+    const textCol = shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc";
+    shape._textEditRect = {
+      x: lay.tx + lay.boxLeft,
+      y: lay.ty + lay.boxTop,
+      w: lay.maxW,
+      h: lay.totalH,
+      tx: lay.tx,
+      ty: lay.ty,
+      rot: lay.rot || 0,
+      boxLeft: lay.boxLeft,
+      boxTop: lay.boxTop,
+      align: lay.hAlign,
+      vAlign: lay.vAlign,
+      font: lay.font,
+      fSize: lay.fSize,
+      lh: lay.lh,
+      color: textCol,
+    };
     if (shape._editingText) return;
     ctx.save();
     ctx.translate(lay.tx, lay.ty);
     if (lay.rot) ctx.rotate(lay.rot);
     ctx.setLineDash([]);
-    ctx.globalAlpha = lay.isPlaceholder ? 0.65 : 1;
+    ctx.globalAlpha = lay.isPlaceholder ? 0.78 : 1;
     ctx.font = lay.font;
-    ctx.fillStyle = shape.textColor || (state.toolPresets[shape.tool] && state.toolPresets[shape.tool].textColor) || state.config.textColor || "#d1d4dc";
+    ctx.fillStyle = textCol;
     ctx.textAlign = lay.hAlign;
     ctx.textBaseline = lay.vAlign === "bottom" ? "top" : lay.vAlign === "middle" ? "middle" : "bottom";
     lay.lines.forEach((line, i) => {
@@ -366,7 +419,9 @@
   function hitTestShapeText(shape, sx, sy) {
     const pts = shape.pts.map(toScreenPt);
     if (!pts.length) return false;
-    if (shape.tool === "text" || shape.tool === "callout") return hitTest(shape, sx, sy);
+    if (["text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(shape.tool)) {
+      return hitTest(shape, sx, sy);
+    }
     const a = pts[0];
     const b = pts[1] || a;
     let lay = null;

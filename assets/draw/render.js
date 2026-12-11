@@ -1,6 +1,136 @@
+  const ANNOTATION_TEXT_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+  const ONE_PT_ANNOTATION_TOOLS = new Set(["text", "note", "comment", "pricelabel", "signpost", "flag"]);
+
+  function formatAnnotationPrice(price) {
+    if (price == null || !Number.isFinite(price)) return "0.00";
+    const abs = Math.abs(price);
+    const decimals = abs >= 100 ? 2 : abs >= 1 ? 4 : 6;
+    return price.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
+
+  function measureAnnotationText(shape, defaultSize, defaultColor, placeholder = "Add text") {
+    const raw = shape.text || "";
+    const isPlaceholder = !raw;
+    const display = isPlaceholder ? placeholder : raw;
+    const fSize = shape.fontSize || defaultSize || 14;
+    const font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${fSize}px ${ANNOTATION_TEXT_FONT}`;
+    const lh = Math.ceil(fSize * 1.3);
+    ctx.save();
+    ctx.font = font;
+    const lines = String(display).split("\n");
+    const textW = Math.max(...lines.map((l) => ctx.measureText(l).width), isPlaceholder ? 48 : 24);
+    ctx.restore();
+    const textH = Math.max(lh, lines.length * lh);
+    const textColor = shape.textColor || defaultColor || "#131722";
+    return { raw, display, isPlaceholder, fSize, font, lh, lines, textW, textH, textColor };
+  }
+
+  function drawAnnotationLines(shape, info, x, y, w, align = "left") {
+    if (shape._editingText) return;
+    ctx.save();
+    ctx.font = info.font;
+    ctx.fillStyle = info.textColor;
+    ctx.globalAlpha = info.isPlaceholder ? 0.78 : 1;
+    ctx.textBaseline = "top";
+    ctx.textAlign = align;
+    const tx = align === "center" ? x + w / 2 : align === "right" ? x + w : x;
+    for (let i = 0; i < info.lines.length; i++) {
+      ctx.fillText(info.lines[i], tx, y + i * info.lh);
+    }
+    ctx.restore();
+  }
+
+  function traceRoundedBubbleWithTail(rx, ry, rw, rh, radius, tipX, tipY) {
+    const r = Math.max(0, Math.min(radius, rw / 2, rh / 2));
+    const cx = rx + rw / 2;
+    const cy = ry + rh / 2;
+    const inside = tipX >= rx && tipX <= rx + rw && tipY >= ry && tipY <= ry + rh;
+
+    if (inside) {
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, r);
+      return;
+    }
+
+    const dx = tipX - cx;
+    const dy = tipY - cy;
+    const hw = Math.max(1, rw / 2);
+    const hh = Math.max(1, rh / 2);
+    let side = "bottom";
+    if (Math.abs(dx) / hw > Math.abs(dy) / hh) {
+      side = dx >= 0 ? "right" : "left";
+    } else {
+      side = dy >= 0 ? "bottom" : "top";
+    }
+
+    const baseHalf = Math.min(9, Math.max(5, Math.min(rw, rh) * 0.22));
+    const clampX = (v) => Math.max(rx + r + baseHalf, Math.min(rx + rw - r - baseHalf, v));
+    const clampY = (v) => Math.max(ry + r + baseHalf, Math.min(ry + rh - r - baseHalf, v));
+
+    ctx.beginPath();
+    ctx.moveTo(rx + r, ry);
+
+    if (side === "top") {
+      const tx = clampX(cx + dx * 0.35);
+      ctx.lineTo(tx - baseHalf, ry);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(tx + baseHalf, ry);
+    }
+    ctx.lineTo(rx + rw - r, ry);
+    ctx.arcTo(rx + rw, ry, rx + rw, ry + r, r);
+
+    if (side === "right") {
+      const ty = clampY(cy + dy * 0.35);
+      ctx.lineTo(rx + rw, ty - baseHalf);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(rx + rw, ty + baseHalf);
+    }
+    ctx.lineTo(rx + rw, ry + rh - r);
+    ctx.arcTo(rx + rw, ry + rh, rx + rw - r, ry + rh, r);
+
+    if (side === "bottom") {
+      const tx = clampX(cx + dx * 0.35);
+      ctx.lineTo(tx + baseHalf, ry + rh);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(tx - baseHalf, ry + rh);
+    }
+    ctx.lineTo(rx + r, ry + rh);
+    ctx.arcTo(rx, ry + rh, rx, ry + rh - r, r);
+
+    if (side === "left") {
+      const ty = clampY(cy + dy * 0.35);
+      ctx.lineTo(rx, ty + baseHalf);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(rx, ty - baseHalf);
+    }
+    ctx.lineTo(rx, ry + r);
+    ctx.arcTo(rx, ry, rx + r, ry, r);
+    ctx.closePath();
+  }
+
+  function drawCalloutBubbleAndTail(rx, ry, rw, rh, radius, tipX, tipY, fillStyle, fillOp, strokeStyle, lineWidth) {
+    ctx.save();
+    traceRoundedBubbleWithTail(rx, ry, rw, rh, radius, tipX, tipY);
+    if (fillOp > 0) {
+      ctx.globalAlpha = fillOp;
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    }
+    if (lineWidth > 0) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawShape(shape, isSelected, isHovered) {
     const pts = shape.pts.map(toScreenPt);
     if (!pts.length) return;
+    shape._hitRects = null;
+    shape._textEditRect = null;
     const a = pts[0];
     const b = pts[1] || a;
     const col = shape.color || state.config.color;
@@ -8,7 +138,7 @@
     const fillOp = shape.fillOpacity ?? state.config.fillOpacity;
     const lineOp = shape.lineOpacity ?? 1;
     const isDrafting = (state.draft && state.draft.shape === shape) || (state.drag && state.drag.mode === "new" && state.drag.shape === shape);
-    const showTextHint = isHovered && !isDrafting;
+    const showTextHint = (isHovered || shape._editingText) && !isDrafting;
 
     ctx.save();
     ctx.strokeStyle = col;
@@ -153,6 +283,7 @@
               { x, y: y + h / 2 }, { x: right, y: y + h / 2 },
               showTextHint
             );
+            shape._textEditRect = boxTextShape._textEditRect;
           } else {
             ctx.beginPath();
             ctx.moveTo(x, y + h / 2);
@@ -165,6 +296,7 @@
           const tx = hAlign === "left" ? x + 8 : hAlign === "right" ? right - 8 : x + w / 2;
           const ty = vAlign === "top" ? y : vAlign === "bottom" ? y + h : y + h / 2;
           drawShapeText(boxTextShape, tx, ty, 0, null, null, showTextHint);
+          shape._textEditRect = boxTextShape._textEditRect;
         }
         break;
       }
@@ -1151,21 +1283,492 @@
         break;
       }
 
-      case "pricelabel":
-      case "callout": {
-        const txt = shape.tool === "pricelabel" && shape.pts[0]?.price != null ? shape.pts[0].price.toFixed(2) : (shape.text || "Note");
-        ctx.font = "600 12px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
-        const tw = ctx.measureText(txt).width + 14;
-        ctx.fillStyle = col;
+      case "pricelabel": {
+        const txt = formatAnnotationPrice(shape.pts[0]?.price);
+        const fSize = shape.fontSize || 14;
+        ctx.save();
+        ctx.font = `700 ${fSize}px ${ANNOTATION_TEXT_FONT}`;
+        const padX = 12;
+        const padY = 6;
+        const bw = Math.max(54, Math.ceil(ctx.measureText(txt).width) + padX * 2);
+        const bh = fSize + padY * 2;
+        const bx = a.x + 14;
+        const by = a.y - bh - 12;
+        const bg = shape.fillColor || col || "#2962ff";
+        ctx.fillStyle = bg;
+        ctx.globalAlpha = shape.fillOpacity ?? 1;
+        const r = 5;
         ctx.beginPath();
-        ctx.roundRect(a.x + 6, a.y - 24, tw, 22, 4);
+        ctx.moveTo(bx + r, by);
+        ctx.lineTo(bx + bw - r, by);
+        ctx.arcTo(bx + bw, by, bx + bw, by + r, r);
+        ctx.lineTo(bx + bw, by + bh - r);
+        ctx.arcTo(bx + bw, by + bh, bx + bw - r, by + bh, r);
+        ctx.lineTo(bx + 18, by + bh);
+        ctx.lineTo(a.x, a.y);
+        ctx.lineTo(bx + 3, by + bh - 2);
+        ctx.arcTo(bx, by + bh, bx, by + bh - r, r);
+        ctx.lineTo(bx, by + r);
+        ctx.arcTo(bx, by, bx + r, by, r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = shape.textColor || "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, bx + bw / 2, by + bh / 2 + 0.5);
+        ctx.restore();
+        shape._hitRects = [
+          { x: bx, y: by, w: bw, h: bh },
+          { x: a.x - 6, y: a.y - 6, w: 12, h: 12 },
+        ];
+        break;
+      }
+
+      case "callout": {
+        const bPt = shape.pts.length >= 2 ? b : { x: a.x + 88, y: a.y - 46 };
+        const info = measureAnnotationText(shape, 14, "#ffffff", "Add text");
+        const padX = 12;
+        const padY = 8;
+        const rw = Math.max(82, Math.ceil(info.textW) + padX * 2);
+        const rh = Math.max(32, Math.ceil(info.textH) + padY * 2);
+        const rx = bPt.x - rw / 2;
+        const ry = bPt.y - rh / 2;
+        const bg = shape.fillColor || col || "#0097a7";
+        const bgOp = shape.fillOpacity ?? 0.7;
+        const brdCol = shape.borderColor || col || "#0097a7";
+        const lw = shape.lineWidth ?? 2;
+        drawCalloutBubbleAndTail(rx, ry, rw, rh, 8, a.x, a.y, bg, bgOp, brdCol, lw);
+        drawAnnotationLines(shape, info, rx + padX, ry + padY, rw - padX * 2, shape.textAlign || "left");
+        shape._hitRects = [
+          { x: rx, y: ry, w: rw, h: rh },
+          { x: a.x - 8, y: a.y - 8, w: 16, h: 16 },
+        ];
+        shape._textEditRect = {
+          x: rx + padX,
+          y: ry + padY,
+          w: rw - padX * 2,
+          h: rh - padY * 2,
+          align: shape.textAlign || "left",
+          font: info.font,
+          fSize: info.fSize,
+          lh: info.lh,
+          color: info.textColor,
+        };
+        break;
+      }
+
+      case "textnote": {
+        const info = measureAnnotationText(shape, 14, "#131722", "Add text");
+        const padX = 10;
+        const padY = 7;
+        const rw = Math.max(76, Math.ceil(info.textW) + padX * 2);
+        const rh = Math.max(30, Math.ceil(info.textH) + padY * 2);
+        const rx = b.x - 4;
+        const ry = b.y - rh / 2;
+        ctx.save();
+        ctx.strokeStyle = col || "#787b86";
+        ctx.lineWidth = shape.lineWidth || 1;
+        setLineDash(shape.lineStyle || "solid");
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (shape.drawBackground !== false) {
+          ctx.shadowColor = "rgba(0, 0, 0, 0.22)";
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 2;
+          ctx.fillStyle = shape.fillColor || "#ffffff";
+          ctx.globalAlpha = shape.fillOpacity ?? 1;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 6);
+          ctx.fill();
+          ctx.shadowColor = "transparent";
+        }
+        if (shape.drawBorder || isSelected || shape._editingText) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = (isSelected || shape._editingText) ? "#2962ff" : (shape.borderColor || "#ebebeb");
+          ctx.lineWidth = (isSelected || shape._editingText) ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawAnnotationLines(shape, info, rx + padX, ry + padY, rw - padX * 2, shape.textAlign || "left");
+        shape._hitRects = [{ x: rx, y: ry, w: rw, h: rh }];
+        shape._textEditRect = {
+          x: rx + padX,
+          y: ry + padY,
+          w: rw - padX * 2,
+          h: rh - padY * 2,
+          align: shape.textAlign || "left",
+          font: info.font,
+          fSize: info.fSize,
+          lh: info.lh,
+          color: info.textColor,
+        };
+        break;
+      }
+
+      case "pricenote": {
+        const priceTxt = formatAnnotationPrice(shape.pts[0]?.price ?? shape.pts[1]?.price);
+        const pSize = 12;
+        ctx.save();
+        ctx.strokeStyle = col || "#2962ff";
+        ctx.lineWidth = shape.lineWidth || 1;
+        setLineDash(shape.lineStyle || "solid");
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = `700 ${pSize}px ${ANNOTATION_TEXT_FONT}`;
+        const bw = Math.max(54, Math.ceil(ctx.measureText(priceTxt).width) + 18);
+        const bh = 24;
+        const bx = b.x - 4;
+        const by = b.y - bh / 2;
+        ctx.fillStyle = shape.priceLabelBackgroundColor || shape.fillColor || col || "#2962ff";
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 5);
+        ctx.fill();
+        ctx.fillStyle = shape.priceLabelTextColor || "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(priceTxt, bx + bw / 2, by + bh / 2 + 0.5);
+        ctx.restore();
+        const rects = [{ x: bx, y: by, w: bw, h: bh }];
+        if (shape.text || shape._editingText) {
+          const info = measureAnnotationText(shape, 13, shape.textColor || col || "#2962ff", "Add text");
+          const tx = bx + 2;
+          const ty = by - info.textH - 6;
+          drawAnnotationLines(shape, info, tx, ty, Math.max(bw, info.textW), "left");
+          rects.push({ x: tx - 4, y: ty - 4, w: Math.max(bw, info.textW) + 8, h: info.textH + 8 });
+          shape._textEditRect = {
+            x: tx,
+            y: ty,
+            w: Math.max(90, info.textW + 12),
+            h: info.textH,
+            align: "left",
+            font: info.font,
+            fSize: info.fSize,
+            lh: info.lh,
+            color: info.textColor,
+          };
+        } else {
+          shape._textEditRect = {
+            x: bx + 2,
+            y: by - 22,
+            w: Math.max(90, bw),
+            h: 18,
+            align: "left",
+            font: `13px ${ANNOTATION_TEXT_FONT}`,
+            fSize: 13,
+            lh: 17,
+            color: shape.textColor || col || "#2962ff",
+          };
+        }
+        shape._hitRects = rects;
+        break;
+      }
+
+      case "note": {
+        const pinCol = shape.color || "#2962ff";
+        ctx.save();
+        ctx.fillStyle = pinCol;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y - 16, 8, Math.PI * 0.85, Math.PI * 0.15, false);
+        ctx.quadraticCurveTo(a.x + 8, a.y - 10, a.x, a.y - 3);
+        ctx.quadraticCurveTo(a.x - 8, a.y - 10, a.x - 8 * Math.cos(Math.PI * 0.15), a.y - 16 + 8 * Math.sin(Math.PI * 0.15));
+        ctx.closePath();
         ctx.fill();
         ctx.fillStyle = "#ffffff";
-        ctx.fillText(txt, a.x + 13, a.y - 9);
+        ctx.globalAlpha = 0.85;
         ctx.beginPath();
-        ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
-        ctx.fillStyle = col;
+        ctx.arc(a.x, a.y - 16, 3.2, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.restore();
+        const rects = [{ x: a.x - 10, y: a.y - 26, w: 20, h: 28 }];
+        const showCard = isSelected || isHovered || shape._editingText || !!shape.text;
+        if (showCard) {
+          const info = measureAnnotationText(shape, 14, "#131722", "Add text");
+          const padX = 12;
+          const padY = 8;
+          const cw = Math.max(120, Math.ceil(info.textW) + padX * 2);
+          const ch = Math.max(34, Math.ceil(info.textH) + padY * 2);
+          const cx = a.x - cw / 2;
+          const cy = a.y - 36 - ch;
+          ctx.save();
+          ctx.shadowColor = "rgba(0, 0, 0, 0.24)";
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetY = 2;
+          ctx.fillStyle = shape.fillColor || "#ffffff";
+          ctx.globalAlpha = shape.fillOpacity ?? 1;
+          const r = 6;
+          ctx.beginPath();
+          ctx.moveTo(cx + r, cy);
+          ctx.lineTo(cx + cw - r, cy);
+          ctx.arcTo(cx + cw, cy, cx + cw, cy + r, r);
+          ctx.lineTo(cx + cw, cy + ch - r);
+          ctx.arcTo(cx + cw, cy + ch, cx + cw - r, cy + ch, r);
+          ctx.lineTo(a.x + 6, cy + ch);
+          ctx.lineTo(a.x, cy + ch + 6);
+          ctx.lineTo(a.x - 6, cy + ch);
+          ctx.lineTo(cx + r, cy + ch);
+          ctx.arcTo(cx, cy + ch, cx, cy + ch - r, r);
+          ctx.lineTo(cx, cy + r);
+          ctx.arcTo(cx, cy, cx + r, cy, r);
+          ctx.closePath();
+          ctx.fill();
+          ctx.shadowColor = "transparent";
+          ctx.globalAlpha = 1;
+          if (shape.drawBorder || isSelected || shape._editingText) {
+            ctx.strokeStyle = (isSelected || shape._editingText) ? "#2962ff" : (shape.borderColor || "#ebebeb");
+            ctx.lineWidth = (isSelected || shape._editingText) ? 1.5 : 1;
+            ctx.stroke();
+          }
+          ctx.restore();
+          drawAnnotationLines(shape, info, cx + padX, cy + padY, cw - padX * 2, shape.textAlign || "left");
+          rects.push({ x: cx, y: cy, w: cw, h: ch + 6 });
+          shape._textEditRect = {
+            x: cx + padX,
+            y: cy + padY,
+            w: cw - padX * 2,
+            h: ch - padY * 2,
+            align: shape.textAlign || "left",
+            font: info.font,
+            fSize: info.fSize,
+            lh: info.lh,
+            color: info.textColor,
+          };
+        }
+        shape._hitRects = rects;
+        break;
+      }
+
+      case "comment": {
+        const info = measureAnnotationText(shape, 15, "#ffffff", "Add text");
+        const padX = 14;
+        const padY = 9;
+        const rw = Math.max(88, Math.ceil(info.textW) + padX * 2);
+        const rh = Math.max(36, Math.ceil(info.textH) + padY * 2);
+        const rx = a.x;
+        const ry = a.y - rh;
+        const rad = Math.min(18, Math.floor(rh / 2));
+        ctx.save();
+        ctx.fillStyle = shape.fillColor || col || "#2962ff";
+        ctx.globalAlpha = shape.fillOpacity ?? 1;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, rw, rh, [rad, rad, rad, 2]);
+        ctx.fill();
+        if (isSelected || shape._editingText) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawAnnotationLines(shape, info, rx + padX, ry + padY, rw - padX * 2, shape.textAlign || "left");
+        shape._hitRects = [{ x: rx, y: ry, w: rw, h: rh }];
+        shape._textEditRect = {
+          x: rx + padX,
+          y: ry + padY,
+          w: rw - padX * 2,
+          h: rh - padY * 2,
+          align: shape.textAlign || "left",
+          font: info.font,
+          fSize: info.fSize,
+          lh: info.lh,
+          color: info.textColor,
+        };
+        break;
+      }
+
+      case "signpost": {
+        const info = measureAnnotationText(shape, 13, "#131722", "Add text");
+        const padX = 12;
+        const padY = 7;
+        const rw = Math.max(82, Math.ceil(info.textW) + padX * 2);
+        const rh = Math.max(28, Math.ceil(info.textH) + padY * 2);
+        const stemH = shape.stemHeight || 64;
+        const rx = a.x - rw / 2;
+        const ry = a.y - stemH - rh;
+        ctx.save();
+        ctx.strokeStyle = "#787b86";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(a.x, ry + rh);
+        ctx.stroke();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.22)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = shape.fillColor || "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, rw, rh, 6);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        if (isSelected || shape._editingText) {
+          ctx.strokeStyle = "#2962ff";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#b2b5be";
+        ctx.strokeStyle = col || "#2962ff";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(a.x - 5, ry - 5, 10, 10, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        drawAnnotationLines(shape, info, rx + padX, ry + padY, rw - padX * 2, shape.textAlign || "left");
+        shape._hitRects = [
+          { x: rx, y: ry - 6, w: rw, h: rh + 6 },
+          { x: a.x - 6, y: ry + rh, w: 12, h: stemH },
+        ];
+        shape._textEditRect = {
+          x: rx + padX,
+          y: ry + padY,
+          w: rw - padX * 2,
+          h: rh - padY * 2,
+          align: shape.textAlign || "left",
+          font: info.font,
+          fSize: info.fSize,
+          lh: info.lh,
+          color: info.textColor,
+        };
+        break;
+      }
+
+      case "flag": {
+        const flagCol = col || "#2962ff";
+        ctx.save();
+        ctx.strokeStyle = "#787b86";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y - 4);
+        ctx.lineTo(a.x, a.y - 26);
+        ctx.stroke();
+        ctx.fillStyle = flagCol;
+        ctx.beginPath();
+        ctx.moveTo(a.x + 1, a.y - 25);
+        ctx.lineTo(a.x + 18, a.y - 25);
+        ctx.lineTo(a.x + 14, a.y - 19.5);
+        ctx.lineTo(a.x + 18, a.y - 14);
+        ctx.lineTo(a.x + 1, a.y - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        shape._hitRects = [{ x: a.x - 6, y: a.y - 28, w: 28, h: 32 }];
+        break;
+      }
+
+      case "table": {
+        const rows = Math.max(1, shape.rowsCount || (Array.isArray(shape.cells) ? shape.cells.length : 3));
+        const cols = Math.max(1, shape.colsCount || (Array.isArray(shape.cells?.[0]) ? shape.cells[0].length : 3));
+        if (!Array.isArray(shape.cells)) shape.cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
+        while (shape.cells.length < rows) shape.cells.push(Array.from({ length: cols }, () => ""));
+        for (let r = 0; r < rows; r++) {
+          if (!Array.isArray(shape.cells[r])) shape.cells[r] = [];
+          while (shape.cells[r].length < cols) shape.cells[r].push("");
+        }
+        const fSize = shape.fontSize || 14;
+        const lh = Math.ceil(fSize * 1.35);
+        const font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${fSize}px ${ANNOTATION_TEXT_FONT}`;
+        const colWidths = Array.from({ length: cols }, (_, c) => Math.max(36, (shape.columnWidths && shape.columnWidths[c]) || 96));
+        const padX = 8;
+        const padY = 6;
+        const rowHeights = Array.from({ length: rows }, (_, r) => {
+          let maxLines = 1;
+          for (let c = 0; c < cols; c++) {
+            const val = String(shape.cells[r][c] || "");
+            if (val) maxLines = Math.max(maxLines, val.split("\n").length);
+          }
+          const minH = maxLines * lh + padY * 2;
+          return Math.max(minH, (shape.rowHeights && shape.rowHeights[r]) || 28);
+        });
+        const totalW = colWidths.reduce((s, w) => s + w, 0);
+        const totalH = rowHeights.reduce((s, h) => s + h, 0);
+        const x0 = a.x;
+        const y0 = a.y;
+
+        ctx.save();
+        ctx.fillStyle = shape.fillColor || "#ffffff";
+        ctx.globalAlpha = shape.fillOpacity ?? 1;
+        ctx.fillRect(x0, y0, totalW, totalH);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = shape.borderColor || shape.color || "#dbdbdb";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x0, y0, totalW, totalH);
+
+        let curX = x0;
+        const colXs = [x0];
+        for (let c = 0; c < cols - 1; c++) {
+          curX += colWidths[c];
+          colXs.push(curX);
+          ctx.beginPath();
+          ctx.moveTo(curX, y0);
+          ctx.lineTo(curX, y0 + totalH);
+          ctx.stroke();
+        }
+        let curY = y0;
+        const rowYs = [y0];
+        for (let r = 0; r < rows - 1; r++) {
+          curY += rowHeights[r];
+          rowYs.push(curY);
+          ctx.beginPath();
+          ctx.moveTo(x0, curY);
+          ctx.lineTo(x0 + totalW, curY);
+          ctx.stroke();
+        }
+
+        const cellRects = [];
+        ctx.font = font;
+        ctx.fillStyle = shape.textColor || "#131722";
+        ctx.textBaseline = "top";
+        const align = shape.horzAlign || shape.textAlign || "left";
+        ctx.textAlign = align;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cx = colXs[c];
+            const cy = rowYs[r];
+            const cw = colWidths[c];
+            const ch = rowHeights[r];
+            cellRects.push({ r, c, x: cx, y: cy, w: cw, h: ch });
+            const isEditingCell = shape._editingText && shape._activeCell && shape._activeCell.r === r && shape._activeCell.c === c;
+            if (!isEditingCell) {
+              const val = String(shape.cells[r][c] || "");
+              if (val) {
+                const lines = val.split("\n");
+                const tx = align === "center" ? cx + cw / 2 : align === "right" ? cx + cw - padX : cx + padX;
+                for (let li = 0; li < lines.length; li++) {
+                  ctx.fillText(lines[li], tx, cy + padY + li * lh, cw - padX * 2);
+                }
+              }
+            }
+          }
+        }
+
+        if (isSelected && shape._activeCell) {
+          const ac = cellRects.find((cr) => cr.r === shape._activeCell.r && cr.c === shape._activeCell.c);
+          if (ac) {
+            ctx.strokeStyle = "#2962ff";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ac.x + 1, ac.y + 1, ac.w - 2, ac.h - 2);
+          }
+        }
+        ctx.restore();
+
+        shape._tableCells = cellRects;
+        shape._tableBounds = { x: x0, y: y0, w: totalW, h: totalH, colWidths, rowHeights };
+        shape._tableHandles = [
+          { key: "nw", x: x0, y: y0 },
+          { key: "ne", x: x0 + totalW, y: y0 },
+          { key: "sw", x: x0, y: y0 + totalH },
+          { key: "se", x: x0 + totalW, y: y0 + totalH },
+        ];
+        shape._hitRects = [{ x: x0, y: y0, w: totalW, h: totalH }];
         break;
       }
 
@@ -1882,11 +2485,47 @@
         break;
       }
 
-      case "text":
-        ctx.fillStyle = shape.textColor || shape.color || state.config.textColor || "#d1d4dc";
-        ctx.font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${shape.fontSize || 14}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
-        ctx.fillText(shape.text || "Note", a.x, a.y);
+      case "text": {
+        const info = measureAnnotationText(shape, 16, shape.color || state.config.textColor || "#d1d4dc", "Add text");
+        const padX = 8;
+        const padY = 5;
+        const rw = Math.max(68, Math.ceil(info.textW) + padX * 2);
+        const rh = Math.max(26, Math.ceil(info.textH) + padY * 2);
+        const align = shape.textAlign || "left";
+        const rx = align === "center" ? a.x - rw / 2 : align === "right" ? a.x - rw : a.x;
+        const ry = a.y - rh / 2;
+        ctx.save();
+        if (shape.fillBackground || (shape.showFill && (shape.fillOpacity ?? 0) > 0)) {
+          ctx.fillStyle = shape.fillColor || "#2962ff";
+          ctx.globalAlpha = shape.fillOpacity ?? 0.25;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 4);
+          ctx.fill();
+        }
+        if (shape.drawBorder || shape.showBorder || isSelected || shape._editingText) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = (isSelected || shape._editingText) ? "#2962ff" : (shape.borderColor || shape.color || "#707070");
+          ctx.lineWidth = (isSelected || shape._editingText) ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawAnnotationLines(shape, info, rx + padX, ry + padY, rw - padX * 2, align);
+        shape._hitRects = [{ x: rx, y: ry, w: rw, h: rh }];
+        shape._textEditRect = {
+          x: rx + padX,
+          y: ry + padY,
+          w: rw - padX * 2,
+          h: rh - padY * 2,
+          align,
+          font: info.font,
+          fSize: info.fSize,
+          lh: info.lh,
+          color: info.textColor,
+        };
         break;
+      }
     }
 
     if (shape.showEndpointPrices && state.config.showPriceLabels) {
@@ -1913,7 +2552,14 @@
       ctx.fillStyle = "#131722";
       ctx.strokeStyle = isSelected ? "#2962ff" : "#787b86";
       ctx.lineWidth = 1.6;
-      if (BOX_HANDLE_TOOLS.has(shape.tool)) {
+      if (shape.tool === "table" && shape._tableHandles) {
+        for (const h of shape._tableHandles) {
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (BOX_HANDLE_TOOLS.has(shape.tool)) {
         for (const h of getBoxHandleDefs(shape)) {
           ctx.beginPath();
           if (h.kind === "edge") {
