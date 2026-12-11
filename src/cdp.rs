@@ -63,6 +63,20 @@ pub fn is_tradingview_target(t: &CdpTarget) -> bool {
     u.contains("tradingview.com") || t.title.to_lowercase().contains("tradingview")
 }
 
+static DISK_WRITE_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+
+async fn write_drawings_atomic(payload: &str) {
+    let _guard = DISK_WRITE_LOCK.get_or_init(|| Mutex::new(())).lock().await;
+    let target = storage_path();
+    let tmp = target.with_extension("json.tmp");
+    if tokio::fs::write(&tmp, payload).await.is_ok() {
+        if tokio::fs::rename(&tmp, &target).await.is_err() {
+            let _ = tokio::fs::write(&target, payload).await;
+            let _ = tokio::fs::remove_file(&tmp).await;
+        }
+    }
+}
+
 async fn attach_and_inject(
     target: CdpTarget,
     shared: Arc<StdMutex<SharedState>>,
@@ -84,9 +98,17 @@ async fn attach_and_inject(
     let saved_json = tokio::fs::read_to_string(storage_path())
         .await
         .unwrap_or_else(|_| "{}".to_string());
+    let seed_json = {
+        let trimmed = saved_json.trim();
+        if trimmed.is_empty() || serde_json::from_str::<Value>(trimmed).is_err() {
+            "{}"
+        } else {
+            trimmed
+        }
+    };
     let bootstrap = format!(
         "window.__TV_DRAW_DISK_SEED__ = {};\n{}",
-        if saved_json.trim().is_empty() { "{}" } else { saved_json.trim() },
+        seed_json,
         OVERLAY_JS
     );
 
@@ -140,7 +162,7 @@ async fn attach_and_inject(
             let bname = params.get("name").and_then(|n| n.as_str());
             if bname == Some("tvDrawBridge") {
                 if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
-                    let _ = tokio::fs::write(storage_path(), payload).await;
+                    write_drawings_atomic(payload).await;
                 }
             } else if bname == Some("tvDrawLog") {
                 if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {

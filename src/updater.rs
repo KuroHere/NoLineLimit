@@ -252,6 +252,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
             return;
         }
         st.update_downloading = true;
+        st.update_progress = Some(0.0);
         st.update_error = None;
         st.push_log("Downloading update...");
     }
@@ -272,7 +273,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
                 .timeout(Duration::from_secs(120))
                 .build()
                 .map_err(|e| e.to_string())?;
-            let resp = client
+            let mut resp = client
                 .get(&asset_url)
                 .header("User-Agent", "NoLineLimit")
                 .send()
@@ -281,8 +282,25 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
             if !resp.status().is_success() {
                 return Err(format!("Download HTTP {}", resp.status()));
             }
-            let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-            tokio::fs::write(&new_exe, &bytes).await.map_err(|e| e.to_string())?;
+            let total = resp.content_length().unwrap_or(0);
+            let mut downloaded: u64 = 0;
+            let mut last_pct: u64 = 0;
+            let mut file = std::fs::File::create(&new_exe).map_err(|e| e.to_string())?;
+            while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+                std::io::Write::write_all(&mut file, &chunk).map_err(|e| e.to_string())?;
+                downloaded += chunk.len() as u64;
+                if total > 0 {
+                    let pct = (downloaded * 100 / total).min(100);
+                    if pct != last_pct {
+                        last_pct = pct;
+                        if let Ok(mut st) = sh_inner.lock() {
+                            st.update_progress = Some(downloaded as f32 / total as f32);
+                            st.wake_ui();
+                        }
+                    }
+                }
+            }
+            std::io::Write::flush(&mut file).map_err(|e| e.to_string())?;
 
             if let Ok(mut st) = sh_inner.lock() {
                 if !asset_stamp.is_empty() {
@@ -323,6 +341,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
         if let Err(e) = res {
             if let Ok(mut st) = shared.lock() {
                 st.update_downloading = false;
+                st.update_progress = None;
                 st.update_error = Some(e.clone());
                 st.push_log(format!("Update failed: {e}"));
             }

@@ -113,6 +113,7 @@ pub struct SharedState {
     pub launching: bool,
     pub update_checking: bool,
     pub update_downloading: bool,
+    pub update_progress: Option<f32>,
     pub update_info: Option<ReleaseInfo>,
     pub update_error: Option<String>,
     pub egui_ctx: Option<egui::Context>,

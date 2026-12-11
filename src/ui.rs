@@ -392,6 +392,7 @@ impl NoLineLimitApp {
         ui: &mut egui::Ui,
         vi: bool,
         upd_downloading: bool,
+        upd_progress: Option<f32>,
         upd_info: &Option<ReleaseInfo>,
         upd_err: &Option<String>,
     ) {
@@ -403,7 +404,7 @@ impl NoLineLimitApp {
         }
         egui::Frame::none()
             .fill(egui::Color32::from_rgb(20, 33, 61))
-            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(41, 98, 255)))
+            .stroke(egui::Stroke::new(1.0_f32, theme::ACCENT))
             .rounding(11.0)
             .inner_margin(11.0)
             .show(ui, |ui| {
@@ -421,17 +422,18 @@ impl NoLineLimitApp {
                                 .color(if info.is_push_update { egui::Color32::from_rgb(125, 211, 252) } else { egui::Color32::from_rgb(147, 197, 253) }),
                         );
                         if let Some(ref err) = upd_err {
-                            ui.label(egui::RichText::new(err).size(11.0).color(egui::Color32::from_rgb(248, 113, 113)));
+                            ui.label(egui::RichText::new(err).size(11.0).color(theme::DANGER));
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let upd_label = if upd_downloading {
-                            tr(vi, "Updating...", "Đang tải...")
+                            let pct = upd_progress.map(|p| (p * 100.0).round() as u32).unwrap_or(0);
+                            format!("{} {}%", tr(vi, "Updating", "Đang tải"), pct)
                         } else {
-                            tr(vi, "Update & Restart", "Cập nhật ngay")
+                            tr(vi, "Update & Restart", "Cập nhật ngay").to_string()
                         };
                         let upd_btn = egui::Button::new(egui::RichText::new(upd_label).size(11.5).color(egui::Color32::WHITE).strong())
-                            .fill(egui::Color32::from_rgb(41, 98, 255))
+                            .fill(theme::ACCENT)
                             .rounding(7.0);
                         if ui.add_enabled(!upd_downloading && !info.asset_url.is_empty(), upd_btn).clicked() {
                             spawn_apply_update(Arc::clone(&self.shared), info.asset_url.clone(), info.asset_stamp.clone());
@@ -439,7 +441,7 @@ impl NoLineLimitApp {
                         let see_btn = egui::Button::new(
                             egui::RichText::new(tr(vi, "Changelog", "Xem thay đổi"))
                                 .size(11.5)
-                                .color(egui::Color32::from_rgb(203, 213, 225)),
+                                .color(theme::TEXT_SECONDARY),
                         )
                         .fill(egui::Color32::from_rgb(30, 41, 59))
                         .rounding(7.0);
@@ -448,6 +450,15 @@ impl NoLineLimitApp {
                         }
                     });
                 });
+                if upd_downloading {
+                    ui.add_space(7.0);
+                    let pct = upd_progress.unwrap_or(0.0).clamp(0.0, 1.0);
+                    ui.add(
+                        egui::ProgressBar::new(pct)
+                            .desired_height(4.0)
+                            .fill(theme::ACCENT_LIGHT),
+                    );
+                }
             });
         ui.add_space(10.0);
     }
@@ -719,6 +730,7 @@ impl NoLineLimitApp {
         vi: bool,
         upd_checking: bool,
         upd_downloading: bool,
+        upd_progress: Option<f32>,
         upd_info: &Option<ReleaseInfo>,
         upd_err: &Option<String>,
     ) {
@@ -920,15 +932,16 @@ impl NoLineLimitApp {
                             if info.update_available && !info.asset_url.is_empty() {
                                 let upd_btn = egui::Button::new(
                                     egui::RichText::new(if upd_downloading {
-                                        tr(vi, "Updating...", "Đang tải...")
+                                        let pct = upd_progress.map(|p| (p * 100.0).round() as u32).unwrap_or(0);
+                                        format!("{} {}%", tr(vi, "Updating", "Đang tải"), pct)
                                     } else {
-                                        tr(vi, "Update & Restart", "Cập nhật & Khởi động lại")
+                                        tr(vi, "Update & Restart", "Cập nhật & Khởi động lại").to_string()
                                     })
                                     .size(12.0)
                                     .color(egui::Color32::WHITE)
                                     .strong(),
                                 )
-                                .fill(egui::Color32::from_rgb(41, 98, 255))
+                                .fill(theme::ACCENT)
                                 .rounding(8.0)
                                 .min_size(egui::vec2(150.0, 32.0));
                                 if ui.add_enabled(!upd_downloading, upd_btn).clicked() {
@@ -964,8 +977,8 @@ impl eframe::App for NoLineLimitApp {
         if !self.dark_titlebar_applied {
             self.dark_titlebar_applied = set_dark_titlebar();
         }
-        let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_info, upd_err, mut cfg, logs) = {
-            let st = self.shared.lock().unwrap();
+        let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_progress, upd_info, upd_err, mut cfg, logs) = {
+            let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             (
                 st.config.language == "vi",
                 st.cdp_reachable,
@@ -973,6 +986,7 @@ impl eframe::App for NoLineLimitApp {
                 st.launching,
                 st.update_checking,
                 st.update_downloading,
+                st.update_progress,
                 st.update_info.clone(),
                 st.update_error.clone(),
                 st.config.clone(),
@@ -992,11 +1006,11 @@ impl eframe::App for NoLineLimitApp {
         self.render_footer(ctx, vi);
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(15, 18, 25)).inner_margin(18.0))
+            .frame(egui::Frame::none().fill(theme::BG_BASE).inner_margin(18.0))
             .show(ctx, |ui| {
                 self.render_header(ui, vi, cdp_ok, count, upd_checking, &upd_info, &mut cfg, &mut cfg_changed);
                 ui.add_space(14.0);
-                self.render_update_banner(ui, vi, upd_downloading, &upd_info, &upd_err);
+                self.render_update_banner(ui, vi, upd_downloading, upd_progress, &upd_info, &upd_err);
                 Self::render_notice_card(ui, vi);
                 ui.add_space(12.0);
                 self.render_launch_button(ui, vi, cdp_ok, is_launching, cfg.cdp_port);
@@ -1006,7 +1020,7 @@ impl eframe::App for NoLineLimitApp {
                 self.render_activity_card(ctx, ui, vi, &logs);
             });
 
-        self.render_changelog_window(ctx, vi, upd_checking, upd_downloading, &upd_info, &upd_err);
+        self.render_changelog_window(ctx, vi, upd_checking, upd_downloading, upd_progress, &upd_info, &upd_err);
 
         if cfg_changed {
             save_launcher_config(&cfg);

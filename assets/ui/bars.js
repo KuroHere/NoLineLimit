@@ -1409,3 +1409,76 @@
     positionPopover(propStyleBtn);
   };
 
+  const tvdTooltip = document.createElement("div");
+  tvdTooltip.className = "tvd-tooltip";
+  document.body.appendChild(tvdTooltip);
+  let tipTimer = null;
+  let tipTarget = null;
+
+  function hideTvdTooltip() {
+    if (tipTimer) {
+      clearTimeout(tipTimer);
+      tipTimer = null;
+    }
+    tipTarget = null;
+    tvdTooltip.style.display = "none";
+  }
+
+  function showTvdTooltip(el) {
+    const raw = el.getAttribute("data-tvd-tip") || el.getAttribute("title");
+    if (!raw) return;
+    if (el.hasAttribute("title")) {
+      el.setAttribute("data-tvd-tip", raw);
+      el.removeAttribute("title");
+    }
+    tvdTooltip.innerHTML = "";
+    const match = raw.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+    if (match && /^(Ctrl|Alt|Shift|Esc|Del|Backspace|Enter|[A-Z0-9])/i.test(match[2]) && match[2].length <= 18) {
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = match[1];
+      const kbd = document.createElement("kbd");
+      kbd.className = "tvd-tooltip-kbd";
+      kbd.textContent = match[2];
+      tvdTooltip.appendChild(labelSpan);
+      tvdTooltip.appendChild(kbd);
+    } else {
+      tvdTooltip.textContent = raw;
+    }
+    tvdTooltip.style.display = "inline-flex";
+    const r = el.getBoundingClientRect();
+    const tw = tvdTooltip.offsetWidth;
+    const th = tvdTooltip.offsetHeight;
+    let left = r.left + r.width / 2 - tw / 2;
+    left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
+    let top = r.bottom + 7;
+    if (top + th > window.innerHeight - 8) {
+      top = Math.max(8, r.top - th - 7);
+    }
+    tvdTooltip.style.left = `${Math.round(left)}px`;
+    tvdTooltip.style.top = `${Math.round(top)}px`;
+  }
+
+  document.addEventListener("mouseover", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest("#tv-draw-status [title], #tv-draw-status [data-tvd-tip], #tv-draw-propbar [title], #tv-draw-propbar [data-tvd-tip], #tv-draw-favbar [title], #tv-draw-favbar [data-tvd-tip], #tv-draw-modal [title], #tv-draw-modal [data-tvd-tip]") : null;
+    if (!t) {
+      if (tipTarget) hideTvdTooltip();
+      return;
+    }
+    if (t === tipTarget) return;
+    hideTvdTooltip();
+    tipTarget = t;
+    if (t.hasAttribute("title")) {
+      t.setAttribute("data-tvd-tip", t.getAttribute("title") || "");
+      t.removeAttribute("title");
+    }
+    tipTimer = setTimeout(() => showTvdTooltip(t), 240);
+  }, true);
+  document.addEventListener("mouseout", (e) => {
+    if (tipTarget && e.relatedTarget && tipTarget.contains(e.relatedTarget)) return;
+    if (tipTarget && (!e.relatedTarget || !e.relatedTarget.closest || e.relatedTarget.closest("[data-tvd-tip]") !== tipTarget)) {
+      hideTvdTooltip();
+    }
+  }, true);
+  document.addEventListener("mousedown", hideTvdTooltip, true);
+  window.addEventListener("blur", hideTvdTooltip);
+

@@ -636,19 +636,38 @@
     .tvd-tooltip {
       position: fixed;
       z-index: 100040;
-      max-width: 240px;
-      padding: 7px 10px;
+      max-width: 280px;
+      padding: 6px 10px;
       border-radius: 8px;
-      background: rgba(20, 22, 27, 0.94);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
-      color: #d1d4dc;
+      background: var(--tvd-bg-popover);
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+      border: 1px solid var(--tvd-border);
+      box-shadow: var(--tvd-shadow-popover);
+      color: var(--tvd-text-strong);
       font-size: 11.5px;
+      font-weight: 500;
       line-height: 1.4;
       pointer-events: none;
       display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      animation: tvdFadeScaleIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tvd-tooltip-kbd {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--tvd-bg-kbd);
+      border: 1px solid var(--tvd-border-kbd);
+      color: var(--tvd-text-muted);
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 600;
     }
   `;
   document.head.appendChild(styleEl);

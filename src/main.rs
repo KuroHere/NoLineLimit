@@ -33,6 +33,7 @@ fn main() -> eframe::Result<()> {
         launching: false,
         update_checking: false,
         update_downloading: false,
+        update_progress: None,
         update_info: None,
         update_error: None,
         egui_ctx: None,
