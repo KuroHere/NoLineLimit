@@ -4,12 +4,16 @@
 
 **Local client-side canvas drawing overlay for TradingView Desktop & Web via CDP.**
 
-![Rust](https://img.shields.io/badge/Rust-Stable-000000?style=for-the-badge&logo=rust&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=for-the-badge&logo=googlechrome&logoColor=white)
-![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=for-the-badge)
+[![Downloads](https://img.shields.io/github/downloads/KuroHere/NoLineLimit/total?style=for-the-badge&logo=github&label=Downloads&color=089981)](https://github.com/KuroHere/NoLineLimit/releases)
+[![Latest Release](https://img.shields.io/github/v/release/KuroHere/NoLineLimit?style=for-the-badge&logo=github&label=Release&color=2962FF)](https://github.com/KuroHere/NoLineLimit/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-2962FF?style=for-the-badge)
+
+![Rust](https://img.shields.io/badge/Rust-Stable-000000?style=flat-square&logo=rust&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=flat-square&logo=googlechrome&logoColor=white)
+![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)
+
 
 </div>
 
