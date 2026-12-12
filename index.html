@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NoLineLimit — Unlimited Local Drawings for TradingView</title>
-<meta name="description" content="Local client-side canvas drawing overlay for TradingView Desktop & Web via CDP. Unlimited drawings saved to your hard drive.">
-<meta property="og:title" content="NoLineLimit — Unlimited Local Drawings for TradingView">
-<meta property="og:description" content="Bypass the 30-drawing limit. Draw natively on TradingView Desktop & Web and save unlimited drawings locally.">
+<title>NoLineLimit — Unlimited Local Drawings &amp; Ad-Free TradingView</title>
+<meta name="description" content="Local client-side canvas drawing overlay for TradingView Desktop & Web via CDP. Unlimited drawings, ad & popup blocking, saved locally.">
+<meta property="og:title" content="NoLineLimit — Unlimited Local Drawings & Ad-Free TradingView">
+<meta property="og:description" content="Bypass the 30-drawing limit, block TradingView ads & upgrade popups, and save unlimited drawings locally.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#2962FF">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +16,6 @@
   :root {
     --bg: #070a10;
     --glass: rgba(18, 24, 36, 0.58);
-    --glass-strong: rgba(22, 29, 44, 0.76);
     --glass-hover: rgba(28, 37, 56, 0.72);
     --border: rgba(255, 255, 255, 0.09);
     --border-bright: rgba(255, 255, 255, 0.18);
@@ -27,7 +26,7 @@
     --green: #089981;
     --green-soft: rgba(8, 153, 129, 0.16);
     --red: #f23645;
-    --radius: 16px;
+    --radius: 14px;
     --max-w: 1080px;
   }
 
@@ -37,7 +36,7 @@
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: var(--bg);
     color: var(--text);
-    line-height: 1.6;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
@@ -48,9 +47,9 @@
     z-index: -1;
     pointer-events: none;
     background:
-      radial-gradient(700px 420px at 18% 8%, rgba(41, 98, 255, 0.22), transparent 65%),
-      radial-gradient(620px 400px at 82% 16%, rgba(8, 153, 129, 0.16), transparent 65%),
-      radial-gradient(700px 500px at 50% 85%, rgba(41, 98, 255, 0.10), transparent 70%);
+      radial-gradient(700px 420px at 18% 8%, rgba(41, 98, 255, 0.20), transparent 65%),
+      radial-gradient(620px 400px at 82% 16%, rgba(8, 153, 129, 0.15), transparent 65%),
+      radial-gradient(700px 500px at 50% 85%, rgba(41, 98, 255, 0.09), transparent 70%);
   }
 
   a { color: inherit; text-decoration: none; }
@@ -84,8 +83,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 58px;
-    padding: 0 18px;
+    height: 56px;
+    padding: 0 16px;
     border-radius: 14px;
   }
   .brand {
@@ -127,7 +126,6 @@
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
   }
   .lang-btn:hover { border-color: var(--border-bright); background: rgba(255, 255, 255, 0.1); }
 
@@ -140,10 +138,9 @@
     border-radius: 10px;
     font-weight: 600;
     font-size: 0.92rem;
-    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    transition: background 0.15s ease, border-color 0.15s ease;
     cursor: pointer;
   }
-  .btn:active { transform: translateY(1px); }
   .btn-primary { background: var(--blue); color: #fff; border: 1px solid transparent; }
   .btn-primary:hover { background: #1e53e5; }
   .btn-glass {
@@ -154,7 +151,7 @@
   .btn-glass:hover { border-color: var(--border-bright); background: rgba(255, 255, 255, 0.09); }
 
   .hero {
-    padding: 64px 0 40px;
+    padding: 60px 0 32px;
     text-align: center;
   }
   .pill {
@@ -177,7 +174,7 @@
     background: var(--green);
   }
   h1 {
-    font-size: clamp(2.1rem, 5vw, 3.5rem);
+    font-size: clamp(2.1rem, 5vw, 3.4rem);
     font-weight: 800;
     line-height: 1.08;
     letter-spacing: -0.035em;
@@ -186,209 +183,177 @@
   }
   .hero-sub {
     color: var(--muted);
-    font-size: clamp(0.98rem, 2vw, 1.12rem);
-    max-width: 620px;
-    margin: 0 auto 28px;
+    font-size: clamp(0.98rem, 2vw, 1.1rem);
+    max-width: 630px;
+    margin: 0 auto 26px;
   }
   .hero-cta {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
-    margin-bottom: 36px;
   }
 
-  .showcase {
-    border-radius: 18px;
-    overflow: hidden;
-    text-align: left;
-  }
-  .showcase-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--border);
-    background: rgba(10, 14, 22, 0.65);
-    font-size: 0.82rem;
-    color: var(--muted);
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .showcase-dots { display: flex; align-items: center; gap: 7px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); }
-  .showcase-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--green-soft);
-    border: 1px solid rgba(8, 153, 129, 0.4);
-    color: #5ce0c8;
-    font-family: "JetBrains Mono", monospace;
-    font-size: 0.76rem;
-    font-weight: 600;
-  }
-  .chart-wrap {
-    position: relative;
-    height: 300px;
-    background: rgba(11, 15, 23, 0.72);
-    overflow: hidden;
-  }
-  .chart-wrap canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-  .chart-overlay-info {
-    position: absolute;
-    left: 16px;
-    top: 14px;
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    pointer-events: none;
-  }
-  .chart-chip {
-    padding: 4px 10px;
-    border-radius: 8px;
-    background: rgba(15, 20, 30, 0.75);
-    backdrop-filter: blur(10px);
-    border: 1px solid var(--border);
-    font-size: 0.76rem;
-    font-family: "JetBrains Mono", monospace;
-    color: var(--text);
-  }
-
-  section { padding: 44px 0; }
-  .section-head {
-    margin-bottom: 24px;
-  }
-  .section-head h2 {
-    font-size: clamp(1.45rem, 2.8vw, 1.95rem);
+  section { padding: 38px 0; }
+  .section-title {
+    text-align: center;
+    font-size: clamp(1.4rem, 2.8vw, 1.85rem);
     font-weight: 700;
     letter-spacing: -0.025em;
-    margin-bottom: 6px;
+    margin-bottom: 22px;
   }
-  .section-head p { color: var(--muted); font-size: 0.96rem; }
 
-  .bento-2 {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 14px;
-  }
-  .bento-4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
-  }
-  .bento-3 {
+  .compact-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
-
-  .card {
-    border-radius: var(--radius);
-    padding: 22px;
+  .compact-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 18px;
+    border-radius: 12px;
     transition: border-color 0.15s ease, background 0.15s ease;
   }
-  .card:hover {
+  .compact-card:hover {
     border-color: var(--border-bright);
     background: var(--glass-hover);
   }
-  .card-tag {
-    display: inline-block;
-    font-size: 0.74rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+  .compact-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--blue-soft);
     color: #8ab4ff;
-    margin-bottom: 8px;
-  }
-  .card h3 { font-size: 1.04rem; font-weight: 600; margin-bottom: 8px; }
-  .card p { color: var(--muted); font-size: 0.9rem; }
-
-  .list {
-    list-style: none;
     display: grid;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .list li::before {
-    content: "✓";
-    color: var(--green);
-    font-weight: 700;
+    place-items: center;
+    font-size: 0.95rem;
     flex-shrink: 0;
   }
-
-  .faq-list { display: grid; gap: 10px; }
-  details.faq-item {
-    border-radius: 14px;
-    padding: 16px 20px;
+  .compact-card span {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--text);
   }
+
+  .showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+  .shot-item {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .shot-card {
+    border-radius: 16px;
+    padding: 16px;
+    height: 250px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    position: relative;
+  }
+  .shot-caption {
+    text-align: center;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .mock-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .mock-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: "JetBrains Mono", monospace;
+  }
+  .badge-green { background: var(--green-soft); color: #5ce0c8; border: 1px solid rgba(8, 153, 129, 0.35); }
+  .badge-red { background: rgba(242, 54, 69, 0.14); color: #ff7b86; border: 1px solid rgba(242, 54, 69, 0.35); }
+  .badge-blue { background: var(--blue-soft); color: #9dc0ff; border: 1px solid rgba(41, 98, 255, 0.35); }
+
+  .mock-rows { display: grid; gap: 8px; margin-top: 10px; }
+  .mock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    font-size: 0.8rem;
+  }
+  .mock-row strong { font-weight: 600; color: var(--text); }
+  .mock-row span { color: var(--muted); font-family: "JetBrains Mono", monospace; font-size: 0.76rem; }
+
+  .chart-mini {
+    flex: 1;
+    margin-top: 10px;
+    border-radius: 10px;
+    background: rgba(9, 13, 20, 0.7);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .chart-mini canvas { width: 100%; height: 100%; display: block; }
+
+  .faq-list { display: grid; gap: 10px; max-width: 820px; margin: 0 auto; }
+  details.faq-item { border-radius: 12px; padding: 15px 18px; }
   details.faq-item summary {
     cursor: pointer;
     font-weight: 600;
-    font-size: 0.96rem;
+    font-size: 0.94rem;
     list-style: none;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
   }
   details.faq-item summary::-webkit-details-marker { display: none; }
-  details.faq-item summary::after {
-    content: "+";
-    color: var(--muted);
-    font-size: 1.15rem;
-    font-weight: 500;
-  }
+  details.faq-item summary::after { content: "+"; color: var(--muted); font-size: 1.1rem; }
   details.faq-item[open] summary::after { content: "−"; }
-  details.faq-item p {
-    margin-top: 10px;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
+  details.faq-item p { margin-top: 10px; color: var(--muted); font-size: 0.88rem; }
 
+  .bento-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .dl-card { border-radius: 14px; padding: 24px; }
   .code-block {
     background: rgba(8, 11, 17, 0.85);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 13px 16px;
+    padding: 12px 15px;
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     color: #d6e0f0;
-    overflow-x: auto;
     margin-top: 10px;
   }
 
   footer {
     border-top: 1px solid var(--border);
-    padding: 28px 0 40px;
+    padding: 26px 0 38px;
     color: var(--muted);
     font-size: 0.84rem;
     text-align: center;
-    margin-top: 24px;
+    margin-top: 20px;
   }
   footer p + p { margin-top: 6px; }
 
-  @media (max-width: 900px) {
-    .bento-4 { grid-template-columns: repeat(2, 1fr); }
-    .bento-3 { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 680px) {
-    .bento-2, .bento-4 { grid-template-columns: 1fr; }
+  @media (max-width: 860px) {
+    .compact-grid { grid-template-columns: repeat(2, 1fr); }
+    .showcase-grid, .bento-3 { grid-template-columns: 1fr; }
     .nav-links { display: none; }
-    .chart-wrap { height: 240px; }
+  }
+  @media (max-width: 560px) {
+    .compact-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -402,9 +367,9 @@
         <span>NoLineLimit</span>
       </a>
       <nav class="nav-links">
+        <a href="#what" data-i18n="navWhat">What it does</a>
         <a href="#features" data-i18n="navFeatures">Features</a>
-        <a href="#tools" data-i18n="navTools">Tools</a>
-        <a href="#faq" data-i18n="navFaq">FAQ</a>
+        <a href="#showcase" data-i18n="navShowcase">Preview</a>
         <a href="#download" data-i18n="navDownload">Download</a>
       </nav>
       <div class="nav-actions">
@@ -420,134 +385,202 @@
         <span class="pill-dot"></span>
         <span data-i18n="heroPill">Open Source · MIT · Rust + CDP</span>
       </div>
-      <h1 data-i18n="heroTitle">Draw Without Limits on TradingView</h1>
+      <h1 data-i18n="heroTitle">Unlimited Drawings &amp; Ad-Free TradingView</h1>
       <p class="hero-sub" data-i18n="heroSub">
-        Local client-side &lt;canvas&gt; overlay for TradingView Desktop &amp; Web. Keep unlimited drawings on your own hard drive instead of someone else's cloud.
+        Local client-side &lt;canvas&gt; overlay for TradingView Desktop &amp; Web. Bypass the 30-drawing cap, block ads &amp; upgrade popups, and save everything locally.
       </p>
       <div class="hero-cta">
         <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="ctaDownload">Download Latest Release</a>
         <a href="https://github.com/KuroHere/NoLineLimit" target="_blank" rel="noopener" class="btn btn-glass" data-i18n="ctaGithub">View on GitHub</a>
       </div>
+    </section>
 
-      <div class="showcase glass">
-        <div class="showcase-bar">
-          <div class="showcase-dots">
-            <span class="dot"></span>
-            <span class="dot"></span>
-            <span class="dot"></span>
-            <span style="margin-left: 8px;">BTCUSDT · 1H · Local Canvas Overlay</span>
-          </div>
-          <span class="showcase-badge" data-i18n="showcaseBadge">42 / ∞ drawings · tv-drawings.json</span>
+    <section id="what">
+      <h2 class="section-title" data-i18n="whatTitle">What it does</h2>
+      <div class="compact-grid">
+        <div class="compact-card glass">
+          <div class="compact-icon">∞</div>
+          <span data-i18n="w1">Bypass 30-drawing limit on Free plan</span>
         </div>
-        <div class="chart-wrap">
-          <canvas id="demoChart"></canvas>
-          <div class="chart-overlay-info">
-            <span class="chart-chip">CDP :9222</span>
-            <span class="chart-chip" data-i18n="chipMagnet">Magnet: Strong</span>
-            <span class="chart-chip" data-i18n="chipSync">Live Chart Sync</span>
-          </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">🛡️</div>
+          <span data-i18n="w2">Block TradingView ads &amp; upgrade popups</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">💾</div>
+          <span data-i18n="w3">Save unlimited drawings in local JSON</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">⌘</div>
+          <span data-i18n="w4">Sync native toolbar &amp; Alt+T/H/F shortcuts</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">🧲</div>
+          <span data-i18n="w5">Weak/Strong Magnet &amp; Shift angle snap</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">🖥️</div>
+          <span data-i18n="w6">Works on TradingView Desktop &amp; Web</span>
         </div>
       </div>
     </section>
 
     <section id="features">
-      <div class="section-head">
-        <h2 data-i18n="featTitle">Why NoLineLimit?</h2>
-        <p data-i18n="featSub">Built to feel native inside TradingView while keeping every line local.</p>
-      </div>
-      <div class="bento-4">
-        <div class="card glass">
-          <span class="card-tag">01</span>
-          <h3 data-i18n="f1Title">Native Toolbar Sync</h3>
-          <p data-i18n="f1Desc">Use TradingView's left bar, favorites bar, and shortcuts like Alt+T, Alt+H, Alt+F.</p>
+      <h2 class="section-title" data-i18n="featTitle">Features</h2>
+      <div class="compact-grid">
+        <div class="compact-card glass">
+          <div class="compact-icon">📐</div>
+          <span data-i18n="f1">Lines, Channels, Pitchforks &amp; Regression</span>
         </div>
-        <div class="card glass">
-          <span class="card-tag">02</span>
-          <h3 data-i18n="f2Title">Unlimited Local JSON</h3>
-          <p data-i18n="f2Desc">Save unlimited drawings per ticker in tv-drawings.json &amp; localStorage.</p>
+        <div class="compact-card glass">
+          <div class="compact-icon">🌀</div>
+          <span data-i18n="f2">Fib, Gann Box/Square &amp; Time Cycles</span>
         </div>
-        <div class="card glass">
-          <span class="card-tag">03</span>
-          <h3 data-i18n="f3Title">Precision Snapping</h3>
-          <p data-i18n="f3Desc">Weak/Strong Magnet, Shift angle lock, 1-candle snap, and inline text editing.</p>
+        <div class="compact-card glass">
+          <div class="compact-icon">〰️</div>
+          <span data-i18n="f3">Harmonic XABCD &amp; Elliott Wave tools</span>
         </div>
-        <div class="card glass">
-          <span class="card-tag">04</span>
-          <h3 data-i18n="f4Title">Live Chart Sync</h3>
-          <p data-i18n="f4Desc">Tracks price scale &amp; time axis smoothly across zoom, pan, and timeframe changes.</p>
+        <div class="compact-card glass">
+          <div class="compact-icon">📊</div>
+          <span data-i18n="f4">Long/Short R:R, VWAP &amp; Volume Profile</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">☁️</div>
+          <span data-i18n="f5">Auto-sync saved TradingView templates</span>
+        </div>
+        <div class="compact-card glass">
+          <div class="compact-icon">🔄</div>
+          <span data-i18n="f6">System tray mode &amp; GitHub auto-updater</span>
         </div>
       </div>
     </section>
 
-    <section id="tools">
-      <div class="bento-2">
-        <div class="card glass">
-          <span class="card-tag" data-i18n="suiteTag">Drawing Suite</span>
-          <h3 data-i18n="suiteTitle">Complete TradingView Toolset</h3>
-          <ul class="list">
-            <li data-i18n="s1">Lines, Channels &amp; Pitchforks (Trend, Ray, Parallel, Linear Regression, Schiff)</li>
-            <li data-i18n="s2">Fib, Gann &amp; Cycles (Retracements, Extensions, Fans, Gann Box/Square)</li>
-            <li data-i18n="s3">Shapes, Harmonic &amp; Elliott Waves (XABCD, Cypher, Head &amp; Shoulders)</li>
-            <li data-i18n="s4">Trading &amp; Volume (Long/Short R:R, Anchored VWAP, Fixed Range Volume Profile)</li>
-          </ul>
+    <section id="showcase">
+      <div class="showcase-grid">
+        <div class="shot-item">
+          <div class="shot-card glass">
+            <div class="mock-top">
+              <span>Overlay Canvas · BTCUSDT</span>
+              <span class="mock-badge badge-green">42 / ∞ local</span>
+            </div>
+            <div class="chart-mini"><canvas id="miniChart"></canvas></div>
+          </div>
+          <p class="shot-caption" data-i18n="sc1">Unlimited local drawings on canvas</p>
         </div>
-        <div class="card glass">
-          <span class="card-tag" data-i18n="safeTag">Privacy &amp; Safety</span>
-          <h3 data-i18n="safeTitle">100% Local. Zero Account Risk.</h3>
-          <ul class="list">
-            <li data-i18n="p1">Connects locally via Chrome DevTools Protocol (port 9222)</li>
-            <li data-i18n="p2">Never reads or transmits your TradingView credentials</li>
-            <li data-i18n="p3">Syncs your saved TradingView drawing templates automatically</li>
-            <li data-i18n="p4">Background system tray mode with optional OS autostart &amp; auto-updater</li>
-          </ul>
+
+        <div class="shot-item">
+          <div class="shot-card glass">
+            <div class="mock-top">
+              <span>Popup &amp; Ad Blocker</span>
+              <span class="mock-badge badge-red" data-i18n="sc2Badge">Blocked</span>
+            </div>
+            <div class="mock-rows">
+              <div class="mock-row">
+                <strong>"30 drawings limit reached"</strong>
+                <span>HIDDEN</span>
+              </div>
+              <div class="mock-row">
+                <strong>Upgrade / Trial Banner</strong>
+                <span>REMOVED</span>
+              </div>
+              <div class="mock-row">
+                <strong>Bottom Chart Ad Overlay</strong>
+                <span>BLOCKED</span>
+              </div>
+            </div>
+          </div>
+          <p class="shot-caption" data-i18n="sc2">Blocks ads &amp; upgrade popups automatically</p>
+        </div>
+
+        <div class="shot-item">
+          <div class="shot-card glass">
+            <div class="mock-top">
+              <span>tv-drawings.json</span>
+              <span class="mock-badge badge-blue">Local Disk</span>
+            </div>
+            <div class="mock-rows">
+              <div class="mock-row">
+                <strong>BTCUSDT</strong>
+                <span>42 drawings</span>
+              </div>
+              <div class="mock-row">
+                <strong>XAUUSD</strong>
+                <span>28 drawings</span>
+              </div>
+              <div class="mock-row">
+                <strong>NVDA</strong>
+                <span>19 drawings</span>
+              </div>
+            </div>
+          </div>
+          <p class="shot-caption" data-i18n="sc3">Saved per ticker on your hard drive</p>
+        </div>
+
+        <div class="shot-item">
+          <div class="shot-card glass">
+            <div class="mock-top">
+              <span>NoLineLimit Launcher</span>
+              <span class="mock-badge badge-green">CDP :9222</span>
+            </div>
+            <div class="mock-rows">
+              <div class="mock-row">
+                <strong data-i18n="sc4r1">TradingView Desktop</strong>
+                <span>Connected</span>
+              </div>
+              <div class="mock-row">
+                <strong data-i18n="sc4r2">System Tray &amp; Autostart</strong>
+                <span>Active</span>
+              </div>
+              <div class="mock-row">
+                <strong data-i18n="sc4r3">Template Sync</strong>
+                <span>Synced</span>
+              </div>
+            </div>
+          </div>
+          <p class="shot-caption" data-i18n="sc4">Lightweight tray app with live CDP sync</p>
         </div>
       </div>
     </section>
 
     <section id="faq">
-      <div class="section-head">
-        <h2 data-i18n="faqTitle">FAQ</h2>
-      </div>
+      <h2 class="section-title" data-i18n="faqTitle">FAQ</h2>
       <div class="faq-list">
         <details class="faq-item glass">
-          <summary data-i18n="q1">Does it work on TradingView Free plan?</summary>
-          <p data-i18n="a1">Yes. All drawings are rendered on a local &lt;canvas&gt; overlay and saved to your own hard drive, bypassing the 30-drawing cloud cap.</p>
+          <summary data-i18n="q1">Does it block TradingView ads and upgrade popups?</summary>
+          <p data-i18n="a1">Yes. NoLineLimit automatically hides upgrade modals, the 30-drawing limit prompt, and chart ad banners.</p>
         </details>
         <details class="faq-item glass">
           <summary data-i18n="q2">Windows says "Windows protected your PC"?</summary>
-          <p data-i18n="a2">The binary isn't signed with a paid certificate yet. Click More info → Run anyway, or build directly from source using Rust.</p>
+          <p data-i18n="a2">The binary isn't signed with a paid certificate yet. Click More info → Run anyway, or build from source with Rust.</p>
         </details>
         <details class="faq-item glass">
           <summary data-i18n="q3">Where are my drawings stored?</summary>
-          <p data-i18n="a3">Drawings are saved locally per ticker in tv-drawings.json and localStorage, never uploaded to any third-party server.</p>
+          <p data-i18n="a3">All drawings are saved locally per ticker in tv-drawings.json and localStorage, never uploaded to any cloud.</p>
         </details>
       </div>
     </section>
 
     <section id="download">
-      <div class="card glass" style="padding: 28px;">
-        <div class="section-head" style="margin-bottom: 18px;">
-          <h2 data-i18n="dlTitle">Download &amp; Run</h2>
-          <p data-i18n="dlSub">Prebuilt binaries for Windows, macOS, and Linux — or build from source.</p>
-        </div>
+      <div class="dl-card glass">
+        <h2 class="section-title" style="margin-bottom: 16px;" data-i18n="dlTitle">Download &amp; Run</h2>
         <div class="bento-3">
-          <div class="card glass" style="padding: 18px;">
+          <div class="glass" style="padding: 16px; border-radius: 12px;">
             <h4>Windows</h4>
-            <p style="margin: 6px 0 12px;"><code>NoLineLimit.exe</code></p>
+            <p style="margin: 6px 0 10px;"><code>NoLineLimit.exe</code></p>
             <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" style="color: #8ab4ff; font-weight: 600; font-size: 0.88rem;" data-i18n="dlBtn">Download →</a>
           </div>
-          <div class="card glass" style="padding: 18px;">
+          <div class="glass" style="padding: 16px; border-radius: 12px;">
             <h4>macOS</h4>
-            <p style="margin: 6px 0 12px;"><code>arm64</code> / <code>x86_64</code></p>
+            <p style="margin: 6px 0 10px;"><code>arm64</code> / <code>x86_64</code></p>
             <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" style="color: #8ab4ff; font-weight: 600; font-size: 0.88rem;" data-i18n="dlBtn">Download →</a>
           </div>
-          <div class="card glass" style="padding: 18px;">
+          <div class="glass" style="padding: 16px; border-radius: 12px;">
             <h4>Linux</h4>
-            <p style="margin: 6px 0 12px;"><code>NoLineLimit-linux-x86_64</code></p>
+            <p style="margin: 6px 0 10px;"><code>NoLineLimit-linux-x86_64</code></p>
             <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" style="color: #8ab4ff; font-weight: 600; font-size: 0.88rem;" data-i18n="dlBtn">Download →</a>
           </div>
         </div>
-        <p style="color: var(--muted); font-size: 0.88rem; margin-top: 18px;" data-i18n="dlSource">Or build from source with Rust:</p>
+        <p style="color: var(--muted); font-size: 0.88rem; margin-top: 16px;" data-i18n="dlSource">Or build from source with Rust:</p>
         <div class="code-block">cargo run --release</div>
       </div>
     </section>
@@ -563,99 +596,91 @@
   <script>
     const i18n = {
       en: {
+        navWhat: "What it does",
         navFeatures: "Features",
-        navTools: "Tools",
-        navFaq: "FAQ",
+        navShowcase: "Preview",
         navDownload: "Download",
         navCta: "Download",
         heroPill: "Open Source · MIT · Rust + CDP",
-        heroTitle: "Draw Without Limits on TradingView",
-        heroSub: "Local client-side <canvas> overlay for TradingView Desktop & Web. Keep unlimited drawings on your own hard drive instead of someone else's cloud.",
+        heroTitle: "Unlimited Drawings & Ad-Free TradingView",
+        heroSub: "Local client-side <canvas> overlay for TradingView Desktop & Web. Bypass the 30-drawing cap, block ads & upgrade popups, and save everything locally.",
         ctaDownload: "Download Latest Release",
         ctaGithub: "View on GitHub",
-        showcaseBadge: "42 / ∞ drawings · tv-drawings.json",
-        chipMagnet: "Magnet: Strong",
-        chipSync: "Live Chart Sync",
-        featTitle: "Why NoLineLimit?",
-        featSub: "Built to feel native inside TradingView while keeping every line local.",
-        f1Title: "Native Toolbar Sync",
-        f1Desc: "Use TradingView's left bar, favorites bar, and shortcuts like Alt+T, Alt+H, Alt+F.",
-        f2Title: "Unlimited Local JSON",
-        f2Desc: "Save unlimited drawings per ticker in tv-drawings.json & localStorage.",
-        f3Title: "Precision Snapping",
-        f3Desc: "Weak/Strong Magnet, Shift angle lock, 1-candle snap, and inline text editing.",
-        f4Title: "Live Chart Sync",
-        f4Desc: "Tracks price scale & time axis smoothly across zoom, pan, and timeframe changes.",
-        suiteTag: "Drawing Suite",
-        suiteTitle: "Complete TradingView Toolset",
-        s1: "Lines, Channels & Pitchforks (Trend, Ray, Parallel, Linear Regression, Schiff)",
-        s2: "Fib, Gann & Cycles (Retracements, Extensions, Fans, Gann Box/Square)",
-        s3: "Shapes, Harmonic & Elliott Waves (XABCD, Cypher, Head & Shoulders)",
-        s4: "Trading & Volume (Long/Short R:R, Anchored VWAP, Fixed Range Volume Profile)",
-        safeTag: "Privacy & Safety",
-        safeTitle: "100% Local. Zero Account Risk.",
-        p1: "Connects locally via Chrome DevTools Protocol (port 9222)",
-        p2: "Never reads or transmits your TradingView credentials",
-        p3: "Syncs your saved TradingView drawing templates automatically",
-        p4: "Background system tray mode with optional OS autostart & auto-updater",
+        whatTitle: "What it does",
+        w1: "Bypass 30-drawing limit on Free plan",
+        w2: "Block TradingView ads & upgrade popups",
+        w3: "Save unlimited drawings in local JSON",
+        w4: "Sync native toolbar & Alt+T/H/F shortcuts",
+        w5: "Weak/Strong Magnet & Shift angle snap",
+        w6: "Works on TradingView Desktop & Web",
+        featTitle: "Features",
+        f1: "Lines, Channels, Pitchforks & Regression",
+        f2: "Fib, Gann Box/Square & Time Cycles",
+        f3: "Harmonic XABCD & Elliott Wave tools",
+        f4: "Long/Short R:R, VWAP & Volume Profile",
+        f5: "Auto-sync saved TradingView templates",
+        f6: "System tray mode & GitHub auto-updater",
+        sc1: "Unlimited local drawings on canvas",
+        sc2Badge: "Blocked",
+        sc2: "Blocks ads & upgrade popups automatically",
+        sc3: "Saved per ticker on your hard drive",
+        sc4r1: "TradingView Desktop",
+        sc4r2: "System Tray & Autostart",
+        sc4r3: "Template Sync",
+        sc4: "Lightweight tray app with live CDP sync",
         faqTitle: "FAQ",
-        q1: "Does it work on TradingView Free plan?",
-        a1: "Yes. All drawings are rendered on a local <canvas> overlay and saved to your own hard drive, bypassing the 30-drawing cloud cap.",
+        q1: "Does it block TradingView ads and upgrade popups?",
+        a1: "Yes. NoLineLimit automatically hides upgrade modals, the 30-drawing limit prompt, and chart ad banners.",
         q2: "Windows says \"Windows protected your PC\"?",
-        a2: "The binary isn't signed with a paid certificate yet. Click More info → Run anyway, or build directly from source using Rust.",
+        a2: "The binary isn't signed with a paid certificate yet. Click More info → Run anyway, or build from source with Rust.",
         q3: "Where are my drawings stored?",
-        a3: "Drawings are saved locally per ticker in tv-drawings.json and localStorage, never uploaded to any third-party server.",
+        a3: "All drawings are saved locally per ticker in tv-drawings.json and localStorage, never uploaded to any cloud.",
         dlTitle: "Download & Run",
-        dlSub: "Prebuilt binaries for Windows, macOS, and Linux — or build from source.",
         dlBtn: "Download →",
         dlSource: "Or build from source with Rust:",
         footerDisclaimer: "Unofficial local client-side canvas overlay tool, not affiliated with TradingView."
       },
       vi: {
+        navWhat: "Làm được gì",
         navFeatures: "Tính năng",
-        navTools: "Công cụ",
-        navFaq: "FAQ",
+        navShowcase: "Xem trước",
         navDownload: "Tải về",
         navCta: "Tải về",
         heroPill: "Mã nguồn mở · MIT · Rust + CDP",
-        heroTitle: "Vẽ Không Giới Hạn Trên TradingView",
-        heroSub: "Lớp phủ <canvas> chạy cục bộ cho TradingView Desktop & Web. Lưu không giới hạn hình vẽ trên ổ cứng của bạn thay vì cloud.",
+        heroTitle: "Vẽ Không Giới Hạn & Chặn Quảng Cáo TradingView",
+        heroSub: "Lớp phủ <canvas> cục bộ cho TradingView Desktop & Web. Vượt giới hạn 30 hình vẽ, chặn quảng cáo & popup nâng cấp, lưu toàn bộ trên ổ cứng.",
         ctaDownload: "Tải bản mới nhất",
         ctaGithub: "Xem trên GitHub",
-        showcaseBadge: "42 / ∞ hình vẽ · tv-drawings.json",
-        chipMagnet: "Magnet: Mạnh",
-        chipSync: "Đồng bộ biểu đồ",
-        featTitle: "Tại sao chọn NoLineLimit?",
-        featSub: "Trải nghiệm như gốc ngay trong TradingView, mọi đường vẽ đều lưu cục bộ.",
-        f1Title: "Đồng bộ Toolbar gốc",
-        f1Desc: "Chọn công cụ từ thanh trái, thanh yêu thích và phím tắt Alt+T, Alt+H, Alt+F.",
-        f2Title: "Lưu JSON không giới hạn",
-        f2Desc: "Lưu vô hạn hình vẽ theo từng mã vào tv-drawings.json & localStorage.",
-        f3Title: "Bắt điểm chính xác",
-        f3Desc: "Hỗ trợ Weak/Strong Magnet, giữ Shift khóa góc, bắt 1 nến và sửa chữ trực tiếp.",
-        f4Title: "Đồng bộ theo thời gian thực",
-        f4Desc: "Bám sát thang giá và trục thời gian khi zoom, kéo biểu đồ hoặc đổi khung.",
-        suiteTag: "Bộ công cụ",
-        suiteTitle: "Đầy đủ công cụ vẽ TradingView",
-        s1: "Đường, Kênh giá & Pitchfork (Trend, Ray, Parallel, Linear Regression, Schiff)",
-        s2: "Fibonacci, Gann & Chu kỳ (Retracement, Extension, Fan, Gann Box/Square)",
-        s3: "Hình học, Harmonic & Sóng Elliott (XABCD, Cypher, Vai-Đầu-Vai)",
-        s4: "Giao dịch & Volume (Long/Short R:R, Anchored VWAP, Fixed Range Volume Profile)",
-        safeTag: "An toàn & Riêng tư",
-        safeTitle: "100% Cục bộ. Không rủi ro tài khoản.",
-        p1: "Kết nối cục bộ qua Chrome DevTools Protocol (cổng 9222)",
-        p2: "Không đọc hay gửi thông tin đăng nhập TradingView của bạn",
-        p3: "Tự động đồng bộ các template hình vẽ đã lưu trên TradingView",
-        p4: "Chạy nền khay hệ thống, hỗ trợ khởi động cùng máy & tự cập nhật",
+        whatTitle: "Làm được gì",
+        w1: "Vượt giới hạn 30 hình vẽ trên bản Free",
+        w2: "Chặn quảng cáo & popup nâng cấp TradingView",
+        w3: "Lưu không giới hạn hình vẽ vào JSON cục bộ",
+        w4: "Đồng bộ thanh công cụ & phím tắt Alt+T/H/F",
+        w5: "Bắt điểm Magnet & giữ Shift khóa góc",
+        w6: "Chạy trên cả TradingView Desktop & Web",
+        featTitle: "Các tính năng",
+        f1: "Đường, Kênh giá, Pitchfork & Regression",
+        f2: "Fibonacci, Gann Box/Square & Chu kỳ",
+        f3: "Mô hình Harmonic XABCD & Sóng Elliott",
+        f4: "Long/Short R:R, VWAP & Volume Profile",
+        f5: "Tự động đồng bộ template đã lưu",
+        f6: "Chạy nền System Tray & tự cập nhật",
+        sc1: "Vẽ không giới hạn trên lớp canvas cục bộ",
+        sc2Badge: "Đã chặn",
+        sc2: "Tự động chặn quảng cáo & popup nâng cấp",
+        sc3: "Lưu theo từng mã ngay trên ổ cứng",
+        sc4r1: "TradingView Desktop",
+        sc4r2: "System Tray & Khởi động cùng máy",
+        sc4r3: "Đồng bộ Template",
+        sc4: "App khay hệ thống nhẹ, đồng bộ CDP tức thì",
         faqTitle: "Câu hỏi thường gặp",
-        q1: "Có dùng được cho tài khoản TradingView Free không?",
-        a1: "Có. Mọi hình vẽ được render trên lớp <canvas> cục bộ và lưu trên ổ cứng của bạn, vượt qua giới hạn 30 hình vẽ.",
+        q1: "Có chặn được quảng cáo và popup nâng cấp TradingView không?",
+        a1: "Có. NoLineLimit tự động ẩn các popup mời nâng cấp, thông báo giới hạn 30 hình vẽ và banner quảng cáo trên biểu đồ.",
         q2: "Windows báo \"Windows protected your PC\"?",
-        a2: "File chạy chưa được ký chứng chỉ trả phí. Bạn bấm More info → Run anyway, hoặc tự build từ mã nguồn bằng Rust.",
+        a2: "File chạy chưa được ký chứng chỉ trả phí. Bấm More info → Run anyway, hoặc tự build từ mã nguồn bằng Rust.",
         q3: "Hình vẽ được lưu ở đâu?",
-        a3: "Hình vẽ được lưu cục bộ theo từng mã trong tv-drawings.json và localStorage, không tải lên máy chủ bên thứ ba.",
+        a3: "Toàn bộ hình vẽ được lưu cục bộ theo từng mã trong tv-drawings.json và localStorage, không gửi lên cloud.",
         dlTitle: "Tải Về & Cài Đặt",
-        dlSub: "Tải file chạy sẵn cho Windows, macOS, Linux — hoặc build từ mã nguồn.",
         dlBtn: "Tải xuống →",
         dlSource: "Hoặc build từ mã nguồn bằng Rust:",
         footerDisclaimer: "Công cụ lớp phủ canvas cục bộ không chính thức, không liên kết với TradingView."
@@ -681,8 +706,8 @@
       applyLang(currentLang === "en" ? "vi" : "en");
     });
 
-    function drawDemoChart() {
-      const canvas = document.getElementById("demoChart");
+    function drawMiniChart() {
+      const canvas = document.getElementById("miniChart");
       const rect = canvas.parentElement.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       canvas.width = rect.width * dpr;
@@ -694,32 +719,15 @@
       const h = rect.height;
       ctx.clearRect(0, 0, w, h);
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
-      ctx.lineWidth = 1;
-      for (let x = 0; x < w; x += 64) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-      }
-      for (let y = 0; y < h; y += 50) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
-
       const candles = [
-        [210, 195, 220, 190], [195, 202, 208, 188], [202, 180, 205, 175],
-        [180, 188, 194, 176], [188, 165, 190, 160], [165, 172, 178, 158],
-        [172, 148, 174, 142], [148, 155, 162, 144], [155, 132, 158, 128],
-        [132, 140, 146, 126], [140, 118, 142, 112], [118, 125, 132, 114],
-        [125, 102, 128, 96], [102, 112, 118, 98], [112, 92, 115, 86],
-        [92, 98, 106, 84], [98, 80, 102, 74], [80, 88, 94, 76]
+        [130, 120, 136, 114], [120, 126, 130, 112], [126, 108, 128, 102],
+        [108, 114, 118, 104], [114, 96, 116, 90], [96, 102, 106, 92],
+        [102, 82, 105, 78], [82, 88, 92, 76], [88, 68, 90, 62],
+        [68, 74, 78, 60], [74, 52, 76, 46], [52, 58, 64, 48]
       ];
-      const step = (w - 80) / candles.length;
+      const step = (w - 40) / candles.length;
       candles.forEach((c, i) => {
-        const x = 40 + i * step + step * 0.5;
+        const x = 20 + i * step + step * 0.5;
         const up = c[1] < c[0];
         ctx.strokeStyle = up ? "#089981" : "#f23645";
         ctx.fillStyle = up ? "#089981" : "#f23645";
@@ -727,45 +735,19 @@
         ctx.moveTo(x, c[2]);
         ctx.lineTo(x, c[3]);
         ctx.stroke();
-        const top = Math.min(c[0], c[1]);
-        const bodyH = Math.max(4, Math.abs(c[1] - c[0]));
-        ctx.fillRect(x - 4, top, 8, bodyH);
+        ctx.fillRect(x - 3.5, Math.min(c[0], c[1]), 7, Math.max(4, Math.abs(c[1] - c[0])));
       });
 
       ctx.strokeStyle = "#2962ff";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(50, 224);
-      ctx.lineTo(w - 50, 82);
+      ctx.moveTo(24, 138);
+      ctx.lineTo(w - 24, 44);
       ctx.stroke();
-
-      ctx.strokeStyle = "rgba(41, 98, 255, 0.45)";
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(50, 172);
-      ctx.lineTo(w - 50, 30);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = "rgba(8, 153, 129, 0.14)";
-      ctx.fillRect(w * 0.62, 68, w * 0.24, 52);
-      ctx.strokeStyle = "#089981";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(w * 0.62, 68, w * 0.24, 52);
-
-      [[50, 224], [w - 50, 82]].forEach(([px, py]) => {
-        ctx.fillStyle = "#070a10";
-        ctx.strokeStyle = "#2962ff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
     }
 
-    window.addEventListener("resize", drawDemoChart);
-    drawDemoChart();
+    window.addEventListener("resize", drawMiniChart);
+    drawMiniChart();
   </script>
 </body>
 </html>
