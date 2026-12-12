@@ -169,6 +169,59 @@ async fn fetch_workflow_build_status(client: &reqwest::Client) -> (String, Optio
     (release_sha, building_sha)
 }
 
+fn notify_update_available(tag: &str, vi: bool) {
+    let title = crate::i18n::tr(
+        vi,
+        "NoLineLimit Update Available",
+        "NoLineLimit có bản cập nhật mới",
+    );
+    let body = if vi {
+        format!("Phiên bản {tag} đã sẵn sàng. Mở NoLineLimit để cập nhật.")
+    } else {
+        format!("New version {tag} is available. Open NoLineLimit to update.")
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let safe_title = title.replace('\'', "''");
+        let safe_body = body.replace('\'', "''");
+        let exe_path = std::env::current_exe()
+            .map(|p| p.to_string_lossy().replace('\'', "''"))
+            .unwrap_or_default();
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
+            $n = New-Object System.Windows.Forms.NotifyIcon; \
+            $p = '{exe_path}'; \
+            if ($p -and (Test-Path $p)) {{ $n.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($p) }} else {{ $n.Icon = [System.Drawing.SystemIcons]::Information }}; \
+            $n.BalloonTipTitle = '{safe_title}'; \
+            $n.BalloonTipText = '{safe_body}'; \
+            $n.Text = 'NoLineLimit'; \
+            $n.Visible = $true; \
+            $n.ShowBalloonTip(6000); \
+            Start-Sleep -Seconds 7; \
+            $n.Dispose()"
+        );
+        let _ = hidden_cmd("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .spawn();
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let safe_title = title.replace('"', "\\\"");
+        let safe_body = body.replace('"', "\\\"");
+        let script = format!("display notification \"{safe_body}\" with title \"{safe_title}\"");
+        let _ = Command::new("osascript").args(["-e", &script]).spawn();
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = Command::new("notify-send")
+            .args(["--app-name=NoLineLimit", title, &body])
+            .spawn();
+    }
+}
+
 pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
     let saved_stamp = {
         let Ok(mut st) = shared.lock() else {
@@ -278,7 +331,16 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                         save_launcher_config(&st.config);
                     }
                     if info.update_available {
-                        st.push_log(format!("Update available: {}", info.tag_name));
+                        let ver_label = if info.is_push_update && !info.release_sha.is_empty() {
+                            format!("{} ({})", info.tag_name, info.release_sha)
+                        } else {
+                            info.tag_name.clone()
+                        };
+                        st.push_log(format!("Update available: {ver_label}"));
+                        if !manual {
+                            let vi = st.config.language == "vi";
+                            notify_update_available(&ver_label, vi);
+                        }
                     } else if manual {
                         st.push_log(format!("Up to date ({})", info.tag_name));
                     }
