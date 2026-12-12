@@ -976,29 +976,29 @@ footer p + p { margin-top: 6px; }
 .sandbox-sim-wrap {
   display: flex;
   justify-content: center;
-  margin: -14px auto 20px;
+  margin: -12px auto 16px;
 }
 
 .sandbox-sim-note {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 7px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.10);
-  border: 1px solid rgba(251, 191, 36, 0.32);
-  color: #fde68a;
-  font-size: 0.78rem;
-  font-weight: 500;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
   text-align: center;
 }
 
 .sim-note-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #fbbf24;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+  background: #f59e0b;
+  opacity: 0.85;
   flex-shrink: 0;
 }
 
