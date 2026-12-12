@@ -906,6 +906,12 @@ export default function App() {
               {t.sbTitleLead} <span className="accent">{t.sbTitleAccent}</span>
             </h2>
             <p className="section-sub">{t.sbSub}</p>
+            <div className="sandbox-sim-wrap">
+              <div className="sandbox-sim-note">
+                <span className="sim-note-dot" aria-hidden="true" />
+                <span>{t.sbSimTag}</span>
+              </div>
+            </div>
             <ShowcaseSandbox t={t} lang={lang} />
           </motion.section>
 
