@@ -185,29 +185,29 @@ header {
   position: relative;
   overflow: hidden;
   color: #fff;
-  border: 1px solid rgba(205, 190, 255, 0.42);
+  border: 1px solid rgba(212, 198, 255, 0.45);
   background:
-    radial-gradient(120% 180% at 15% 20%, rgba(186, 162, 255, 0.55), transparent 52%),
-    radial-gradient(120% 180% at 85% 80%, rgba(92, 54, 232, 0.85), transparent 55%),
-    linear-gradient(120deg, #623dff, #8e6eff, #5331d9, #9f84ff, #623dff);
-  background-size: 240% 240%;
-  animation: liquidFlow 5.5s ease-in-out infinite;
+    radial-gradient(65% 130% at 22% 28%, rgba(210, 192, 255, 0.65), transparent 58%),
+    radial-gradient(70% 140% at 78% 72%, rgba(92, 56, 235, 0.9), transparent 60%),
+    radial-gradient(50% 100% at 50% 50%, rgba(154, 122, 255, 0.8), transparent 65%),
+    linear-gradient(115deg, #5632e8, #8c6bff, #4e2bd6, #a389ff, #5632e8);
+  background-size: 260% 260%;
+  animation: liquidFlow 6s ease-in-out infinite;
+  box-shadow: 0 0 24px rgba(124, 92, 255, 0.35);
 }
 .btn-liquid::before {
   content: "";
   position: absolute;
-  inset: -40%;
-  background: conic-gradient(from 0deg at 50% 50%, transparent 0deg, rgba(255, 255, 255, 0.34) 55deg, transparent 120deg, rgba(196, 174, 255, 0.28) 220deg, transparent 300deg);
-  animation: liquidSpin 4.8s linear infinite;
+  inset: 0;
+  opacity: 0.24;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   pointer-events: none;
 }
 .btn-liquid > * { position: relative; z-index: 1; }
 @keyframes liquidFlow {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@keyframes liquidSpin {
-  to { transform: rotate(360deg); }
+  0%, 100% { background-position: 0% 45%; }
+  50% { background-position: 100% 55%; }
 }
 .btn-glass {
   background: rgba(255, 255, 255, 0.05);
@@ -425,7 +425,6 @@ footer p + p { margin-top: 6px; }
   height: 270px;
   display: flex;
   flex-direction: column;
-  transform: perspective(900px) rotateY(-6deg) rotateX(2deg);
 }
 .hero-float-panel {
   position: absolute;
