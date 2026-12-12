@@ -84,7 +84,7 @@ async fn fetch_recent_push_commits(client: &reqwest::Client) -> Vec<PushCommitIn
         return Vec::new();
     };
     if !resp.status().is_success() {
-        return Vec::new();
+        return fetch_recent_push_commits_atom(client).await;
     }
     let Ok(Value::Array(items)) = resp.json::<Value>().await else {
         return Vec::new();
@@ -111,6 +111,69 @@ async fn fetch_recent_push_commits(client: &reqwest::Client) -> Vec<PushCommitIn
             .chars()
             .take(10)
             .collect::<String>();
+        out.push(PushCommitInfo {
+            sha,
+            message: first_line,
+            date,
+        });
+        if out.len() >= 6 {
+            break;
+        }
+    }
+    out
+}
+
+fn extract_xml_tag<'a>(block: &'a str, tag: &str) -> &'a str {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let Some(start) = block.find(&open).map(|i| i + open.len()) else {
+        return "";
+    };
+    let Some(end) = block[start..].find(&close).map(|i| start + i) else {
+        return "";
+    };
+    block[start..end].trim()
+}
+
+async fn fetch_recent_push_commits_atom(client: &reqwest::Client) -> Vec<PushCommitInfo> {
+    let Ok(resp) = client
+        .get("https://github.com/KuroHere/NoLineLimit/commits/main.atom")
+        .header("User-Agent", "NoLineLimit")
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    if !resp.status().is_success() {
+        return Vec::new();
+    }
+    let Ok(xml) = resp.text().await else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut rest = xml.as_str();
+    while let Some(entry_start) = rest.find("<entry>") {
+        let after_start = &rest[entry_start + "<entry>".len()..];
+        let Some(entry_end) = after_start.find("</entry>") else {
+            break;
+        };
+        let entry = &after_start[..entry_end];
+        rest = &after_start[entry_end + "</entry>".len()..];
+
+        let id = extract_xml_tag(entry, "id");
+        let sha_full = id.rsplit('/').next().unwrap_or("");
+        let sha: String = sha_full.chars().take(7).collect();
+        let title = extract_xml_tag(entry, "title")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'");
+        let first_line = title.lines().next().unwrap_or("").trim().to_string();
+        if sha.is_empty() || first_line.is_empty() || first_line.starts_with("Merge ") {
+            continue;
+        }
+        let date: String = extract_xml_tag(entry, "updated").chars().take(10).collect();
         out.push(PushCommitInfo {
             sha,
             message: first_line,
@@ -325,7 +388,15 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
         if let Ok(mut st) = shared.lock() {
             st.update_checking = false;
             match res {
-                Ok(info) => {
+                Ok(mut info) => {
+                    if let Some(ref prev) = st.update_info {
+                        if info.body.is_empty() && info.tag_name == prev.tag_name && !prev.body.is_empty() {
+                            info.body = prev.body.clone();
+                        }
+                        if info.push_changes.is_empty() && !prev.push_changes.is_empty() {
+                            info.push_changes = prev.push_changes.clone();
+                        }
+                    }
                     if st.config.last_release_stamp.is_empty() && !info.asset_stamp.is_empty() {
                         st.config.last_release_stamp = info.asset_stamp.clone();
                         save_launcher_config(&st.config);
