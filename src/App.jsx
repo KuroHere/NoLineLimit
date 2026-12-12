@@ -687,6 +687,9 @@ export default function App() {
           >
             <div className="hero-left">
               <div className="pill">
+                <span className="pill-ring" aria-hidden="true">
+                  <span className="pill-flash" />
+                </span>
                 <span className="pill-dot" />
                 <span>{t.heroPill}</span>
               </div>

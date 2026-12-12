@@ -294,50 +294,57 @@ header {
   color: #fff;
   font-weight: 600;
   border: 1px solid rgba(212, 198, 255, 0.48);
-  background:
-    radial-gradient(65% 130% at 22% 28%, rgba(210, 192, 255, 0.62), transparent 58%),
-    radial-gradient(70% 140% at 78% 72%, rgba(92, 56, 235, 0.9), transparent 60%),
-    radial-gradient(50% 100% at 50% 50%, rgba(154, 122, 255, 0.82), transparent 65%),
-    linear-gradient(115deg, #5632e8, #8c6bff, #4e2bd6, #a389ff, #5632e8);
-  background-size: 260% 260%;
-  animation: liquidFlow 6s ease-in-out infinite;
-  box-shadow: 0 0 26px rgba(124, 92, 255, 0.38);
+  background: #5b37ea;
+  box-shadow: 0 0 24px rgba(124, 92, 255, 0.36);
+  isolation: isolate;
 }
 .btn-liquid::before {
   content: "";
   position: absolute;
-  inset: 0;
-  opacity: 0.24;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  top: 0;
+  left: -100%;
+  width: 220%;
+  height: 100%;
+  background: linear-gradient(
+    115deg,
+    #5632e8 0%,
+    #8c6bff 24%,
+    #4e2bd6 48%,
+    #a890ff 72%,
+    #5632e8 100%
+  );
+  animation: liquidSlide 5.5s ease-in-out infinite;
+  will-change: transform;
   pointer-events: none;
+  z-index: 0;
 }
 .btn-liquid::after {
   content: "";
   position: absolute;
   top: -50%;
-  left: -60%;
-  width: 45%;
+  left: 0;
+  width: 38%;
   height: 200%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
-  transform: rotate(24deg);
-  animation: btnSheen 4.8s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: sheenSlide 4.4s ease-in-out infinite;
+  will-change: transform, opacity;
   pointer-events: none;
+  z-index: 1;
 }
-.btn-liquid > * { position: relative; z-index: 1; }
+.btn-liquid > * { position: relative; z-index: 2; }
 .btn-liquid:hover {
-  box-shadow: 0 0 34px rgba(139, 99, 255, 0.56);
+  box-shadow: 0 0 32px rgba(139, 99, 255, 0.56);
 }
 
-@keyframes liquidFlow {
-  0%, 100% { background-position: 0% 45%; }
-  50% { background-position: 100% 55%; }
+@keyframes liquidSlide {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(42%, 0, 0); }
 }
 
-@keyframes btnSheen {
-  0%, 55% { left: -60%; opacity: 0; }
-  75% { opacity: 1; }
-  100% { left: 130%; opacity: 0; }
+@keyframes sheenSlide {
+  0%, 52% { transform: translate3d(-140%, 0, 0) rotate(24deg); opacity: 0; }
+  72% { opacity: 1; }
+  100% { transform: translate3d(340%, 0, 0) rotate(24deg); opacity: 0; }
 }
 
 .btn-glass {
@@ -380,19 +387,20 @@ header {
   isolation: isolate;
 }
 .pill::before,
-.pill::after {
-  content: "";
+.pill-ring {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   padding: 1px;
   pointer-events: none;
+  overflow: hidden;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
 .pill::before {
+  content: "";
   background: linear-gradient(
     90deg,
     rgba(16, 185, 129, 0.38) 0%,
@@ -400,38 +408,40 @@ header {
     rgba(255, 255, 255, 0.02) 100%
   );
 }
-.pill::after {
+.pill-flash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 100%;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    transparent 35%,
-    rgba(52, 211, 153, 0.72) 50%,
-    rgba(16, 185, 129, 0.25) 60%,
-    transparent 72%,
+    rgba(52, 211, 153, 0.85) 50%,
     transparent 100%
   );
-  background-size: 240% 100%;
-  animation: pillBorderFlash 4.6s ease-in-out infinite;
-  opacity: 0.85;
+  animation: pillFlashSlide 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
-@keyframes pillBorderFlash {
-  0% { background-position: 120% 0; opacity: 0; }
-  15% { opacity: 0.9; }
-  65% { opacity: 0.75; }
-  85%, 100% { background-position: -60% 0; opacity: 0; }
+@keyframes pillFlashSlide {
+  0% { transform: translate3d(-110%, 0, 0); opacity: 0; }
+  18% { opacity: 0.95; }
+  70% { opacity: 0.75; }
+  90%, 100% { transform: translate3d(260%, 0, 0); opacity: 0; }
 }
 .pill-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--green);
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
   animation: dotPulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 @keyframes dotPulse {
-  0%, 100% { box-shadow: 0 0 6px rgba(16, 185, 129, 0.55); transform: scale(1); }
-  50% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.95); transform: scale(1.14); }
+  0%, 100% { opacity: 0.82; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.18); }
 }
 
 .hero h1 {
@@ -961,12 +971,4 @@ footer p + p { margin-top: 6px; }
   .bento-2 { grid-template-columns: 1fr !important; }
   .community-banner { padding: 20px; }
   .community-left { flex-direction: column; align-items: flex-start; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
