@@ -561,6 +561,8 @@ footer p + p { margin-top: 6px; }
   height: auto;
   display: block;
   border-radius: 20px;
+  transform: perspective(1000px) rotateY(-8deg) rotateX(2deg);
+  mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 62%, transparent 100%);
   mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 62%, transparent 100%);
 }
