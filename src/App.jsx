@@ -134,6 +134,23 @@ function MiniChart() {
       ctx.moveTo(24, 138);
       ctx.lineTo(w - 24, 44);
       ctx.stroke();
+
+      ctx.strokeStyle = "rgba(124, 92, 255, 0.5)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(24, 102);
+      ctx.lineTo(w - 24, 16);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(124, 92, 255, 0.16)";
+      ctx.fillRect(w * 0.48, h * 0.48, w * 0.32, 18);
+      ctx.strokeStyle = "#7c5cff";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(w * 0.48, h * 0.48, w * 0.32, 18);
+
+      ctx.beginPath();
+      ctx.arc(w * 0.66, h * 0.48 + 9, 12, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     draw();
@@ -336,11 +353,26 @@ export default function App() {
 
           <div className="hero-visual">
             <div className="hero-chart-card glass">
-              <div className="mock-top">
-                <span>TradingView · BTCUSDT</span>
+              <div className="tv-topbar">
+                <div className="tv-ticker">
+                  <img src="app.ico" alt="" width="16" height="16" style={{ borderRadius: "4px" }} />
+                  <strong>MNQ!</strong>
+                </div>
+                <div className="tv-tfs">
+                  <span>1m</span><span>5m</span><span>15m</span><span className="active">1h</span><span>4h</span><span>D</span>
+                </div>
                 <span className="mock-badge badge-green">∞ Local</span>
               </div>
-              <div className="chart-mini"><MiniChart /></div>
+              <div className="tv-body">
+                <div className="tv-leftbar">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20 20 4"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 17h18M3 12h18M3 7h18"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/></svg>
+                </div>
+                <div className="chart-mini" style={{ marginTop: 0, flex: 1 }}><MiniChart /></div>
+              </div>
             </div>
             <div className="hero-float-panel">
               <div className="float-head">
