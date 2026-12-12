@@ -19,6 +19,7 @@
     const n = parseInt(s, 10) || 1;
     if (/^\d+$/.test(s)) return n * 60;
     if (s.endsWith("S")) return n;
+    if (s.endsWith("H")) return n * 3600;
     if (s.endsWith("D")) return n * 86400;
     if (s.endsWith("W")) return n * 604800;
     if (s.endsWith("M")) return n * 2592000;
@@ -73,21 +74,26 @@
 
   function xToTime(tv, x) {
     const fi = tv.ts.coordinateToFloatIndex(x);
+    const bars = tv.series.bars();
+    const firstIdx = bars.firstIndex();
+    const lastIdx = bars.lastIndex();
+    const firstT = timeAtIndex(tv, firstIdx);
+    const lastT = timeAtIndex(tv, lastIdx);
+    const sec = resolutionSeconds(tv.c.resolution());
+    if (lastT !== null && fi >= lastIdx) {
+      return lastT + (fi - lastIdx) * sec;
+    }
+    if (firstT !== null && fi <= firstIdx) {
+      return firstT + (fi - firstIdx) * sec;
+    }
     const idx = Math.floor(fi);
     const frac = fi - idx;
     const t0 = timeAtIndex(tv, idx);
     const t1 = timeAtIndex(tv, idx + 1);
     if (t0 !== null && t1 !== null) return t0 + frac * (t1 - t0);
-    const bars = tv.series.bars();
-    const lastIdx = bars.lastIndex();
-    const lastT = timeAtIndex(tv, lastIdx);
-    if (lastT !== null && fi > lastIdx) {
-      return lastT + (fi - lastIdx) * resolutionSeconds(tv.c.resolution());
-    }
-    const firstIdx = bars.firstIndex();
-    const firstT = timeAtIndex(tv, firstIdx);
-    if (firstT === null) return null;
-    return firstT + (fi - firstIdx) * resolutionSeconds(tv.c.resolution());
+    if (t0 !== null) return t0 + frac * sec;
+    if (firstT !== null) return firstT + (fi - firstIdx) * sec;
+    return null;
   }
 
   function timeToBarIndex(tv, t) {

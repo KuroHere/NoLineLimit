@@ -600,13 +600,29 @@
 
   function closePopover() {
     popover.style.display = "none";
+    popover.style.maxHeight = "";
+    popover.style.overflowY = "";
   }
 
   function positionPopover(anchorEl) {
     const r = anchorEl.getBoundingClientRect();
     popover.style.display = "block";
-    popover.style.left = `${Math.min(r.left, window.innerWidth - 230)}px`;
-    popover.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 200)}px`;
+    const pr = popover.getBoundingClientRect();
+    const pad = 8;
+    const w = pr.width || 220;
+    const h = pr.height || 180;
+    const left = Math.max(pad, Math.min(r.left, window.innerWidth - w - pad));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - pad) {
+      const aboveTop = r.top - h - 6;
+      if (aboveTop >= pad || r.top > window.innerHeight - r.bottom) {
+        top = Math.max(pad, aboveTop);
+      } else {
+        top = Math.max(pad, window.innerHeight - h - pad);
+      }
+    }
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
   }
 
   function hexToHsv(hex) {
@@ -825,7 +841,9 @@
       const tpls = loadTemplates();
       const toolTpls = tpls[tool] || {};
       popover.innerHTML = "";
-      popover.style.minWidth = "210px";
+      popover.style.maxHeight = "";
+      popover.style.overflowY = "";
+      popover.style.minWidth = "220px";
 
       if (mode === "save" || mode === "rename") {
         const box = document.createElement("div");
@@ -925,8 +943,11 @@
       const names = Object.keys(toolTpls).filter((n) => n !== "__default__");
       if (names.length) {
         const hr = document.createElement("div");
-        hr.style.cssText = "height:1px;background:#2e2e2e;margin:4px 0;";
+        hr.className = "tvd-tpl-divider";
         popover.appendChild(hr);
+        const tplList = document.createElement("div");
+        tplList.className = "tvd-tpl-list";
+        tplList.addEventListener("wheel", (ev) => ev.stopPropagation(), { passive: true });
         for (const name of names) {
           const item = document.createElement("div");
           item.className = "tvd-menu-item tvd-tpl-row";
@@ -972,8 +993,9 @@
             if (onApplied) onApplied();
             closePopover();
           };
-          popover.appendChild(item);
+          tplList.appendChild(item);
         }
+        popover.appendChild(tplList);
       }
       positionPopover(anchorEl);
     };

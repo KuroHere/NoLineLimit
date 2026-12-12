@@ -286,6 +286,32 @@
       width: 220px;
       max-width: 100%;
     }
+    .tvd-tpl-divider {
+      height: 1px;
+      background: var(--tvd-sep);
+      margin: 5px 0;
+    }
+    .tvd-tpl-list {
+      max-height: min(220px, 42vh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(134, 137, 147, 0.45) transparent;
+    }
+    .tvd-tpl-list::-webkit-scrollbar {
+      width: 5px;
+    }
+    .tvd-tpl-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .tvd-tpl-list::-webkit-scrollbar-thumb {
+      background: rgba(134, 137, 147, 0.45);
+      border-radius: 999px;
+    }
+    .tvd-tpl-list::-webkit-scrollbar-thumb:hover {
+      background: rgba(134, 137, 147, 0.75);
+    }
     .tvd-tpl-row {
       display: flex;
       align-items: center;
@@ -297,6 +323,7 @@
       align-items: center;
       gap: 2px;
       opacity: 0.7;
+      flex-shrink: 0;
     }
     .tvd-menu-item:hover .tvd-tpl-actions {
       opacity: 1;
@@ -307,7 +334,7 @@
       border: none;
       border-radius: 4px;
       background: transparent;
-      color: #868993;
+      color: var(--tvd-text-muted);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -316,8 +343,8 @@
       font-size: 11px;
     }
     .tvd-tpl-icon-btn:hover {
-      background: #363a45;
-      color: #f0f3fa;
+      background: var(--tvd-bg-menu-hover);
+      color: var(--tvd-text);
     }
     .tvd-tabs {
       display: flex;

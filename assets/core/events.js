@@ -1225,6 +1225,81 @@ window.addEventListener(
     true
   );
 
+  function refineHorizontalOffset(tctx, targetCanvas, dx, dy, dw, dh) {
+    if (!chartPane) return dx;
+    let cctx = null;
+    try { cctx = chartPane.getContext("2d"); } catch {}
+    if (!cctx || !chartPane.width || !chartPane.height) return dx;
+    const ratioX = dw / chartPane.width;
+    const ratioY = dh / chartPane.height;
+    if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return dx;
+    const pw = 48;
+    const ph = 48;
+    let bestSrc = null;
+    let bestScore = -1;
+    for (const fx of [0.35, 0.5, 0.65, 0.78]) {
+      for (const fy of [0.35, 0.5, 0.65]) {
+        const sx = Math.floor(chartPane.width * fx - pw / 2);
+        const sy = Math.floor(chartPane.height * fy - ph / 2);
+        if (sx < 0 || sy < 0 || sx + pw > chartPane.width || sy + ph > chartPane.height) continue;
+        try {
+          const data = cctx.getImageData(sx, sy, pw, ph).data;
+          let score = 0;
+          const r0 = data[0], g0 = data[1], b0 = data[2];
+          for (let i = 0; i < data.length; i += 16) {
+            score += Math.abs(data[i] - r0) + Math.abs(data[i + 1] - g0) + Math.abs(data[i + 2] - b0);
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestSrc = { sx, sy, data };
+          }
+        } catch {
+          return dx;
+        }
+      }
+    }
+    if (!bestSrc || bestScore < 400) return dx;
+    const estX = Math.round(dx + bestSrc.sx * ratioX);
+    const estY = Math.round(dy + bestSrc.sy * ratioY);
+    const searchX = 16;
+    const x0 = Math.max(0, estX - searchX);
+    const x1 = Math.min(targetCanvas.width - pw, estX + searchX);
+    if (x1 <= x0 || estY < 0 || estY + ph > targetCanvas.height) return dx;
+    let tData = null;
+    const tw = x1 - x0 + pw;
+    try {
+      tData = tctx.getImageData(x0, estY, tw, ph).data;
+    } catch {
+      return dx;
+    }
+    let bestSad = Infinity;
+    let bestOx = 0;
+    const sData = bestSrc.data;
+    for (let cx = x0; cx <= x1; cx++) {
+      let sad = 0;
+      const ox = cx - x0;
+      for (let py = 0; py < ph; py += 2) {
+        const sRow = py * pw;
+        const tRow = py * tw + ox;
+        for (let px = 0; px < pw; px += 2) {
+          const si = (sRow + px) * 4;
+          const ti = (tRow + px) * 4;
+          sad +=
+            Math.abs(sData[si] - tData[ti]) +
+            Math.abs(sData[si + 1] - tData[ti + 1]) +
+            Math.abs(sData[si + 2] - tData[ti + 2]);
+          if (sad >= bestSad) break;
+        }
+        if (sad >= bestSad) break;
+      }
+      if (sad < bestSad) {
+        bestSad = sad;
+        bestOx = cx - estX;
+      }
+    }
+    return dx + bestOx;
+  }
+
   function compositeOverlayOnto(targetCanvas) {
     if (!state.visible || state.drawingsHidden) return;
     if (!overlay || targetCanvas === overlay || targetCanvas.__nllComposited) return;
@@ -1234,34 +1309,57 @@ window.addEventListener(
     if (targetCanvas.width < chartRect.width * 0.8 || targetCanvas.height < chartRect.height * 0.8) return;
     const tctx = targetCanvas.getContext && targetCanvas.getContext("2d");
     if (!tctx) return;
-    const container =
-      document.querySelector(".layout__area--center") ||
-      document.querySelector(".chart-container") ||
-      overlay.parentElement;
-    const cRect = container ? container.getBoundingClientRect() : chartRect;
     const oRect = overlay.getBoundingClientRect();
-    if (!cRect.width || !oRect.width || !oRect.height) return;
-    const scale = targetCanvas.width / cRect.width;
-    const extraH = targetCanvas.height / scale - cRect.height;
+    if (!oRect.width || !oRect.height) return;
+    let leftAxisWidth = 0;
+    let topPaneTop = oRect.top;
+    let bottomPaneBottom = oRect.bottom;
+    for (const c of document.querySelectorAll("canvas")) {
+      if (c === overlay || c === axisOverlay) continue;
+      const cr = c.getBoundingClientRect();
+      if (!cr.width || !cr.height) continue;
+      if (
+        cr.width >= 24 &&
+        cr.width <= 180 &&
+        Math.abs(cr.top - oRect.top) <= 3 &&
+        Math.abs(cr.height - oRect.height) <= 3 &&
+        Math.abs(cr.right - oRect.left) <= 4
+      ) {
+        leftAxisWidth = cr.width;
+      }
+      if (Math.abs(cr.left - oRect.left) <= 2 && Math.abs(cr.width - oRect.width) <= 2) {
+        if (cr.top < topPaneTop) topPaneTop = cr.top;
+        if (cr.bottom > bottomPaneBottom) bottomPaneBottom = cr.bottom;
+      }
+    }
+    const rightAxisWidth = axisRect && axisRect.width ? axisRect.width : 0;
+    const contentWidth = leftAxisWidth + oRect.width + rightAxisWidth;
+    const contentHeight = Math.max(oRect.height, bottomPaneBottom - topPaneTop);
+    const dpr = window.devicePixelRatio || 1;
+    const rawScale = targetCanvas.width / contentWidth;
+    const scale = Math.abs(rawScale - dpr) < 0.05 ? dpr : (Math.abs(rawScale - 1) < 0.05 ? 1 : rawScale);
+    const extraH = targetCanvas.height / scale - contentHeight;
     let topOffsetPx = 0;
     if (extraH > 10) {
       topOffsetPx = Math.round((extraH >= 50 ? 27 : extraH * 0.4) * scale);
       try {
-        const scanX = Math.floor(targetCanvas.width * 0.5);
-        const maxScanY = Math.min(Math.ceil(80 * scale), targetCanvas.height - 1);
+        const scanX = Math.floor(targetCanvas.width * 0.85);
+        const startY = Math.max(2, Math.floor(14 * scale));
+        const maxScanY = Math.min(Math.ceil(70 * scale), targetCanvas.height - 1);
         const img = tctx.getImageData(scanX, 0, 1, maxScanY).data;
-        const r0 = img[0], g0 = img[1], b0 = img[2];
-        for (let py = 1; py < maxScanY; py++) {
+        const baseIdx = 2 * 4;
+        const r0 = img[baseIdx], g0 = img[baseIdx + 1], b0 = img[baseIdx + 2];
+        for (let py = startY; py < maxScanY; py++) {
           const idx = py * 4;
-          if (Math.abs(img[idx] - r0) + Math.abs(img[idx + 1] - g0) + Math.abs(img[idx + 2] - b0) > 6) {
+          if (Math.abs(img[idx] - r0) + Math.abs(img[idx + 1] - g0) + Math.abs(img[idx + 2] - b0) > 4) {
             topOffsetPx = py;
             break;
           }
         }
       } catch {}
     }
-    const dx = (oRect.left - cRect.left) * scale;
-    const dy = (oRect.top - cRect.top) * scale + topOffsetPx;
+    const dx = refineHorizontalOffset(tctx, targetCanvas, leftAxisWidth * scale, (oRect.top - topPaneTop) * scale + topOffsetPx, oRect.width * scale, oRect.height * scale);
+    const dy = (oRect.top - topPaneTop) * scale + topOffsetPx;
     const dw = oRect.width * scale;
     const dh = oRect.height * scale;
     try {
