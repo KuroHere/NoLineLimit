@@ -885,8 +885,8 @@ impl NoLineLimitApp {
                 ui.add_space(10.0);
 
                 egui::ScrollArea::vertical().max_height((win_h - 115.0).max(180.0)).auto_shrink([false, false]).show(ui, |ui| {
-                    let scroll_w = (ui.available_width() - 10.0).max(200.0);
-                    let card_inner_w = (scroll_w - 26.0).max(180.0);
+                    let scroll_w = ui.available_width().max(200.0);
+                    let card_inner_w = (scroll_w - 24.0).max(180.0);
                     ui.set_width(scroll_w);
                     ui.set_max_width(scroll_w);
                     if upd_checking {
