@@ -51,7 +51,7 @@ async fn fallback_web_release(client: &reqwest::Client) -> Result<(String, Strin
     let tag_name = latest
         .url()
         .path_segments()
-        .and_then(|s| s.last())
+        .and_then(|mut s| s.next_back())
         .filter(|s| !s.is_empty())
         .unwrap_or("v0.1.0")
         .to_string();
@@ -345,8 +345,8 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
             while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
                 std::io::Write::write_all(&mut file, &chunk).map_err(|e| e.to_string())?;
                 downloaded += chunk.len() as u64;
-                if total > 0 {
-                    let pct = (downloaded * 100 / total).min(100);
+                if let Some(pct) = (downloaded * 100).checked_div(total) {
+                    let pct = pct.min(100);
                     if pct != last_pct {
                         last_pct = pct;
                         if let Ok(mut st) = sh_inner.lock() {

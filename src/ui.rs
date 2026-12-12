@@ -1,5 +1,5 @@
 use crate::i18n::{tr, tray_labels};
-use crate::launcher::{is_tradingview_process_running, pick_tradingview_file, spawn_launch_tradingview};
+use crate::launcher::{is_tradingview_process_running, pick_tradingview_file, spawn_launch_tradingview, spawn_open_tradingview_web};
 use crate::state::{app_data_dir, open_data_folder, save_launcher_config, set_os_autostart, trim_working_set, LauncherConfig, LogEntry, LogLevel, ReleaseInfo, SharedState};
 #[cfg(target_os = "windows")]
 use crate::state::{focus_existing_window, hide_main_window, set_dark_titlebar};
@@ -12,6 +12,20 @@ struct TrayState {
     _tray: tray_icon::TrayIcon,
     show_item: tray_icon::menu::MenuItem,
     quit_item: tray_icon::menu::MenuItem,
+}
+
+struct UiSnapshot {
+    vi: bool,
+    cdp_ok: bool,
+    count: usize,
+    is_launching: bool,
+    upd_checking: bool,
+    upd_downloading: bool,
+    upd_progress: Option<f32>,
+    upd_info: Option<ReleaseInfo>,
+    upd_err: Option<String>,
+    cfg: LauncherConfig,
+    logs: Vec<LogEntry>,
 }
 
 pub struct NoLineLimitApp {
@@ -309,45 +323,42 @@ impl NoLineLimitApp {
     fn render_header(
         &mut self,
         ui: &mut egui::Ui,
-        vi: bool,
-        cdp_ok: bool,
-        count: usize,
-        upd_checking: bool,
-        upd_info: &Option<ReleaseInfo>,
+        snap: &UiSnapshot,
         cfg: &mut LauncherConfig,
         cfg_changed: &mut bool,
     ) {
+        let vi = snap.vi;
         ui.horizontal(|ui| {
             draw_app_logo(ui);
             ui.add_space(10.0);
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("NoLineLimit").size(19.0).strong().color(egui::Color32::from_rgb(241, 245, 249)));
+                    ui.label(egui::RichText::new("NoLineLimit").size(19.0).strong().color(theme::TEXT_PRIMARY));
                     ui.add_space(4.0);
-                    let has_upd = upd_info.as_ref().map_or(false, |u| u.update_available);
+                    let has_upd = snap.upd_info.as_ref().is_some_and(|u| u.update_available);
                     let ver_btn = egui::Button::new(
                         egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
                             .size(10.5)
-                            .color(if has_upd { egui::Color32::from_rgb(96, 165, 250) } else { egui::Color32::from_rgb(148, 163, 184) }),
+                            .color(if has_upd { theme::ACCENT_LIGHT } else { theme::TEXT_MUTED }),
                     )
                     .fill(egui::Color32::from_rgb(30, 36, 51))
                     .rounding(99.0);
                     if ui.add(ver_btn).on_hover_text(tr(vi, "View Changelog & Updates", "Xem Changelog & Cập nhật")).clicked() {
                         self.show_changelog = true;
-                        if upd_info.is_none() && !upd_checking {
+                        if snap.upd_info.is_none() && !snap.upd_checking {
                             spawn_check_updates(Arc::clone(&self.shared), true);
                         }
                     }
                     let cl_btn = egui::Button::new(
                         egui::RichText::new(tr(vi, "Changelog", "Nhật ký bản"))
                             .size(10.5)
-                            .color(egui::Color32::from_rgb(148, 163, 184)),
+                            .color(theme::TEXT_MUTED),
                     )
                     .fill(egui::Color32::from_rgb(24, 29, 42))
                     .rounding(99.0);
                     if ui.add(cl_btn).clicked() {
                         self.show_changelog = true;
-                        if upd_info.is_none() && !upd_checking {
+                        if snap.upd_info.is_none() && !snap.upd_checking {
                             spawn_check_updates(Arc::clone(&self.shared), true);
                         }
                     }
@@ -355,13 +366,13 @@ impl NoLineLimitApp {
                 ui.label(
                     egui::RichText::new(tr(vi, "Unlimited Drawing Overlay", "Công cụ vẽ không giới hạn"))
                         .size(11.5)
-                        .color(egui::Color32::from_rgb(148, 163, 184)),
+                        .color(theme::TEXT_MUTED),
                 );
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let lang_btn = egui::Button::new(egui::RichText::new(if vi { "VI" } else { "EN" }).size(11.5).strong())
-                    .fill(egui::Color32::from_rgb(27, 32, 44))
+                    .fill(theme::BG_ELEVATED)
                     .rounding(8.0)
                     .min_size(egui::vec2(32.0, 28.0));
                 if ui.add(lang_btn).clicked() {
@@ -369,12 +380,12 @@ impl NoLineLimitApp {
                     *cfg_changed = true;
                 }
 
-                let (status_txt, status_col) = if count > 0 {
-                    (format!("{} ({count})", tr(vi, "Active", "Đang chạy")), egui::Color32::from_rgb(16, 185, 129))
-                } else if cdp_ok {
+                let (status_txt, status_col) = if snap.count > 0 {
+                    (format!("{} ({})", tr(vi, "Active", "Đang chạy"), snap.count), theme::SUCCESS)
+                } else if snap.cdp_ok {
                     (tr(vi, "Debug Ready", "Debug sẵn sàng").to_string(), egui::Color32::from_rgb(59, 130, 246))
                 } else {
-                    (tr(vi, "Waiting", "Đang chờ").to_string(), egui::Color32::from_rgb(245, 158, 11))
+                    (tr(vi, "Waiting", "Đang chờ").to_string(), theme::WARN)
                 };
                 egui::Frame::none()
                     .fill(egui::Color32::from_rgb(19, 25, 40))
@@ -392,16 +403,12 @@ impl NoLineLimitApp {
         });
     }
 
-    fn render_update_banner(
-        &mut self,
-        ui: &mut egui::Ui,
-        vi: bool,
-        upd_downloading: bool,
-        upd_progress: Option<f32>,
-        upd_info: &Option<ReleaseInfo>,
-        upd_err: &Option<String>,
-    ) {
-        let Some(ref info) = upd_info else {
+    fn render_update_banner(&mut self, ui: &mut egui::Ui, snap: &UiSnapshot) {
+        let vi = snap.vi;
+        let upd_downloading = snap.upd_downloading;
+        let upd_progress = snap.upd_progress;
+        let upd_err = &snap.upd_err;
+        let Some(ref info) = snap.upd_info else {
             return;
         };
         if !info.update_available {
@@ -525,38 +532,57 @@ impl NoLineLimitApp {
 
     fn render_launch_button(&self, ui: &mut egui::Ui, vi: bool, cdp_ok: bool, is_launching: bool, cdp_port: u16) {
         let avail_w = ui.available_width();
+        let gap = 8.0;
+        let app_w = ((avail_w - gap) * 0.62).max(120.0);
+        let web_w = (avail_w - gap - app_w).max(90.0);
         let (btn_text, btn_fill, btn_fg) = if is_launching {
             (
-                tr(vi, "Starting TradingView...", "Đang khởi động TradingView..."),
+                tr(vi, "Starting App...", "Đang khởi động App..."),
                 egui::Color32::from_rgb(30, 41, 59),
                 egui::Color32::from_rgb(148, 163, 184),
             )
         } else if cdp_ok {
             (
-                tr(vi, "Restart TradingView", "Khởi động lại TradingView"),
+                tr(vi, "Restart App", "Khởi động lại App"),
                 egui::Color32::from_rgb(26, 31, 43),
                 egui::Color32::from_rgb(226, 232, 240),
             )
         } else {
             (
-                tr(vi, "Open TradingView", "Mở TradingView"),
+                tr(vi, "Open App", "Mở App"),
                 egui::Color32::from_rgb(41, 98, 255),
                 egui::Color32::WHITE,
             )
         };
-        let smart_btn = egui::Button::new(egui::RichText::new(btn_text).size(13.0).color(btn_fg).strong())
-            .fill(btn_fill)
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            let smart_btn = egui::Button::new(egui::RichText::new(btn_text).size(13.0).color(btn_fg).strong())
+                .fill(btn_fill)
+                .rounding(9.0)
+                .min_size(egui::vec2(app_w, 38.0));
+            if ui.add_enabled(!is_launching, smart_btn).clicked() {
+                let need_restart = cdp_ok || is_tradingview_process_running();
+                spawn_launch_tradingview(
+                    Arc::clone(&self.shared),
+                    cdp_port,
+                    need_restart,
+                    if need_restart { "Restarted" } else { "Launched" },
+                );
+            }
+            let web_btn = egui::Button::new(
+                egui::RichText::new(tr(vi, "Open Web", "Mở Web"))
+                    .size(13.0)
+                    .color(egui::Color32::from_rgb(226, 232, 240))
+                    .strong(),
+            )
+            .fill(egui::Color32::from_rgb(26, 31, 43))
+            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(51, 65, 85)))
             .rounding(9.0)
-            .min_size(egui::vec2(avail_w, 38.0));
-        if ui.add_enabled(!is_launching, smart_btn).clicked() {
-            let need_restart = cdp_ok || is_tradingview_process_running();
-            spawn_launch_tradingview(
-                Arc::clone(&self.shared),
-                cdp_port,
-                need_restart,
-                if need_restart { "Restarted" } else { "Launched" },
-            );
-        }
+            .min_size(egui::vec2(web_w, 38.0));
+            if ui.add(web_btn).clicked() {
+                spawn_open_tradingview_web(Arc::clone(&self.shared), cdp_port, cdp_ok);
+            }
+        });
     }
 
     fn render_settings_card(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, vi: bool, cfg: &mut LauncherConfig, cfg_changed: &mut bool) {
@@ -645,7 +671,7 @@ impl NoLineLimitApp {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr(vi, "Activity", "Nhật ký")).size(12.0).strong().color(theme::TEXT_PRIMARY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let is_copied = self.copied_until.map_or(false, |until| std::time::Instant::now() < until);
+                    let is_copied = self.copied_until.is_some_and(|until| std::time::Instant::now() < until);
                     let copy_label = if is_copied {
                         tr(vi, "Copied!", "Đã sao chép!")
                     } else {
@@ -765,16 +791,13 @@ impl NoLineLimitApp {
         }
     }
 
-    fn render_changelog_window(
-        &mut self,
-        ctx: &egui::Context,
-        vi: bool,
-        upd_checking: bool,
-        upd_downloading: bool,
-        upd_progress: Option<f32>,
-        upd_info: &Option<ReleaseInfo>,
-        upd_err: &Option<String>,
-    ) {
+    fn render_changelog_window(&mut self, ctx: &egui::Context, snap: &UiSnapshot) {
+        let vi = snap.vi;
+        let upd_checking = snap.upd_checking;
+        let upd_downloading = snap.upd_downloading;
+        let upd_progress = snap.upd_progress;
+        let upd_info = &snap.upd_info;
+        let upd_err = &snap.upd_err;
         if !self.show_changelog {
             return;
         }
@@ -1077,50 +1100,51 @@ impl eframe::App for NoLineLimitApp {
         if !self.dark_titlebar_applied {
             self.dark_titlebar_applied = set_dark_titlebar();
         }
-        let (vi, cdp_ok, count, is_launching, upd_checking, upd_downloading, upd_progress, upd_info, upd_err, mut cfg, logs) = {
+        let mut snap = {
             let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            (
-                st.config.language == "vi",
-                st.cdp_reachable,
-                st.connected_count,
-                st.launching,
-                st.update_checking,
-                st.update_downloading,
-                st.update_progress,
-                st.update_info.clone(),
-                st.update_error.clone(),
-                st.config.clone(),
-                st.logs.clone(),
-            )
+            UiSnapshot {
+                vi: st.config.language == "vi",
+                cdp_ok: st.cdp_reachable,
+                count: st.connected_count,
+                is_launching: st.launching,
+                upd_checking: st.update_checking,
+                upd_downloading: st.update_downloading,
+                upd_progress: st.update_progress,
+                upd_info: st.update_info.clone(),
+                upd_err: st.update_error.clone(),
+                cfg: st.config.clone(),
+                logs: st.logs.clone(),
+            }
         };
 
         let mut cfg_changed = false;
         if let Ok(mut picked) = self.picked_path.lock() {
             if let Some(p) = picked.take() {
                 self.tv_path_buf = p.clone();
-                cfg.custom_tv_path = p;
+                snap.cfg.custom_tv_path = p;
                 cfg_changed = true;
             }
         }
 
-        self.render_footer(ctx, vi);
+        let mut cfg = snap.cfg.clone();
+        self.render_footer(ctx, snap.vi);
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(theme::BG_BASE).inner_margin(18.0))
             .show(ctx, |ui| {
-                self.render_header(ui, vi, cdp_ok, count, upd_checking, &upd_info, &mut cfg, &mut cfg_changed);
+                self.render_header(ui, &snap, &mut cfg, &mut cfg_changed);
                 ui.add_space(14.0);
-                self.render_update_banner(ui, vi, upd_downloading, upd_progress, &upd_info, &upd_err);
-                Self::render_notice_card(ui, vi);
+                self.render_update_banner(ui, &snap);
+                Self::render_notice_card(ui, snap.vi);
                 ui.add_space(12.0);
-                self.render_launch_button(ui, vi, cdp_ok, is_launching, cfg.cdp_port);
+                self.render_launch_button(ui, snap.vi, snap.cdp_ok, snap.is_launching, cfg.cdp_port);
                 ui.add_space(12.0);
-                self.render_settings_card(ctx, ui, vi, &mut cfg, &mut cfg_changed);
+                self.render_settings_card(ctx, ui, snap.vi, &mut cfg, &mut cfg_changed);
                 ui.add_space(10.0);
-                self.render_activity_card(ctx, ui, vi, &logs);
+                self.render_activity_card(ctx, ui, snap.vi, &snap.logs);
             });
 
-        self.render_changelog_window(ctx, vi, upd_checking, upd_downloading, upd_progress, &upd_info, &upd_err);
+        self.render_changelog_window(ctx, &snap);
 
         if cfg_changed {
             save_launcher_config(&cfg);

@@ -101,6 +101,18 @@
     #tv-draw-propbar, #tv-draw-favbar {
       animation: tvdFadeScaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     }
+    @keyframes tvdCaretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .tvd-fake-caret {
+      display: inline-block;
+      width: 1.5px;
+      height: 1.1em;
+      vertical-align: text-bottom;
+      margin-left: 1px;
+      animation: tvdCaretBlink 1s step-end infinite;
+    }
     .tvd-drag {
       cursor: grab;
       padding: 4px 3px;
@@ -487,7 +499,7 @@
       align-items: center;
       gap: 8px;
     }
-    .tvd-input, .tvd-select, .tvd-icon-select {
+    .tvd-input, .tvd-icon-select {
       background: var(--tvd-bg-input);
       border: 1px solid var(--tvd-border-input);
       border-radius: 6px;

@@ -159,7 +159,7 @@ pub fn local_hms() -> String {
         unsafe {
             let mut st = std::mem::zeroed::<SystemTime>();
             GetLocalTime(&mut st);
-            return format!("{:02}:{:02}:{:02}", st.w_hour, st.w_minute, st.w_second);
+            format!("{:02}:{:02}:{:02}", st.w_hour, st.w_minute, st.w_second)
         }
     }
     #[cfg(not(target_os = "windows"))]

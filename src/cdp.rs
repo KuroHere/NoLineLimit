@@ -1,4 +1,4 @@
-use crate::launcher::{is_tradingview_process_running, spawn_launch_tradingview};
+use crate::launcher::{is_tradingview_process_running, spawn_launch_tradingview, web_cdp_port};
 use crate::state::{storage_path, SharedState};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -69,11 +69,11 @@ async fn write_drawings_atomic(payload: &str) {
     let _guard = DISK_WRITE_LOCK.get_or_init(|| Mutex::new(())).lock().await;
     let target = storage_path();
     let tmp = target.with_extension("json.tmp");
-    if tokio::fs::write(&tmp, payload).await.is_ok() {
-        if tokio::fs::rename(&tmp, &target).await.is_err() {
-            let _ = tokio::fs::write(&target, payload).await;
-            let _ = tokio::fs::remove_file(&tmp).await;
-        }
+    if tokio::fs::write(&tmp, payload).await.is_ok()
+        && tokio::fs::rename(&tmp, &target).await.is_err()
+    {
+        let _ = tokio::fs::write(&target, payload).await;
+        let _ = tokio::fs::remove_file(&tmp).await;
     }
 }
 
@@ -126,7 +126,7 @@ async fn attach_and_inject(
     next_id += 5;
 
     for cmd in init_cmds {
-        if write.send(Message::Text(cmd.to_string().into())).await.is_err() {
+        if write.send(Message::Text(cmd.to_string())).await.is_err() {
             active_ids.lock().await.remove(&target.id);
             return;
         }
@@ -140,7 +140,7 @@ async fn attach_and_inject(
             "includeCommandLineAPI": false
         }
     });
-    if write.send(Message::Text(eval_cmd.to_string().into())).await.is_err() {
+    if write.send(Message::Text(eval_cmd.to_string())).await.is_err() {
         active_ids.lock().await.remove(&target.id);
         return;
     }
@@ -210,7 +210,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                 let endpoint = format!("http://127.0.0.1:{port}/json");
                 let mut connected_now = false;
                 let tv_running = is_tradingview_process_running();
-                let should_probe = tv_running || idle_ticks % 2 == 0;
+                let should_probe = tv_running || idle_ticks.is_multiple_of(2);
                 idle_ticks = idle_ticks.wrapping_add(1);
 
                 if should_probe {
@@ -239,6 +239,25 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                                             attach_and_inject(t, sh, ids).await;
                                         });
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                if auto_inject {
+                    let web_endpoint = format!("http://127.0.0.1:{}/json", web_cdp_port(port));
+                    if let Ok(resp) = client.get(&web_endpoint).send().await {
+                        if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                            for t in targets {
+                                let mut guard = active_ids.lock().await;
+                                if is_tradingview_target(&t) && !guard.contains(&t.id) {
+                                    guard.insert(t.id.clone());
+                                    drop(guard);
+                                    let sh = Arc::clone(&shared);
+                                    let ids = Arc::clone(&active_ids);
+                                    tokio::spawn(async move {
+                                        attach_and_inject(t, sh, ids).await;
+                                    });
                                 }
                             }
                         }

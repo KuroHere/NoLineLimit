@@ -1,5 +1,4 @@
-  const ANNOTATION_TEXT_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
-  const ONE_PT_ANNOTATION_TOOLS = new Set(["text", "note", "comment", "pricelabel", "signpost", "flag"]);
+  const ANNOTATION_TEXT_FONT = UI_FONT_STACK;
 
   function formatAnnotationPrice(price) {
     if (price == null || !Number.isFinite(price)) return "0.00";
@@ -165,6 +164,224 @@
     ctx.restore();
   }
 
+  function drawFiboShape(shape, rc) {
+    const { a, b, col, fillCol, fillOp, lineOp } = rc;
+    const lvls = (shape.fibLevels || state.config.fibLevels).slice().sort((m, n) => m - n);
+    const x1 = shape.extendLeft ? 0 : Math.min(a.x, b.x);
+    const x2 = shape.extendRight ? chartRect.width : Math.max(a.x, b.x);
+    const yStart = shape.fibReverse ? a.y : b.y;
+    const yEnd = shape.fibReverse ? b.y : a.y;
+    if (shape.showFibTrendline !== false) {
+      ctx.save();
+      ctx.strokeStyle = shape.fibTrendColor || "#787b86";
+      ctx.lineWidth = 1;
+      setLineDash(shape.fibTrendStyle || "dash");
+      ctx.globalAlpha = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (shape.showFill !== false && fillOp > 0 && lvls.length >= 2) {
+      for (let i = 0; i < lvls.length - 1; i++) {
+        const l0 = lvls[i], l1 = lvls[i + 1];
+        const ya = yStart + l0 * (yEnd - yStart);
+        const yb = yStart + l1 * (yEnd - yStart);
+        const bCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l0)]) ? shape.fibColors[String(l0)] : fillCol;
+        ctx.fillStyle = bCol;
+        ctx.globalAlpha = fillOp;
+        ctx.fillRect(x1, Math.min(ya, yb), x2 - x1, Math.abs(yb - ya));
+      }
+    }
+    ctx.globalAlpha = lineOp;
+    ctx.lineWidth = shape.lineWidth || 1;
+    setLineDash(shape.lineStyle || "solid");
+    ctx.font = `11px ${UI_FONT_STACK}`;
+    const pStart = shape.fibReverse ? shape.pts[0]?.price : shape.pts[1]?.price;
+    const pEnd = shape.fibReverse ? shape.pts[1]?.price : shape.pts[0]?.price;
+    const lblAlign = shape.fibLabelAlign || "left";
+    ctx.textAlign = lblAlign;
+    for (const l of lvls) {
+      const y = yStart + l * (yEnd - yStart);
+      const lCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l)]) ? shape.fibColors[String(l)] : col;
+      ctx.strokeStyle = lCol;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+      if (shape.showFibLevels !== false || shape.showFibPrices !== false) {
+        const parts = [];
+        if (shape.showFibLevels !== false) {
+          parts.push(shape.fibFormat === "percent" ? `${(l * 100).toFixed(1)}%` : String(l));
+        }
+        if (shape.showFibPrices !== false && pStart != null && pEnd != null) {
+          const pLvl = pStart + l * (pEnd - pStart);
+          parts.push(`(${pLvl.toFixed(2)})`);
+        }
+        ctx.fillStyle = lCol;
+        const lx = lblAlign === "right" ? x2 - 4 : lblAlign === "center" ? (x1 + x2) / 2 : x1 + 4;
+        ctx.fillText(parts.join(" "), lx, y - 4);
+      }
+    }
+    ctx.textAlign = "start";
+  }
+
+  function drawLongShortShape(shape, rc) {
+    const { a, b, lineOp, isHovered, isDrafting } = rc;
+    const isLong = shape.tool === "long";
+    const x = Math.min(a.x, b.x);
+    const w = Math.max(Math.abs(b.x - a.x), 50);
+    const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+    const rr = shape.rrRatio || 2;
+    const tpPx = riskPx * rr;
+    const tpY = isLong ? a.y - tpPx : a.y;
+    const slY = isLong ? a.y : a.y - riskPx;
+    const tCol = shape.targetColor || "#089981";
+    const sCol = shape.stopColor || "#f23645";
+    ctx.globalAlpha = shape.targetOpacity ?? 0.2;
+    ctx.fillStyle = tCol;
+    ctx.fillRect(x, tpY, w, tpPx);
+    ctx.globalAlpha = shape.stopOpacity ?? 0.2;
+    ctx.fillStyle = sCol;
+    ctx.fillRect(x, slY, w, riskPx);
+    ctx.globalAlpha = lineOp;
+    ctx.strokeStyle = shape.lineColor || "#787b86";
+    ctx.lineWidth = shape.lineWidth || 1;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(x, a.y);
+    ctx.lineTo(x + w, a.y);
+    ctx.stroke();
+    const entryP = shape.pts[0]?.price;
+    const slP = shape.pts[1]?.price;
+    const riskAbs = entryP != null && slP != null ? Math.abs(entryP - slP) : null;
+    const tpAbs = riskAbs != null ? riskAbs * rr : null;
+    const pctTp = entryP && tpAbs != null ? (tpAbs / entryP) * 100 : null;
+    const pctSl = entryP && riskAbs != null ? (riskAbs / entryP) * 100 : null;
+    const tpTicks = tpAbs != null ? Math.round(tpAbs * 4) : null;
+    const slTicks = riskAbs != null ? Math.round(riskAbs * 4) : null;
+    const acct = shape.accountSize ?? 1000;
+    const rVal = shape.riskVal ?? 25;
+    const slUsd = (shape.riskType || "%") === "%" ? (acct * rVal) / 100 : rVal;
+    const tpUsd = slUsd * rr;
+    const qty = riskAbs && riskAbs > 0 ? slUsd / riskAbs : 0;
+    const fSz = shape.fontSize || 12;
+    const txtCol = shape.textColor || "#ffffff";
+    const drawBadge = (cx, by, bg, lines, borderCol) => {
+      ctx.font = `600 ${fSz}px ${UI_FONT_STACK}`;
+      const maxW = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 20);
+      const padX = 10;
+      const lh = fSz + 4;
+      const bh = lines.length * lh + 8;
+      const bw = maxW + padX * 2;
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(cx - bw / 2, by, bw, bh, 4);
+      ctx.fill();
+      if (borderCol) {
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.fillStyle = txtCol;
+      ctx.textAlign = "center";
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, cx, by + 4 + fSz + idx * lh - 1);
+      });
+      ctx.textAlign = "start";
+    };
+    if (shape.alwaysShowStats || isHovered || isDrafting) {
+      const tpLabel = tpAbs != null
+        ? (shape.compactStats
+          ? `${tpAbs.toFixed(2)} (${pctTp.toFixed(2)}%)`
+          : `Target: ${tpAbs.toFixed(2)} (${pctTp.toFixed(3)}%) ${tpTicks}, Amount: ${Math.round(acct + tpUsd)}`)
+        : "Target";
+      const slLabel = riskAbs != null
+        ? (shape.compactStats
+          ? `${riskAbs.toFixed(2)} (${pctSl.toFixed(2)}%)`
+          : `Stop: ${riskAbs.toFixed(2)} (${pctSl.toFixed(3)}%) ${slTicks}, Amount: ${Math.round(acct - slUsd)}`)
+        : "Stop";
+      drawBadge(x + w / 2, isLong ? tpY - (fSz + 16) : tpY + tpPx + 4, tCol, [tpLabel]);
+      drawBadge(x + w / 2, isLong ? slY + riskPx + 4 : slY - (fSz + 16), sCol, [slLabel]);
+      const midLines = shape.compactStats
+        ? [`R/R: ${rr.toFixed(2)}`]
+        : [`Open PnL: ${tpUsd.toFixed(2)}, Qty: ${qty.toFixed(3)}`, `Risk/reward ratio: ${rr.toFixed(2)}`];
+      drawBadge(x + w / 2, a.y - (midLines.length * (fSz + 4) + 8) / 2, tCol, midLines, "#ffffff");
+    }
+    if (shape.showEndpointPrices !== false && state.config.showPriceLabels && entryP != null && slP != null) {
+      const tpP = isLong ? entryP + tpAbs : entryP - tpAbs;
+      const tpScreenY = isLong ? tpY : tpY + tpPx;
+      const slScreenY = isLong ? slY + riskPx : slY;
+      for (const [py, pr, bg] of [[tpScreenY, tpP, tCol], [a.y, entryP, "#787b86"], [slScreenY, slP, sCol]]) {
+        drawAxisPriceTag(py, pr, bg);
+      }
+    }
+  }
+
+  function drawSelectionHandles(shape, pts, a, b, isSelected) {
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#131722";
+    ctx.strokeStyle = isSelected ? "#2962ff" : "#787b86";
+    ctx.lineWidth = 1.6;
+    if (shape.tool === "table" && shape._tableHandles) {
+      for (const h of shape._tableHandles) {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    }
+    if (BOX_HANDLE_TOOLS.has(shape.tool)) {
+      for (const h of getBoxHandleDefs(shape)) {
+        ctx.beginPath();
+        if (h.kind === "edge") {
+          const sz = isSelected ? 8 : 6;
+          ctx.roundRect(h.x - sz / 2, h.y - sz / 2, sz, sz, 2);
+        } else {
+          ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    }
+    const handlePts = shape.tool === "regression" && shape._regHandles
+      ? shape._regHandles
+      : shape.tool === "sector" && shape._sectorHandles
+        ? shape._sectorHandles
+        : (shape.tool === "brush" || shape.tool === "highlighter")
+          ? [pts[0], pts[pts.length - 1]]
+          : pts.slice(0, 8);
+    if (shape.tool === "regression" && shape._regCorners) {
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#2962ff";
+      ctx.lineWidth = 1.4;
+      for (const cp of shape._regCorners) {
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (shape.tool === "long" || shape.tool === "short") {
+      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+      const tpPx = riskPx * (shape.rrRatio || 2);
+      const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
+      handlePts.push({ x: a.x, y: tpY });
+    }
+    for (const p of handlePts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   function drawShape(shape, isSelected, isHovered) {
     const pts = shape.pts.map(toScreenPt);
     if (!pts.length) return;
@@ -177,7 +394,8 @@
     const fillOp = shape.fillOpacity ?? state.config.fillOpacity;
     const lineOp = shape.lineOpacity ?? 1;
     const isDrafting = (state.draft && state.draft.shape === shape) || (state.drag && state.drag.mode === "new" && state.drag.shape === shape);
-    const showTextHint = (isHovered || shape._editingText) && !isDrafting;
+    const showTextHint = ((isSelected && isHovered) || shape._editingText) && !isDrafting;
+    const rc = { pts, a, b, col, fillCol, fillOp, lineOp, showTextHint, isSelected, isHovered, isDrafting };
 
     ctx.save();
     ctx.strokeStyle = col;
@@ -575,171 +793,14 @@
         break;
       }
 
-      case "fibo": {
-        const lvls = (shape.fibLevels || state.config.fibLevels).slice().sort((m, n) => m - n);
-        const x1 = shape.extendLeft ? 0 : Math.min(a.x, b.x);
-        const x2 = shape.extendRight ? chartRect.width : Math.max(a.x, b.x);
-        const yStart = shape.fibReverse ? a.y : b.y;
-        const yEnd = shape.fibReverse ? b.y : a.y;
-        if (shape.showFibTrendline !== false) {
-          ctx.save();
-          ctx.strokeStyle = shape.fibTrendColor || "#787b86";
-          ctx.lineWidth = 1;
-          setLineDash(shape.fibTrendStyle || "dash");
-          ctx.globalAlpha = 0.8;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        if (shape.showFill !== false && fillOp > 0 && lvls.length >= 2) {
-          for (let i = 0; i < lvls.length - 1; i++) {
-            const l0 = lvls[i], l1 = lvls[i + 1];
-            const ya = yStart + l0 * (yEnd - yStart);
-            const yb = yStart + l1 * (yEnd - yStart);
-            const bCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l0)]) ? shape.fibColors[String(l0)] : fillCol;
-            ctx.fillStyle = bCol;
-            ctx.globalAlpha = fillOp;
-            ctx.fillRect(x1, Math.min(ya, yb), x2 - x1, Math.abs(yb - ya));
-          }
-        }
-        ctx.globalAlpha = lineOp;
-        ctx.lineWidth = shape.lineWidth || 1;
-        setLineDash(shape.lineStyle || "solid");
-        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
-        const pStart = shape.fibReverse ? shape.pts[0]?.price : shape.pts[1]?.price;
-        const pEnd = shape.fibReverse ? shape.pts[1]?.price : shape.pts[0]?.price;
-        const lblAlign = shape.fibLabelAlign || "left";
-        ctx.textAlign = lblAlign;
-        for (const l of lvls) {
-          const y = yStart + l * (yEnd - yStart);
-          const lCol = (!shape.fibOneColor && shape.fibColors && shape.fibColors[String(l)]) ? shape.fibColors[String(l)] : col;
-          ctx.strokeStyle = lCol;
-          ctx.beginPath();
-          ctx.moveTo(x1, y);
-          ctx.lineTo(x2, y);
-          ctx.stroke();
-          if (shape.showFibLevels !== false || shape.showFibPrices !== false) {
-            const parts = [];
-            if (shape.showFibLevels !== false) {
-              parts.push(shape.fibFormat === "percent" ? `${(l * 100).toFixed(1)}%` : String(l));
-            }
-            if (shape.showFibPrices !== false && pStart != null && pEnd != null) {
-              const pLvl = pStart + l * (pEnd - pStart);
-              parts.push(`(${pLvl.toFixed(2)})`);
-            }
-            ctx.fillStyle = lCol;
-            const lx = lblAlign === "right" ? x2 - 4 : lblAlign === "center" ? (x1 + x2) / 2 : x1 + 4;
-            ctx.fillText(parts.join(" "), lx, y - 4);
-          }
-        }
-        ctx.textAlign = "start";
+      case "fibo":
+        drawFiboShape(shape, rc);
         break;
-      }
 
       case "long":
-      case "short": {
-        const isLong = shape.tool === "long";
-        const x = Math.min(a.x, b.x);
-        const w = Math.max(Math.abs(b.x - a.x), 50);
-        const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-        const rr = shape.rrRatio || 2;
-        const tpPx = riskPx * rr;
-        const tpY = isLong ? a.y - tpPx : a.y;
-        const slY = isLong ? a.y : a.y - riskPx;
-        const tCol = shape.targetColor || "#089981";
-        const sCol = shape.stopColor || "#f23645";
-        const tOp = shape.targetOpacity ?? 0.2;
-        const sOp = shape.stopOpacity ?? 0.2;
-
-        ctx.globalAlpha = tOp;
-        ctx.fillStyle = tCol;
-        ctx.fillRect(x, tpY, w, tpPx);
-        ctx.globalAlpha = sOp;
-        ctx.fillStyle = sCol;
-        ctx.fillRect(x, slY, w, riskPx);
-
-        ctx.globalAlpha = lineOp;
-        ctx.strokeStyle = shape.lineColor || "#787b86";
-        ctx.lineWidth = shape.lineWidth || 1;
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(x, a.y);
-        ctx.lineTo(x + w, a.y);
-        ctx.stroke();
-
-        const entryP = shape.pts[0]?.price;
-        const slP = shape.pts[1]?.price;
-        const riskAbs = entryP != null && slP != null ? Math.abs(entryP - slP) : null;
-        const tpAbs = riskAbs != null ? riskAbs * rr : null;
-        const pctTp = entryP && tpAbs != null ? (tpAbs / entryP) * 100 : null;
-        const pctSl = entryP && riskAbs != null ? (riskAbs / entryP) * 100 : null;
-        const tpTicks = tpAbs != null ? Math.round(tpAbs * 4) : null;
-        const slTicks = riskAbs != null ? Math.round(riskAbs * 4) : null;
-        const acct = shape.accountSize ?? 1000;
-        const rVal = shape.riskVal ?? 25;
-        const slUsd = (shape.riskType || "%") === "%" ? (acct * rVal) / 100 : rVal;
-        const tpUsd = slUsd * rr;
-        const qty = riskAbs && riskAbs > 0 ? slUsd / riskAbs : 0;
-        const fSz = shape.fontSize || 12;
-        const txtCol = shape.textColor || "#ffffff";
-
-        const drawBadge = (cx, by, bg, lines, borderCol) => {
-          ctx.font = `600 ${fSz}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
-          const maxW = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 20);
-          const padX = 10;
-          const lh = fSz + 4;
-          const bh = lines.length * lh + 8;
-          const bw = maxW + padX * 2;
-          const bx = cx - bw / 2;
-          ctx.fillStyle = bg;
-          ctx.beginPath();
-          ctx.roundRect(bx, by, bw, bh, 4);
-          ctx.fill();
-          if (borderCol) {
-            ctx.strokeStyle = borderCol;
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.fillStyle = txtCol;
-          ctx.textAlign = "center";
-          lines.forEach((ln, idx) => {
-            ctx.fillText(ln, cx, by + 4 + fSz + idx * lh - 1);
-          });
-          ctx.textAlign = "start";
-        };
-
-        if (shape.alwaysShowStats || isHovered || isDrafting) {
-          const tpLabel = tpAbs != null
-            ? (shape.compactStats
-              ? `${tpAbs.toFixed(2)} (${pctTp.toFixed(2)}%)`
-              : `Target: ${tpAbs.toFixed(2)} (${pctTp.toFixed(3)}%) ${tpTicks}, Amount: ${Math.round(acct + tpUsd)}`)
-            : "Target";
-          const slLabel = riskAbs != null
-            ? (shape.compactStats
-              ? `${riskAbs.toFixed(2)} (${pctSl.toFixed(2)}%)`
-              : `Stop: ${riskAbs.toFixed(2)} (${pctSl.toFixed(3)}%) ${slTicks}, Amount: ${Math.round(acct - slUsd)}`)
-            : "Stop";
-          drawBadge(x + w / 2, isLong ? tpY - (fSz + 16) : tpY + tpPx + 4, tCol, [tpLabel]);
-          drawBadge(x + w / 2, isLong ? slY + riskPx + 4 : slY - (fSz + 16), sCol, [slLabel]);
-          const midLines = shape.compactStats
-            ? [`R/R: ${rr.toFixed(2)}`]
-            : [`Open PnL: ${tpUsd.toFixed(2)}, Qty: ${qty.toFixed(3)}`, `Risk/reward ratio: ${rr.toFixed(2)}`];
-          drawBadge(x + w / 2, a.y - (midLines.length * (fSz + 4) + 8) / 2, tCol, midLines, "#ffffff");
-        }
-
-        if (shape.showEndpointPrices !== false && state.config.showPriceLabels && entryP != null && slP != null) {
-          const tpP = isLong ? entryP + tpAbs : entryP - tpAbs;
-          const tpScreenY = isLong ? tpY : tpY + tpPx;
-          const slScreenY = isLong ? slY + riskPx : slY;
-          for (const [py, pr, bg] of [[tpScreenY, tpP, tCol], [a.y, entryP, "#787b86"], [slScreenY, slP, sCol]]) {
-            drawAxisPriceTag(py, pr, bg);
-          }
-        }
+      case "short":
+        drawLongShortShape(shape, rc);
         break;
-      }
 
       case "measure":
       case "daterange":
@@ -1227,7 +1288,7 @@
         }
 
         ctx.globalAlpha = lineOp;
-        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+        ctx.font = `11px ${UI_FONT_STACK}`;
         const xMin = Math.min(x1, x2), xMax = Math.max(x1, x2);
         const yMin = Math.min(yStart, yEnd), yMax = Math.max(yStart, yEnd);
         for (const l of pLvls) {
@@ -2564,64 +2625,7 @@
       }
     }
     if (isSelected || isHovered) {
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#131722";
-      ctx.strokeStyle = isSelected ? "#2962ff" : "#787b86";
-      ctx.lineWidth = 1.6;
-      if (shape.tool === "table" && shape._tableHandles) {
-        for (const h of shape._tableHandles) {
-          ctx.beginPath();
-          ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (BOX_HANDLE_TOOLS.has(shape.tool)) {
-        for (const h of getBoxHandleDefs(shape)) {
-          ctx.beginPath();
-          if (h.kind === "edge") {
-            const sz = isSelected ? 8 : 6;
-            ctx.roundRect(h.x - sz / 2, h.y - sz / 2, sz, sz, 2);
-          } else {
-            ctx.arc(h.x, h.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
-          }
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else {
-        const handlePts = shape.tool === "regression" && shape._regHandles
-          ? shape._regHandles
-          : shape.tool === "sector" && shape._sectorHandles
-            ? shape._sectorHandles
-            : (shape.tool === "brush" || shape.tool === "highlighter")
-              ? [pts[0], pts[pts.length - 1]]
-              : pts.slice(0, 8);
-        if (shape.tool === "regression" && shape._regCorners) {
-          ctx.save();
-          ctx.fillStyle = "#ffffff";
-          ctx.strokeStyle = "#2962ff";
-          ctx.lineWidth = 1.4;
-          for (const cp of shape._regCorners) {
-            ctx.beginPath();
-            ctx.arc(cp.x, cp.y, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-        if (shape.tool === "long" || shape.tool === "short") {
-          const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-          const tpPx = riskPx * (shape.rrRatio || 2);
-          const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
-          handlePts.push({ x: a.x, y: tpY });
-        }
-        for (const p of handlePts) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
+      drawSelectionHandles(shape, pts, a, b, isSelected);
     }
     ctx.restore();
   }

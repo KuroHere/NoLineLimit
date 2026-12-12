@@ -11,7 +11,7 @@ function mapTvControl(el, clientX) {
     return null;
   }
 
-  const btn = el.closest('button, [role="button"], [role="menuitem"]') || el.closest('[data-name]');
+  const btn = el.closest('button, [role="button"], [role="menuitem"], [data-name^="LineTool"]') || el.closest('[data-name]');
   if (!btn) return null;
 
   const leftToolbar = btn.closest('[data-name="left-toolbar"], .layout__area--left, [class*="drawingToolbar"]');
@@ -26,13 +26,21 @@ function mapTvControl(el, clientX) {
     if (clientX >= ltRect.right - 10) return null;
   }
 
-  const attrs = [
-    btn.getAttribute("data-name") || "",
-    btn.getAttribute("aria-label") || "",
-    btn.getAttribute("data-tooltip") || "",
-    btn.getAttribute("title") || "",
-    btn.textContent || "",
-  ]
+  const namedEl = el.closest('[data-name]') || btn.querySelector('[data-name]');
+  const labeledEl = el.closest('[aria-label], [data-tooltip], [title]') || btn.querySelector('[aria-label], [data-tooltip], [title]');
+  const candidates = [
+    btn.getAttribute("data-name"),
+    namedEl && namedEl.getAttribute("data-name"),
+    btn.getAttribute("aria-label"),
+    btn.getAttribute("data-tooltip"),
+    btn.getAttribute("title"),
+    labeledEl && labeledEl.getAttribute("aria-label"),
+    labeledEl && labeledEl.getAttribute("data-tooltip"),
+    labeledEl && labeledEl.getAttribute("title"),
+  ].filter(Boolean);
+  if (btn.textContent) candidates.push(btn.textContent);
+
+  const attrs = candidates
     .join(" ")
     .toLowerCase()
     .replace(/[_-]+/g, " ");
@@ -48,89 +56,10 @@ function mapTvControl(el, clientX) {
   if (attrs.includes("cursor") || attrs.includes("crosshair") || attrs.includes("dot")) return { tool: "cursor", passThrough: true };
   if (attrs.includes("eraser")) return { tool: "eraser" };
 
-  if (attrs.includes("info-line") || attrs.includes("info line")) return { tool: "infoline" };
-  if (attrs.includes("trend-angle") || attrs.includes("trend angle")) return { tool: "trendangle" };
-  if (attrs.includes("horizontal ray") || attrs.includes("horzray") || attrs.includes("horz ray")) return { tool: "hray" };
-  if (attrs.includes("horizontal line") || attrs.includes("horzline") || attrs.includes("horz line")) return { tool: "hline" };
-  if (attrs.includes("vertical line") || attrs.includes("vertline") || attrs.includes("vert line")) return { tool: "vline" };
-  if (attrs.includes("cross-line") || attrs.includes("crossline") || attrs.includes("cross line")) return { tool: "cross" };
-  if (attrs.includes("extended")) return { tool: "ext" };
-  if (attrs.includes("ray")) return { tool: "ray" };
-  if (attrs.includes("trendline") || attrs.includes("trend-line") || attrs.includes("trend line")) return { tool: "trend" };
-
-  if (attrs.includes("flat top") || attrs.includes("flat-top") || attrs.includes("flatbottom")) return { tool: "flatchannel" };
-  if (attrs.includes("disjoint")) return { tool: "disjointchannel" };
-  if (attrs.includes("regression")) return { tool: "regression" };
-  if (attrs.includes("parallel-channel") || attrs.includes("parallel channel")) return { tool: "channel" };
-  if (attrs.includes("modified schiff") || attrs.includes("modified-schiff") || attrs.includes("schiffpitchfork2")) return { tool: "modschiff" };
-  if (attrs.includes("inside pitchfork") || attrs.includes("inside-pitchfork")) return { tool: "inside" };
-  if (attrs.includes("schiff")) return { tool: "schiff" };
-  if (attrs.includes("pitchfork")) return { tool: "pitchfork" };
-
-  if (attrs.includes("trend based fib time") || attrs.includes("fibtimeext")) return { tool: "fibtimeext" };
-  if (attrs.includes("fib spiral") || attrs.includes("fibspiral")) return { tool: "fibspiral" };
-  if (attrs.includes("fib wedge") || attrs.includes("fibwedge")) return { tool: "fibwedge" };
-  if (attrs.includes("fib extension") || attrs.includes("fibextension")) return { tool: "fibext" };
-  if (attrs.includes("fib channel") || attrs.includes("fibchannel")) return { tool: "fibchannel" };
-  if (attrs.includes("fib speed resistance fan") || attrs.includes("fibspeedresistancefan")) return { tool: "fibfan" };
-  if (attrs.includes("fib speed resistance arcs") || attrs.includes("fibspeedresistancearcs")) return { tool: "fibarcs" };
-  if (attrs.includes("fib circles") || attrs.includes("fibcircles")) return { tool: "fibcircles" };
-  if (attrs.includes("pitchfan")) return { tool: "pitchfan" };
-  if (attrs.includes("fib time")) return { tool: "fibtime" };
-  if (attrs.includes("fib")) return { tool: "fibo" };
-  if (attrs.includes("gann fan")) return { tool: "gannfan" };
-  if (attrs.includes("gann square fixed") || attrs.includes("gannfixed")) return { tool: "gannfixed" };
-  if (attrs.includes("ganncomplex") || attrs.includes("gann square")) return { tool: "gannsquare" };
-  if (attrs.includes("gann")) return { tool: "gannbox" };
-
-  if (attrs.includes("time cycles") || attrs.includes("timecycles")) return { tool: "timecycles" };
-  if (attrs.includes("sine")) return { tool: "sineline" };
-  if (attrs.includes("cyclic")) return { tool: "cyclic" };
-  if (attrs.includes("xabcd") || attrs.includes("5pointspattern")) return { tool: "xabcd" };
-  if (attrs.includes("cypher")) return { tool: "cypher" };
-  if (attrs.includes("abcd")) return { tool: "abcd" };
-  if (attrs.includes("head and shoulders")) return { tool: "headshoulders" };
-  if (attrs.includes("three drives") || attrs.includes("three drivers")) return { tool: "threedrives" };
-  if (attrs.includes("elliott impulse")) return { tool: "elliott12345" };
-  if (attrs.includes("elliott correction")) return { tool: "elliottabc" };
-  if (attrs.includes("elliott triangle")) return { tool: "elliottabcde" };
-  if (attrs.includes("elliott double")) return { tool: "elliottwxy" };
-  if (attrs.includes("elliott triple")) return { tool: "elliottwxyxz" };
-  if (attrs.includes("sector")) return { tool: "sector" };
-  if (attrs.includes("anchored vwap")) return { tool: "anchoredvwap" };
-  if (attrs.includes("bars pattern")) return { tool: "barspattern" };
-  if (attrs.includes("ghost feed")) return { tool: "ghostfeed" };
-  if (attrs.includes("position forecast") || attrs.includes("forecast")) return { tool: "forecast" };
-  if (attrs.includes("fixed range volume")) return { tool: "frvp" };
-  if (attrs.includes("anchored volume")) return { tool: "anchoredvp" };
-
-  if (attrs.includes("long-position") || attrs.includes("long position") || attrs.includes("risk-reward-long")) return { tool: "long" };
-  if (attrs.includes("short-position") || attrs.includes("short position") || attrs.includes("risk-reward-short")) return { tool: "short" };
-  if (attrs.includes("date and price") || attrs.includes("date-and-price")) return { tool: "datepricerange" };
-  if (attrs.includes("date-range") || attrs.includes("date range")) return { tool: "daterange" };
-  if (attrs.includes("price-range") || attrs.includes("price range") || attrs.includes("measure")) return { tool: "measure" };
-
-  if (attrs.includes("highlighter")) return { tool: "highlighter" };
-  if (attrs.includes("brush")) return { tool: "brush" };
-  if (attrs.includes("arrow mark up") || attrs.includes("arrow-mark-up")) return { tool: "arrowup" };
-  if (attrs.includes("arrow mark down") || attrs.includes("arrow-mark-down")) return { tool: "arrowdown" };
-  if (attrs.includes("arrow")) return { tool: "arrow" };
-  if (attrs.includes("triangle")) return { tool: "triangle" };
-  if (attrs.includes("circle")) return { tool: "circle" };
-  if (attrs.includes("ellipse")) return { tool: "ellipse" };
-  if (attrs.includes("rectangle") || attrs.includes("rect")) return { tool: "box" };
-  if (attrs.includes("path") || attrs.includes("polyline") || attrs.includes("curve") || attrs.includes("arc")) return { tool: "path" };
-
-  if (attrs.includes("price-label") || attrs.includes("price label")) return { tool: "pricelabel" };
-  if (attrs.includes("price-note") || attrs.includes("price note")) return { tool: "pricenote" };
-  if (attrs.includes("text-note") || attrs.includes("text note")) return { tool: "textnote" };
-  if (attrs.includes("signpost")) return { tool: "signpost" };
-  if (attrs.includes("flag-mark") || attrs.includes("flag mark") || attrs.includes("flag")) return { tool: "flag" };
-  if (attrs.includes("comment")) return { tool: "comment" };
-  if (attrs.includes("callout")) return { tool: "callout" };
-  if (attrs.includes("table")) return { tool: "table" };
-  if (attrs.includes("note")) return { tool: "note" };
-  if (attrs.includes("text")) return { tool: "text" };
+  for (const c of candidates) {
+    const toolId = mapTvToolId(c);
+    if (toolId) return { tool: toolId };
+  }
 
   return null;
 }
@@ -312,13 +241,13 @@ function applyMagnet(x, y, forceMagnet) {
   const ohlc = magnetPoint(x, y);
   if (ohlc) {
     const d = Math.hypot(ohlc.x - x, ohlc.y - y);
-    if (isStrong || d <= 115) {
+    if (isStrong || d <= 32) {
       bestX = ohlc.x;
       bestY = ohlc.y;
       snapped = true;
     }
   }
-  let bestPtDist = isStrong ? 28 : 26;
+  let bestPtDist = isStrong ? 28 : 18;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
     for (const p of s.pts) {
@@ -370,17 +299,30 @@ function snapSignpostToCandle(sx, sy) {
   }
 }
 
-function applyShiftSnap(anchor, x, y, shiftKey, tool) {
-  if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) return { x, y };
-  const dx = x - anchor.x;
-  const dy = y - anchor.y;
+function applyShiftSnap(anchor, rawX, rawY, mag, shiftKey, tool) {
+  const mx = mag ? mag.x : rawX;
+  const my = mag ? mag.y : rawY;
+  const mSnapped = !!(mag && mag.snapped);
+  if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) {
+    const fx = shiftKey && !mSnapped ? snapXToCandle(mx) : mx;
+    return { x: fx, y: my, snapPt: mSnapped ? { x: fx, y: my } : null };
+  }
+  const dx = rawX - anchor.x;
+  const dy = rawY - anchor.y;
   const len = Math.hypot(dx, dy);
-  if (len < 2) return { x, y };
+  if (len < 2) return { x: rawX, y: rawY, snapPt: null };
   const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-  if (Math.abs(Math.sin(ang)) < 0.01) return { x: snapXToCandle(x), y: anchor.y };
-  if (Math.abs(Math.cos(ang)) < 0.01) return { x: anchor.x, y };
-  const sx = snapXToCandle(x);
-  return { x: sx, y: anchor.y + Math.sign(dy || 1) * Math.abs(sx - anchor.x) };
+  if (Math.abs(Math.sin(ang)) < 0.01) {
+    const hx = mSnapped ? mx : snapXToCandle(rawX);
+    return { x: hx, y: anchor.y, snapPt: mSnapped ? { x: hx, y: anchor.y } : null };
+  }
+  if (Math.abs(Math.cos(ang)) < 0.01) {
+    const vy = mSnapped ? my : rawY;
+    return { x: anchor.x, y: vy, snapPt: mSnapped ? { x: anchor.x, y: vy } : null };
+  }
+  const sx = mSnapped ? mx : snapXToCandle(rawX);
+  const sy = anchor.y + Math.sign(dy || 1) * Math.abs(sx - anchor.x);
+  return { x: sx, y: sy, snapPt: mSnapped ? { x: sx, y: sy } : null };
 }
 
 function isChartAreaTarget(target) {
@@ -404,15 +346,76 @@ function isUiTarget(target) {
   );
 }
 
+function removeDraftShape() {
+  if (!state.draft) return;
+  const arr = getShapes();
+  const idx = arr.indexOf(state.draft.shape);
+  if (idx !== -1) arr.splice(idx, 1);
+  state.draft = null;
+}
+
+function tryStartHandleOrPointDrag(shape, rawX, rawY, shapes, selectOnHit) {
+  if (shape.locked || state.config.lockAll) return false;
+  const bh = hitTestBoxHandle(shape, rawX, rawY);
+  if (bh) {
+    if (selectOnHit) {
+      setSingleSelection(shape.id);
+      refreshPropBar();
+    }
+    if (shape.tool === "table" && shape._tableBounds) {
+      state.drag = {
+        mode: "tableHandle",
+        shape,
+        key: bh.key,
+        origBounds: { ...shape._tableBounds },
+        origColWidths: [...(shape._tableBounds.colWidths || [])],
+        origRowHeights: [...(shape._tableBounds.rowHeights || [])],
+        preDragSnap: JSON.stringify(shapes),
+      };
+    } else {
+      const a = toScreenPt(shape.pts[0]);
+      const b = toScreenPt(shape.pts[1] || shape.pts[0]);
+      state.drag = {
+        mode: "boxHandle",
+        shape,
+        key: bh.key,
+        origMinX: Math.min(a.x, b.x),
+        origMaxX: Math.max(a.x, b.x),
+        origMinY: Math.min(a.y, b.y),
+        origMaxY: Math.max(a.y, b.y),
+        preDragSnap: JSON.stringify(shapes),
+      };
+    }
+    setChartCursor(getBoxHandleCursor(bh.key));
+    return true;
+  }
+  const ptIdx = hitTestPoint(shape, rawX, rawY);
+  if (ptIdx === "tp") {
+    if (selectOnHit) {
+      setSingleSelection(shape.id);
+      refreshPropBar();
+    }
+    state.drag = { mode: "tp", shape, preDragSnap: JSON.stringify(shapes) };
+    setChartCursor("ns-resize");
+    return true;
+  }
+  if (ptIdx !== -1) {
+    if (selectOnHit) {
+      setSingleSelection(shape.id);
+      refreshPropBar();
+    }
+    setChartCursor("grabbing");
+    state.drag = { mode: "pt", shape, ptIdx, preDragSnap: JSON.stringify(shapes) };
+    return true;
+  }
+  return false;
+}
+
 overlay.addEventListener("contextmenu", (e) => {
   if (state.tool !== "cursor") {
     e.preventDefault();
     e.stopPropagation();
-    if (state.draft) {
-      const arr = getShapes();
-      const idx = arr.indexOf(state.draft.shape);
-      if (idx !== -1) arr.splice(idx, 1);
-    }
+    removeDraftShape();
     selectTool("cursor");
   }
 });
@@ -421,11 +424,7 @@ overlay.addEventListener("mousedown", (e) => {
   if (e.button === 2 && state.tool !== "cursor") {
     e.preventDefault();
     e.stopPropagation();
-    if (state.draft) {
-      const arr = getShapes();
-      const idx = arr.indexOf(state.draft.shape);
-      if (idx !== -1) arr.splice(idx, 1);
-    }
+    removeDraftShape();
     selectTool("cursor");
     return;
   }
@@ -497,7 +496,7 @@ overlay.addEventListener("mousedown", (e) => {
       s.pts[state.draft.step] = toChartPt(x, y);
     } else {
       const anchor = toScreenPt(s.pts[0]);
-      const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
+      const snapped = applyShiftSnap(anchor, rawX, rawY, mag, e.shiftKey, s.tool);
       s.pts[1] = toChartPt(snapped.x, snapped.y);
     }
     state.draft = null;
@@ -547,6 +546,17 @@ window.addEventListener(
       selectTool("cursor");
       return;
     }
+    if (state.replay && state.replay.picking && e.button === 0 && isChartAreaTarget(e.target) && isInsideChart(e.clientX, e.clientY)) {
+      const tv = tvChart();
+      if (tv) {
+        const { x: rawX } = localXY(e);
+        const idx = Math.round(tv.ts.coordinateToFloatIndex(rawX));
+        e.stopPropagation();
+        e.preventDefault();
+        setReplayCut(idx);
+        return;
+      }
+    }
     if (state.nativeTvMode || state.tool !== "cursor" || e.button !== 0 || !state.visible || state.drawingsHidden) return;
     if (!isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) return;
 
@@ -579,110 +589,33 @@ window.addEventListener(
     }
 
     const sel = getSelectedShape();
-    if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
-      const bh = hitTestBoxHandle(sel, rawX, rawY);
-      if (bh) {
-        e.stopPropagation();
-        e.preventDefault();
-        if (sel.tool === "table" && sel._tableBounds) {
-          state.drag = {
-            mode: "tableHandle",
-            shape: sel,
-            key: bh.key,
-            origBounds: { ...sel._tableBounds },
-            origColWidths: [...(sel._tableBounds.colWidths || [])],
-            origRowHeights: [...(sel._tableBounds.rowHeights || [])],
-            preDragSnap: JSON.stringify(shapes),
-          };
-        } else {
-          const a = toScreenPt(sel.pts[0]);
-          const b = toScreenPt(sel.pts[1] || sel.pts[0]);
-          state.drag = {
-            mode: "boxHandle",
-            shape: sel,
-            key: bh.key,
-            origMinX: Math.min(a.x, b.x),
-            origMaxX: Math.max(a.x, b.x),
-            origMinY: Math.min(a.y, b.y),
-            origMaxY: Math.max(a.y, b.y),
-            preDragSnap: JSON.stringify(shapes),
-          };
-        }
-        setChartCursor(getBoxHandleCursor(bh.key));
-        return;
-      }
-      const ptIdx = hitTestPoint(sel, rawX, rawY);
-      if (ptIdx === "tp") {
-        e.stopPropagation();
-        e.preventDefault();
-        state.drag = { mode: "tp", shape: sel, preDragSnap: JSON.stringify(shapes) };
-        setChartCursor("ns-resize");
-        return;
-      }
-      if (ptIdx !== -1) {
-        e.stopPropagation();
-        e.preventDefault();
-        setChartCursor("grabbing");
-        state.drag = { mode: "pt", shape: sel, ptIdx, preDragSnap: JSON.stringify(shapes) };
-        return;
-      }
+    if (sel && state.selectedIds.size <= 1 && tryStartHandleOrPointDrag(sel, rawX, rawY, shapes, false)) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
     }
 
+    const INLINE_TEXT_HINT_TOOLS = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline"];
     for (let i = shapes.length - 1; i >= 0; i--) {
       const hit = shapes[i];
-      if (!hit.locked && !state.config.lockAll) {
-        const bh = hitTestBoxHandle(hit, rawX, rawY);
-        if (bh) {
-          e.stopPropagation();
-          e.preventDefault();
-          setSingleSelection(hit.id);
-          refreshPropBar();
-          if (hit.tool === "table" && hit._tableBounds) {
-            state.drag = {
-              mode: "tableHandle",
-              shape: hit,
-              key: bh.key,
-              origBounds: { ...hit._tableBounds },
-              origColWidths: [...(hit._tableBounds.colWidths || [])],
-              origRowHeights: [...(hit._tableBounds.rowHeights || [])],
-              preDragSnap: JSON.stringify(shapes),
-            };
-          } else {
-            const a = toScreenPt(hit.pts[0]);
-            const b = toScreenPt(hit.pts[1] || hit.pts[0]);
-            state.drag = {
-              mode: "boxHandle",
-              shape: hit,
-              key: bh.key,
-              origMinX: Math.min(a.x, b.x),
-              origMaxX: Math.max(a.x, b.x),
-              origMinY: Math.min(a.y, b.y),
-              origMaxY: Math.max(a.y, b.y),
-              preDragSnap: JSON.stringify(shapes),
-            };
-          }
-          setChartCursor(getBoxHandleCursor(bh.key));
-          return;
-        }
-        const ptIdx = hitTestPoint(hit, rawX, rawY);
-        if (ptIdx === "tp") {
-          e.stopPropagation();
-          e.preventDefault();
-          setSingleSelection(hit.id);
-          refreshPropBar();
-          state.drag = { mode: "tp", shape: hit, preDragSnap: JSON.stringify(shapes) };
-          setChartCursor("ns-resize");
-          return;
-        }
-        if (ptIdx !== -1) {
-          e.stopPropagation();
-          e.preventDefault();
-          setSingleSelection(hit.id);
-          refreshPropBar();
-          state.drag = { mode: "pt", shape: hit, ptIdx, preDragSnap: JSON.stringify(shapes) };
-          setChartCursor("grabbing");
-          return;
-        }
+      if (tryStartHandleOrPointDrag(hit, rawX, rawY, shapes, true)) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      const addTextHit =
+        !hit.locked &&
+        !state.config.lockAll &&
+        state.selectedIds.has(hit.id) &&
+        (hit.text || state.hoverId === hit.id) &&
+        INLINE_TEXT_HINT_TOOLS.includes(hit.tool) &&
+        typeof hitTestShapeText === "function" &&
+        hitTestShapeText(hit, rawX, rawY);
+      if (addTextHit) {
+        e.stopPropagation();
+        e.preventDefault();
+        openInlineShapeTextEditor(hit, e.clientX, e.clientY);
+        return;
       }
       if (hitTest(hit, rawX, rawY)) {
         e.stopPropagation();
@@ -734,7 +667,9 @@ window.addEventListener(
     if (state.nativeTvMode || state.tool !== "cursor" || !state.visible || state.drawingsHidden) return;
     if (!isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) return;
     const { x: rawX, y: rawY } = localXY(e);
-    const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+    const mag = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+    const x = mag.x;
+    const y = mag.y;
     const shapes = getShapes();
     for (let i = shapes.length - 1; i >= 0; i--) {
       const sh = shapes[i];
@@ -788,30 +723,31 @@ function getPointCursor(shape, ptIdx) {
   return "pointer";
 }
 
-function resolveHoverCursor(shapes, sx, sy) {
+function resolveHoverState(shapes, sx, sy) {
   const sel = getSelectedShape();
   if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
     const bh = hitTestBoxHandle(sel, sx, sy);
-    if (bh) return getBoxHandleCursor(bh.key);
+    if (bh) return { hoverId: sel.id, cursor: getBoxHandleCursor(bh.key) };
     const ptIdx = hitTestPoint(sel, sx, sy);
-    if (ptIdx !== -1) return getPointCursor(sel, ptIdx);
+    if (ptIdx !== -1) return { hoverId: sel.id, cursor: getPointCursor(sel, ptIdx) };
   }
   for (let i = shapes.length - 1; i >= 0; i--) {
     const sh = shapes[i];
     if (!sh.locked && !state.config.lockAll) {
       const bh = hitTestBoxHandle(sh, sx, sy);
-      if (bh) return getBoxHandleCursor(bh.key);
+      if (bh) return { hoverId: sh.id, cursor: getBoxHandleCursor(bh.key) };
       const ptIdx = hitTestPoint(sh, sx, sy);
-      if (ptIdx !== -1) return getPointCursor(sh, ptIdx);
+      if (ptIdx !== -1) return { hoverId: sh.id, cursor: getPointCursor(sh, ptIdx) };
     }
-    if (typeof hitTestShapeText === "function" && hitTestShapeText(sh, sx, sy) && !["text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool)) {
-      return sh.locked || state.config.lockAll ? "default" : "text";
+    const isShapeTextVisible = sh.text || (state.selectedIds.has(sh.id) && state.hoverId === sh.id);
+    if (isShapeTextVisible && typeof hitTestShapeText === "function" && hitTestShapeText(sh, sx, sy) && !["text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool)) {
+      return { hoverId: sh.id, cursor: sh.locked || state.config.lockAll ? "default" : "text" };
     }
     if (hitTest(sh, sx, sy)) {
-      return sh.locked || state.config.lockAll ? "pointer" : "grab";
+      return { hoverId: sh.id, cursor: sh.locked || state.config.lockAll ? "pointer" : "grab" };
     }
   }
-  return "";
+  return { hoverId: null, cursor: "" };
 }
 
 window.addEventListener(
@@ -821,6 +757,16 @@ window.addEventListener(
     const rawX = raw.x;
     const rawY = raw.y;
     const clamped = clampToChart(rawX, rawY);
+    if (state.replay && state.replay.picking) {
+      const tv = tvChart();
+      if (tv) {
+        const bars = tv.series.bars();
+        const idx = Math.max(bars.firstIndex(), Math.min(bars.lastIndex(), Math.round(tv.ts.coordinateToFloatIndex(clamped.x))));
+        state.replay.hoverIdx = idx;
+        setChartCursor("col-resize");
+      }
+      return;
+    }
     const mag = applyMagnet(clamped.x, clamped.y, e.ctrlKey || e.metaKey);
     const x = mag.x;
     const y = mag.y;
@@ -857,9 +803,9 @@ window.addEventListener(
         s.pts[state.draft.step] = toChartPt(e.shiftKey ? snapXToCandle(x) : x, y);
       } else {
         const anchor = toScreenPt(s.pts[0]);
-        const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
-        const fx = e.shiftKey && snapped.x === x && snapped.y === y ? snapXToCandle(snapped.x) : snapped.x;
-        s.pts[1] = toChartPt(fx, snapped.y);
+        const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
+        state.magnetSnap = snapped.snapPt;
+        s.pts[1] = toChartPt(snapped.x, snapped.y);
       }
       return;
     }
@@ -879,9 +825,9 @@ window.addEventListener(
             s.pts.push(toChartPt(lp.x, lp.y));
           }
         } else {
-          state.magnetSnap = mag.snapped ? { x, y } : null;
           const anchor = toScreenPt(s.pts[0]);
-          const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
+          const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
+          state.magnetSnap = snapped.snapPt;
           s.pts[1] = toChartPt(snapped.x, snapped.y);
         }
       } else if (state.drag.mode === "tp") {
@@ -930,15 +876,16 @@ window.addEventListener(
         s.pts[0] = toChartPt(x1, y1);
         s.pts[1] = toChartPt(x2, y2);
       } else if (state.drag.mode === "pt") {
-        state.magnetSnap = mag.snapped ? { x, y } : null;
         let nx = x, ny = y;
         if (s.pts.length >= 2 && (state.drag.ptIdx === 0 || state.drag.ptIdx === 1)) {
           const anchor = toScreenPt(s.pts[state.drag.ptIdx === 0 ? 1 : 0]);
-          const snapped = applyShiftSnap(anchor, x, y, e.shiftKey, s.tool);
-          nx = e.shiftKey && snapped.x === x && snapped.y === y ? snapXToCandle(x) : snapped.x;
+          const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
+          state.magnetSnap = snapped.snapPt;
+          nx = snapped.x;
           ny = snapped.y;
-        } else if (e.shiftKey) {
-          nx = snapXToCandle(x);
+        } else {
+          state.magnetSnap = mag.snapped ? { x, y } : null;
+          if (e.shiftKey) nx = snapXToCandle(x);
         }
         s.pts[state.drag.ptIdx] = toChartPt(nx, ny);
         if (s.tool === "barspattern") s.patternBars = null;
@@ -989,16 +936,9 @@ window.addEventListener(
       state.magnetSnap = null;
     }
     if (!state.nativeTvMode && state.tool === "cursor" && state.visible && !state.drawingsHidden && isInsideChart(e.clientX, e.clientY) && !isUiTarget(e.target)) {
-      const shapes = getShapes();
-      let found = null;
-      for (let i = shapes.length - 1; i >= 0; i--) {
-        if (hitTest(shapes[i], rawX, rawY) || (!shapes[i].locked && !state.config.lockAll && (hitTestBoxHandle(shapes[i], rawX, rawY) || hitTestPoint(shapes[i], rawX, rawY) !== -1))) {
-          found = shapes[i].id;
-          break;
-        }
-      }
-      state.hoverId = found;
-      setChartCursor(resolveHoverCursor(shapes, rawX, rawY));
+      const hover = resolveHoverState(getShapes(), rawX, rawY);
+      state.hoverId = hover.hoverId;
+      setChartCursor(hover.cursor);
     } else {
       state.hoverId = null;
       setChartCursor("");
@@ -1046,18 +986,6 @@ window.addEventListener(
   true
 );
 
-function formatKeyEventCombo(e) {
-  const k = e.key;
-  if (!k || ["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
-  const parts = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.metaKey) parts.push("Meta");
-  parts.push(k.length === 1 ? k.toUpperCase() : k);
-  return parts.join("+");
-}
-
 window.addEventListener(
   "keydown",
   (e) => {
@@ -1067,7 +995,7 @@ window.addEventListener(
       return;
     }
     const sc = state.config.shortcuts || DEFAULT_SHORTCUTS;
-    const combo = formatKeyEventCombo(e);
+    const combo = formatShortcutCombo(e);
     const matchSc = (id) => combo && sc[id] && combo.toLowerCase() === sc[id].toLowerCase();
 
     if (matchSc("toggleMode")) {
@@ -1121,12 +1049,16 @@ window.addEventListener(
         closeSettingsModal(false);
         return;
       }
-      if (state.draft) {
-        const arr = getShapes();
-        const idx = arr.indexOf(state.draft.shape);
-        if (idx !== -1) arr.splice(idx, 1);
-        state.draft = null;
+      if (state.replay && state.replay.picking) {
+        if (state.replay.cutTime != null) {
+          state.replay.picking = false;
+          refreshReplayBar();
+        } else {
+          stopReplay();
+        }
+        return;
       }
+      removeDraftShape();
       state.selectBox = null;
       if (state.pathDraft && state.pathDraft.tool === "ghostfeed" && state.pathDraft.pts.length >= 3) {
         state.pathDraft.pts.pop();
@@ -1144,6 +1076,20 @@ window.addEventListener(
       refreshPropBar();
       selectTool("cursor");
       return;
+    }
+    if (state.replay && state.replay.active && !state.replay.picking && state.replay.cutTime != null && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        toggleReplayPlay();
+        return;
+      }
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !state.selectedId && !state.selectedIds.size) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        stepReplay(e.key === "ArrowRight" ? 1 : -1);
+        return;
+      }
     }
     if ((matchSc("deleteSelected") || e.key === "Backspace") && (state.selectedId || state.selectedIds.size)) {
       e.preventDefault();
@@ -1392,15 +1338,155 @@ window.addEventListener(
   }
 })();
 
+const TV_AD_STYLE_ID = "tvd-block-ads-style";
+const TV_PAYWALL_FLAG = "tvd_paid_only_access";
+const TV_SAFE_DIALOGS = new Set([
+  "chart-settings-dialog",
+  "indicators-dialog",
+  "symbol-search-dialog",
+  "legend-settings-dialog",
+  "source-properties-dialog",
+  "save-layout-dialog",
+  "load-layout-dialog",
+  "alerts-dialog",
+  "object-tree-dialog",
+  "confirm-dialog",
+  "rename-dialog",
+]);
+
+function syncTvPaywallFlag(enabled) {
+  try {
+    const ft = window.TradingView && window.TradingView.FeatureToggle;
+    if (enabled) {
+      localStorage.setItem(`forcefeaturetoggle.${TV_PAYWALL_FLAG}`, "false");
+      if (ft && typeof ft.disableFeature === "function") ft.disableFeature(TV_PAYWALL_FLAG);
+    } else {
+      if (ft && typeof ft.resetFeature === "function") ft.resetFeature(TV_PAYWALL_FLAG);
+      else localStorage.removeItem(`forcefeaturetoggle.${TV_PAYWALL_FLAG}`);
+    }
+  } catch {}
+}
+
+function hideTvAdElement(el) {
+  if (!el || el.closest("#tvd-root, [class*='tvd-'], [id^='tvd-']") || (el.id && el.id.startsWith("tvd-"))) return;
+  const closeBtn = el.querySelector('button[data-name="close"], button[aria-label="Close" i], [data-role="close-button"], [class*="close" i]');
+  if (closeBtn && typeof closeBtn.click === "function") closeBtn.click();
+  let target = el;
+  for (let depth = 0; depth < 6; depth++) {
+    const p = target.parentElement;
+    if (!p || p === document.body || p === document.documentElement) break;
+    if (p.querySelector(".layout__area--center, .chart-container, canvas")) break;
+    const r = p.getBoundingClientRect();
+    if (r.width > 720 || r.height > 420) break;
+    target = p;
+  }
+  target.style.setProperty("display", "none", "important");
+  el.style.setProperty("display", "none", "important");
+}
+
+function dismissTvPopupsAndAds() {
+  if (state.config.blockTvAds === false) return;
+  syncTvPaywallFlag(true);
+  const nodes = document.querySelectorAll('[role="dialog"], [data-dialog-name], [data-name*="dialog" i], [data-role="toast-container"] > *, [class*="toast" i], [class*="promo" i], [class*="banner" i], [class*="adBadge" i], [class*="ad-badge" i]');
+  for (const el of nodes) {
+    if (el.closest("#tvd-root, [class*='tvd-'], [id^='tvd-']") || (el.id && el.id.startsWith("tvd-"))) continue;
+    const dn = (el.getAttribute("data-dialog-name") || el.getAttribute("data-name") || "").toLowerCase();
+    if (TV_SAFE_DIALOGS.has(dn)) continue;
+    const isPromoAttr = /gopro|go-pro|trial|promo|upgrade|paywall|paid-only|black-friday|cyber-monday|special-offer|upsell|toast-ad/.test(dn);
+    const hasPromoLink = !!el.querySelector('a[href*="/pricing"], a[href*="/gopro"], a[href*="/black-friday"], a[href*="/cyber-monday"]');
+    let isPromoText = false;
+    if (!isPromoAttr && !hasPromoLink) {
+      const txt = (el.textContent || "").toLowerCase();
+      if (txt.length > 0 && txt.length < 1500) {
+        isPromoText = /desktop paid-only|paid-only access|30-day free trial|try free for 30 days|upgrade to a paid plan|more indicators per chart|unlock all features|black friday|cyber monday|get 30 days free/.test(txt);
+      }
+    }
+    if (!isPromoAttr && !hasPromoLink && !isPromoText) continue;
+    hideTvAdElement(el);
+  }
+  try {
+    const snap = document.evaluate(
+      './/text()[normalize-space(.)="AD" or normalize-space(.)="Ad" or normalize-space(.)="ad" or normalize-space(.)="Sponsored"]',
+      document.body,
+      null,
+      XPathResult.UNORDERED_NODE_SNAPSHOT_TYPE,
+      null
+    );
+    for (let i = 0; i < snap.snapshotLength; i++) {
+      let cur = snap.snapshotItem(i).parentElement;
+      let card = null;
+      for (let depth = 0; cur && depth < 10; depth++) {
+        if (cur === document.body || cur.id === "tvd-root" || cur.classList.contains("layout__area--center")) break;
+        const r = cur.getBoundingClientRect();
+        if (r.width >= 160 && r.width <= 680 && r.height >= 50 && r.height <= 360 && cur.querySelector("button, a[href]")) {
+          card = cur;
+        }
+        cur = cur.parentElement;
+      }
+      if (card) hideTvAdElement(card);
+    }
+  } catch {}
+}
+
+function applyTvAdBlocker() {
+  const enabled = state.config.blockTvAds !== false;
+  syncTvPaywallFlag(enabled);
+  const existing = document.getElementById(TV_AD_STYLE_ID);
+  if (!enabled) {
+    if (existing) existing.remove();
+    return;
+  }
+  if (!existing && (document.head || document.documentElement)) {
+    const st = document.createElement("style");
+    st.id = TV_AD_STYLE_ID;
+    st.textContent = [
+      '[data-name="gopro-dialog"]',
+      '[data-dialog-name*="gopro" i]',
+      '[data-dialog-name*="trial" i]',
+      '[data-dialog-name*="promo" i]',
+      '[data-dialog-name*="paywall" i]',
+      '[data-name="toast-ad"]',
+      '[class*="toast-ad" i]',
+      '[class*="promoBanner" i]',
+      '[class*="promo-banner" i]',
+      '[class*="adBanner" i]',
+      '[class*="ad-banner" i]',
+      '[class*="upgradeBanner" i]',
+      '[class*="upgrade-banner" i]',
+      '[class*="trialBanner" i]',
+      '[class*="trial-banner" i]',
+      'iframe[src*="doubleclick"]',
+      'iframe[src*="googlesyndication"]',
+    ].join(",") + "{display:none!important;}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  dismissTvPopupsAndAds();
+}
+
 loadDb();
 try { syncTvPresets(); } catch {}
 try { if (typeof syncTvFavorites === "function" && syncTvFavorites() && typeof refreshFavBar === "function") refreshFavBar(); } catch {}
+try { applyTvAdBlocker(); } catch {}
 let legacyMigrated = migrateLegacyShapes();
 state.ticker = detectTicker();
 refreshStatus();
 
+if (typeof MutationObserver !== "undefined" && document.body) {
+  let adCheckQueued = false;
+  const adObs = new MutationObserver(() => {
+    if (state.config.blockTvAds === false || adCheckQueued) return;
+    adCheckQueued = true;
+    setTimeout(() => {
+      adCheckQueued = false;
+      dismissTvPopupsAndAds();
+    }, 150);
+  });
+  adObs.observe(document.body, { childList: true, subtree: true });
+}
+
 setInterval(() => {
   if (!legacyMigrated) legacyMigrated = migrateLegacyShapes();
+  dismissTvPopupsAndAds();
   const t = detectTicker();
   if (t !== state.ticker) {
     state.ticker = t;
@@ -1410,40 +1496,134 @@ setInterval(() => {
   }
 }, 400);
 
+function getChartBgColor(tv) {
+  try {
+    const bg = tv.model.properties().childs().paneProperties.childs().background.value();
+    if (bg && typeof bg === "string") return bg;
+  } catch {}
+  const el = document.querySelector(".layout__area--center") || document.body;
+  const c = getComputedStyle(el).backgroundColor;
+  return c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent" ? c : "#131722";
+}
+
+function drawReplayMask() {
+  if (!state.replay || !state.replay.active || !frameTv) return;
+  const targetIdx = state.replay.picking
+    ? state.replay.hoverIdx
+    : (state.replay.cutTime != null ? timeToBarIndex(frameTv, state.replay.cutTime) : null);
+  if (targetIdx == null) return;
+  const barX = frameTv.ts.indexToCoordinate(targetIdx);
+  if (!Number.isFinite(barX)) return;
+  const spacing = frameTv.ts.barSpacing();
+  const cutX = barX + spacing * 0.5;
+  ctx.save();
+  if (state.replay.picking && cutX < chartRect.width) {
+    const maskX = Math.max(0, cutX);
+    ctx.fillStyle = "rgba(41, 98, 255, 0.08)";
+    ctx.fillRect(maskX, 0, chartRect.width - maskX, chartRect.height);
+  } else if (!state.replay.picking && state.replay.hideIndicators !== false && cutX < chartRect.width) {
+    const maskX = Math.max(0, cutX);
+    ctx.fillStyle = getChartBgColor(frameTv);
+    ctx.fillRect(maskX, 0, chartRect.width - maskX, chartRect.height);
+  } else if (!state.replay.picking) {
+    const bars = frameTv.series.bars();
+    const bg = getChartBgColor(frameTv);
+    const firstVis = Math.max(targetIdx + 1, Math.floor(frameTv.ts.coordinateToFloatIndex(0)) - 1);
+    const lastVis = Math.min(bars.lastIndex(), Math.ceil(frameTv.ts.coordinateToFloatIndex(chartRect.width)) + 1);
+    const halfW = spacing * 0.55;
+    ctx.fillStyle = bg;
+    for (let idx = firstVis; idx <= lastVis; idx++) {
+      const bar = bars.valueAt(idx);
+      if (!bar) continue;
+      const bx = frameTv.ts.indexToCoordinate(idx);
+      if (!Number.isFinite(bx)) continue;
+      const ys = [bar[1], bar[2], bar[3], bar[4]]
+        .map((p) => frameTv.ps.priceToCoordinate(p, frameTv.fv))
+        .filter((y) => Number.isFinite(y));
+      if (!ys.length) continue;
+      const yTop = Math.max(0, Math.min(...ys) - 2);
+      const yBot = Math.min(chartRect.height, Math.max(...ys) + 2);
+      if (yBot > yTop) {
+        ctx.fillRect(bx - halfW, yTop, halfW * 2 + 1, yBot - yTop);
+      }
+    }
+  }
+  if (cutX >= 0 && cutX <= chartRect.width) {
+    ctx.beginPath();
+    ctx.setLineDash([5, 4]);
+    ctx.moveTo(cutX, 0);
+    ctx.lineTo(cutX, chartRect.height);
+    ctx.strokeStyle = state.replay.picking ? "#2962ff" : "rgba(41, 98, 255, 0.55)";
+    ctx.lineWidth = state.replay.picking ? 1.5 : 1;
+    ctx.stroke();
+  }
+  if (!state.replay.picking) {
+    const bar = frameTv.series.bars().valueAt(targetIdx);
+    if (bar && Number.isFinite(bar[4])) {
+      const py = frameTv.ps.priceToCoordinate(bar[4], frameTv.fv);
+      if (Number.isFinite(py)) {
+        const lineStart = Math.max(0, cutX);
+        if (lineStart < chartRect.width) {
+          ctx.beginPath();
+          ctx.setLineDash([2, 3]);
+          ctx.moveTo(lineStart, py);
+          ctx.lineTo(chartRect.width, py);
+          ctx.strokeStyle = "rgba(41, 98, 255, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        if (typeof drawAxisPriceTag === "function") drawAxisPriceTag(py, bar[4], "#2962ff");
+      }
+    }
+  }
+  ctx.restore();
+}
+
+let wasOverlayCleared = false;
+
 function frame() {
+  if (!state.visible || state.drawingsHidden) {
+    if (!wasOverlayCleared) {
+      ctx.clearRect(0, 0, chartRect.width, chartRect.height);
+      if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
+      wasOverlayCleared = true;
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
+  wasOverlayCleared = false;
   frameTv = tvChart();
   if (!legacyMigrated && frameTv) legacyMigrated = migrateLegacyShapes();
   syncOverlayBounds();
   ctx.clearRect(0, 0, chartRect.width, chartRect.height);
   if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
-  if (state.visible && !state.drawingsHidden) {
-    for (const s of getShapes()) {
-      drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
-    }
-    if (state.magnetSnap) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(state.magnetSnap.x, state.magnetSnap.y, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(41, 98, 255, 0.22)";
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = "#2962ff";
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (state.selectBox) {
-      const bx = Math.min(state.selectBox.startX, state.selectBox.curX);
-      const by = Math.min(state.selectBox.startY, state.selectBox.curY);
-      const bw = Math.abs(state.selectBox.curX - state.selectBox.startX);
-      const bh = Math.abs(state.selectBox.curY - state.selectBox.startY);
-      ctx.save();
-      ctx.fillStyle = "rgba(41, 98, 255, 0.12)";
-      ctx.strokeStyle = "#2962ff";
-      ctx.lineWidth = 1;
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.restore();
-    }
+  try { drawReplayMask(); } catch {}
+  for (const s of getShapes()) {
+    drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
+  }
+  if (state.magnetSnap) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(state.magnetSnap.x, state.magnetSnap.y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(41, 98, 255, 0.22)";
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "#2962ff";
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (state.selectBox) {
+    const bx = Math.min(state.selectBox.startX, state.selectBox.curX);
+    const by = Math.min(state.selectBox.startY, state.selectBox.curY);
+    const bw = Math.abs(state.selectBox.curX - state.selectBox.startX);
+    const bh = Math.abs(state.selectBox.curY - state.selectBox.startY);
+    ctx.save();
+    ctx.fillStyle = "rgba(41, 98, 255, 0.12)";
+    ctx.strokeStyle = "#2962ff";
+    ctx.lineWidth = 1;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.restore();
   }
   frameTv = null;
   requestAnimationFrame(frame);

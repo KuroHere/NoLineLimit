@@ -41,20 +41,21 @@
     return typeof t === "number" ? t : null;
   }
 
-  function timeToX(tv, t) {
+  function clampTimeToBarIndex(tv, t) {
     const bars = tv.series.bars();
     const firstIdx = bars.firstIndex();
-    const firstT = timeAtIndex(tv, firstIdx);
-    const spacing = tv.ts.barSpacing();
-    if (firstT !== null && t < firstT) {
-      const sec = resolutionSeconds(tv.c.resolution());
-      return tv.ts.indexToCoordinate(firstIdx) - ((firstT - t) / sec) * spacing;
-    }
     const lastIdx = bars.lastIndex();
+    const firstT = timeAtIndex(tv, firstIdx);
     const lastT = timeAtIndex(tv, lastIdx);
-    if (lastT !== null && t > lastT) {
-      const sec = resolutionSeconds(tv.c.resolution());
-      return tv.ts.indexToCoordinate(lastIdx) + ((t - lastT) / sec) * spacing;
+    const sec = resolutionSeconds(tv.c.resolution());
+    if (firstT !== null && t < firstT) {
+      return { clamped: true, idx: firstIdx - (firstT - t) / sec, firstIdx, lastIdx, firstT, lastT, sec };
+    }
+    if (lastT !== null && t >= lastT + sec) {
+      return { clamped: true, idx: lastIdx + (t - lastT) / sec, firstIdx, lastIdx, firstT, lastT, sec };
+    }
+    if (lastT !== null && t >= lastT) {
+      return { clamped: false, idx: lastIdx, t0: lastT, firstIdx, lastIdx, firstT, lastT, sec };
     }
     let idx = tv.ts.timePointToIndex(t);
     if (idx === null || idx === undefined) return null;
@@ -63,58 +64,56 @@
       idx -= 1;
       t0 = timeAtIndex(tv, idx);
     }
-    if (idx <= lastIdx) {
-      return tv.ts.indexToCoordinate(idx);
+    return { clamped: false, idx, t0, firstIdx, lastIdx, firstT, lastT, sec };
+  }
+
+  function timeToX(tv, t) {
+    const info = clampTimeToBarIndex(tv, t);
+    if (!info) return null;
+    const spacing = tv.ts.barSpacing();
+    if (info.clamped) {
+      if (info.firstT !== null && t < info.firstT) {
+        return tv.ts.indexToCoordinate(info.firstIdx) + ((t - info.firstT) / info.sec - 0.5) * spacing;
+      }
+      return tv.ts.indexToCoordinate(info.lastIdx) + ((t - info.lastT) / info.sec - 0.5) * spacing;
     }
-    const t1 = timeAtIndex(tv, idx + 1);
-    let frac = 0;
-    if (t0 !== null && t1 !== null && t1 > t0) frac = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
-    return tv.ts.indexToCoordinate(idx) + frac * spacing;
+    const t1 = info.idx < info.lastIdx ? timeAtIndex(tv, info.idx + 1) : (info.t0 !== null ? info.t0 + info.sec : null);
+    let frac = 0.5;
+    if (info.t0 !== null && t1 !== null && t1 > info.t0) {
+      frac = Math.max(0, Math.min(1, (t - info.t0) / (t1 - info.t0)));
+    }
+    return tv.ts.indexToCoordinate(info.idx) + (frac - 0.5) * spacing;
   }
 
   function xToTime(tv, x) {
     const fi = tv.ts.coordinateToFloatIndex(x);
+    const shifted = fi + 0.5;
     const bars = tv.series.bars();
     const firstIdx = bars.firstIndex();
     const lastIdx = bars.lastIndex();
     const firstT = timeAtIndex(tv, firstIdx);
     const lastT = timeAtIndex(tv, lastIdx);
     const sec = resolutionSeconds(tv.c.resolution());
-    if (lastT !== null && fi >= lastIdx) {
-      return lastT + (fi - lastIdx) * sec;
+    if (lastT !== null && shifted >= lastIdx + 1) {
+      return lastT + (shifted - lastIdx) * sec;
     }
-    if (firstT !== null && fi <= firstIdx) {
-      return firstT + (fi - firstIdx) * sec;
+    if (firstT !== null && shifted <= firstIdx) {
+      return firstT - (firstIdx - shifted) * sec;
     }
-    const idx = Math.floor(fi);
-    const frac = fi - idx;
+    const idx = Math.floor(shifted);
+    const frac = shifted - idx;
     const t0 = timeAtIndex(tv, idx);
-    const t1 = timeAtIndex(tv, idx + 1);
+    const t1 = idx < lastIdx ? timeAtIndex(tv, idx + 1) : (t0 !== null ? t0 + sec : null);
     if (t0 !== null && t1 !== null) return t0 + frac * (t1 - t0);
     if (t0 !== null) return t0 + frac * sec;
-    if (firstT !== null) return firstT + (fi - firstIdx) * sec;
+    if (firstT !== null) return firstT + (shifted - firstIdx) * sec;
     return null;
   }
 
   function timeToBarIndex(tv, t) {
     if (!tv || t == null || !Number.isFinite(t)) return null;
-    const bars = tv.series.bars();
-    const firstIdx = bars.firstIndex();
-    const lastIdx = bars.lastIndex();
-    const firstT = timeAtIndex(tv, firstIdx);
-    const lastT = timeAtIndex(tv, lastIdx);
-    const sec = resolutionSeconds(tv.c.resolution());
-    if (firstT !== null && t < firstT) {
-      return Math.round(firstIdx - (firstT - t) / sec);
-    }
-    if (lastT !== null && t > lastT) {
-      return Math.round(lastIdx + (t - lastT) / sec);
-    }
-    let idx = tv.ts.timePointToIndex(t);
-    if (idx === null || idx === undefined) return null;
-    const t0 = timeAtIndex(tv, idx);
-    if (t0 !== null && t0 > t) idx -= 1;
-    return idx;
+    const info = clampTimeToBarIndex(tv, t);
+    return info ? Math.round(info.idx) : null;
   }
 
   function barIndexToTime(tv, barIdx) {
@@ -403,30 +402,26 @@
   const axisCtx = axisOverlay.getContext("2d");
 
   let chartPane = null;
+  let axisPane = null;
   let chartRect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   let axisRect = { left: 0, top: 0, width: 0, height: 0 };
+  let lastOverlayBox = "";
+  let lastAxisBox = "";
+  let lastPaneScanAt = 0;
 
-  function findPriceAxisPane(paneRect) {
-    const canvases = Array.from(document.querySelectorAll("canvas"));
-    for (const c of canvases) {
-      if (c === overlay || c === axisOverlay) continue;
-      const r = c.getBoundingClientRect();
-      if (
-        r.width >= 24 &&
-        r.width <= 180 &&
-        Math.abs(r.top - paneRect.top) <= 3 &&
-        Math.abs(r.height - paneRect.height) <= 3 &&
-        Math.abs(r.left - paneRect.right) <= 4
-      ) {
-        return r;
-      }
-    }
-    return null;
+  function isMatchingAxisRect(r, paneRect) {
+    return (
+      r.width >= 24 &&
+      r.width <= 180 &&
+      Math.abs(r.top - paneRect.top) <= 3 &&
+      Math.abs(r.height - paneRect.height) <= 3 &&
+      Math.abs(r.left - paneRect.right) <= 4
+    );
   }
 
-  function findChartPane() {
+  function scanCanvases() {
     const tv = frameTv || tvChart();
-    const canvases = Array.from(document.querySelectorAll("canvas"));
+    const canvases = document.querySelectorAll("canvas");
     let w = 0;
     let h = 0;
     if (tv) {
@@ -437,53 +432,88 @@
     }
     let best = null;
     let bestArea = 0;
+    let bestRect = null;
+    const rects = [];
     for (const c of canvases) {
       if (c === overlay || c === axisOverlay) continue;
       const r = c.getBoundingClientRect();
-      if (w && h && Math.abs(r.width - w) < 2 && Math.abs(r.height - h) < 2) return c;
-      if (r.width > 250 && r.height > 180 && r.width * r.height > bestArea) {
+      rects.push([c, r]);
+      if (!bestRect && w && h && Math.abs(r.width - w) < 2 && Math.abs(r.height - h) < 2) {
+        best = c;
+        bestRect = r;
+      } else if (!bestRect && r.width > 250 && r.height > 180 && r.width * r.height > bestArea) {
         bestArea = r.width * r.height;
         best = c;
       }
     }
-    return best;
+    chartPane = best;
+    if (!best) return { paneRect: null, axRect: null };
+    const paneRect = bestRect || best.getBoundingClientRect();
+    let axCanvas = null;
+    let axRect = null;
+    for (const [c, r] of rects) {
+      if (isMatchingAxisRect(r, paneRect)) {
+        axCanvas = c;
+        axRect = r;
+        break;
+      }
+    }
+    axisPane = axCanvas;
+    return { paneRect, axRect };
+  }
+
+  function applyCanvasBox(el, c, r, prevKey, dpr) {
+    const key = `${r.left}|${r.top}|${r.width}|${r.height}|${dpr}`;
+    if (key !== prevKey) {
+      el.style.left = `${r.left}px`;
+      el.style.top = `${r.top}px`;
+      el.style.width = `${r.width}px`;
+      el.style.height = `${r.height}px`;
+      const targetW = Math.round(r.width * dpr);
+      const targetH = Math.round(r.height * dpr);
+      if (el.width !== targetW || el.height !== targetH) {
+        el.width = targetW;
+        el.height = targetH;
+      }
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    return key;
   }
 
   function syncOverlayBounds() {
-    chartPane = findChartPane();
-    if (!chartPane) return;
-    const r = chartPane.getBoundingClientRect();
+    let r = null;
+    let ax = null;
+    if (chartPane && chartPane.isConnected) {
+      const cr = chartPane.getBoundingClientRect();
+      if (cr.width > 100 && cr.height > 100) {
+        r = cr;
+        if (axisPane && axisPane.isConnected) {
+          const ar = axisPane.getBoundingClientRect();
+          if (isMatchingAxisRect(ar, r)) ax = ar;
+          else axisPane = null;
+        }
+      } else {
+        chartPane = null;
+      }
+    }
+    if (!r || (!axisPane && performance.now() - lastPaneScanAt > 500)) {
+      lastPaneScanAt = performance.now();
+      const scanned = scanCanvases();
+      r = scanned.paneRect;
+      ax = scanned.axRect;
+    }
+    if (!r) return;
     chartRect = r;
     const dpr = window.devicePixelRatio || 1;
-    overlay.style.left = `${r.left}px`;
-    overlay.style.top = `${r.top}px`;
-    overlay.style.width = `${r.width}px`;
-    overlay.style.height = `${r.height}px`;
-    const targetW = Math.round(r.width * dpr);
-    const targetH = Math.round(r.height * dpr);
-    if (overlay.width !== targetW || overlay.height !== targetH) {
-      overlay.width = targetW;
-      overlay.height = targetH;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const ax = findPriceAxisPane(r);
+    lastOverlayBox = applyCanvasBox(overlay, ctx, r, lastOverlayBox, dpr);
     if (ax) {
       axisRect = ax;
-      axisOverlay.style.display = "block";
-      axisOverlay.style.left = `${ax.left}px`;
-      axisOverlay.style.top = `${ax.top}px`;
-      axisOverlay.style.width = `${ax.width}px`;
-      axisOverlay.style.height = `${ax.height}px`;
-      const axW = Math.round(ax.width * dpr);
-      const axH = Math.round(ax.height * dpr);
-      if (axisOverlay.width !== axW || axisOverlay.height !== axH) {
-        axisOverlay.width = axW;
-        axisOverlay.height = axH;
-      }
-      axisCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (axisOverlay.style.display !== "block") axisOverlay.style.display = "block";
+      lastAxisBox = applyCanvasBox(axisOverlay, axisCtx, ax, lastAxisBox, dpr);
     } else {
       axisRect = { left: r.right, top: r.top, width: 0, height: r.height };
-      axisOverlay.style.display = "none";
+      if (axisOverlay.style.display !== "none") axisOverlay.style.display = "none";
+      lastAxisBox = "";
     }
   }
 

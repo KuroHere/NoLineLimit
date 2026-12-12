@@ -61,6 +61,18 @@
 
   const SINGLE_PT_MOVE_TOOLS = new Set(["text", "note", "comment", "pricelabel", "signpost", "flag", "table"]);
 
+  const BOX_BOUNDS_TOOLS = new Set(["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox", "gannfixed", "gannsquare"]);
+
+  function getLongShortBounds(a, b, rrRatio, isLong) {
+    const x = Math.min(a.x, b.x);
+    const w = Math.max(Math.abs(b.x - a.x), 50);
+    const riskPx = Math.max(Math.abs(b.y - a.y), 14);
+    const tpPx = riskPx * (rrRatio || 2);
+    const topY = isLong ? a.y - tpPx : a.y - riskPx;
+    const botY = isLong ? a.y + riskPx : a.y + tpPx;
+    return { x, w, riskPx, tpPx, topY, botY };
+  }
+
   function hitTestPoint(shape, sx, sy) {
     if (SINGLE_PT_MOVE_TOOLS.has(shape.tool)) return -1;
     if (shape.tool === "regression" && shape._regHandles) {
@@ -84,8 +96,7 @@
     if (shape.tool === "long" || shape.tool === "short") {
       const a = pts[0];
       const b = pts[1] || a;
-      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-      const tpPx = riskPx * (shape.rrRatio || 2);
+      const { tpPx } = getLongShortBounds(a, b, shape.rrRatio, shape.tool === "long");
       const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
       if (Math.hypot(sx - a.x, sy - tpY) <= 10) return "tp";
     }
@@ -101,7 +112,7 @@
       const rb = shape._regBounds;
       return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
     }
-    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox", "gannfixed", "gannsquare"].includes(shape.tool)) {
+    if (BOX_BOUNDS_TOOLS.has(shape.tool)) {
       const minX = Math.min(a.x, b.x) - 6;
       const maxX = Math.max(a.x, b.x) + 6;
       const minY = Math.min(a.y, b.y) - 6;
@@ -109,13 +120,8 @@
       return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
     }
     if (shape.tool === "long" || shape.tool === "short") {
-      const x = Math.min(a.x, b.x);
-      const w = Math.max(Math.abs(b.x - a.x), 40);
-      const riskPx = Math.max(Math.abs(b.y - a.y), 12);
-      const tpPx = riskPx * (shape.rrRatio || 2);
-      const topY = shape.tool === "long" ? a.y - tpPx : a.y - riskPx;
-      const botY = shape.tool === "long" ? a.y + riskPx : a.y + tpPx;
-      return sx >= x - 6 && sx <= x + w + 6 && sy >= topY - 6 && sy <= botY + 6;
+      const ls = getLongShortBounds(a, b, shape.rrRatio, shape.tool === "long");
+      return sx >= ls.x - 6 && sx <= ls.x + ls.w + 6 && sy >= ls.topY - 6 && sy <= ls.botY + 6;
     }
     if (shape.tool === "hline") return Math.abs(sy - a.y) < 8;
     if (shape.tool === "hray") return Math.abs(sy - a.y) < 8 && sx >= a.x - 6;
@@ -276,20 +282,16 @@
     if (shape.tool === "cross") return (a.x >= minX && a.x <= maxX) || (a.y >= minY && a.y <= maxY);
     if (shape.tool === "regression" && shape._regBounds) {
       const rb = shape._regBounds;
-      return sx >= rb.minX - 6 && sx <= rb.maxX + 6 && sy >= rb.minY - 6 && sy <= rb.maxY + 6;
+      return rb.maxX >= minX && rb.minX <= maxX && rb.maxY >= minY && rb.minY <= maxY;
     }
-    if (["box", "circle", "ellipse", "measure", "daterange", "datepricerange", "fibo", "gannbox", "gannfixed", "gannsquare"].includes(shape.tool)) {
+    if (BOX_BOUNDS_TOOLS.has(shape.tool)) {
       const sx1 = Math.min(a.x, b.x), sx2 = Math.max(a.x, b.x);
       const sy1 = Math.min(a.y, b.y), sy2 = Math.max(a.y, b.y);
       return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;
     }
     if (shape.tool === "long" || shape.tool === "short") {
-      const sx1 = Math.min(a.x, b.x), sx2 = sx1 + Math.max(Math.abs(b.x - a.x), 50);
-      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-      const tpPx = riskPx * (shape.rrRatio || 2);
-      const sy1 = shape.tool === "long" ? a.y - tpPx : a.y - riskPx;
-      const sy2 = shape.tool === "long" ? a.y + riskPx : a.y + tpPx;
-      return sx2 >= minX && sx1 <= maxX && sy2 >= minY && sy1 <= maxY;
+      const ls = getLongShortBounds(a, b, shape.rrRatio, shape.tool === "long");
+      return ls.x + ls.w >= minX && ls.x <= maxX && ls.botY >= minY && ls.topY <= maxY;
     }
     if (shape._hitRects && shape._hitRects.length) {
       for (const r of shape._hitRects) {
@@ -343,7 +345,7 @@
     let rot = angleRad || 0;
     if (rot > Math.PI / 2 || rot < -Math.PI / 2) rot += Math.PI;
     const fSize = shape.fontSize || 14;
-    const font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${fSize}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif`;
+    const font = `${shape.italicText ? "italic " : ""}${shape.boldText ? "bold " : ""}${fSize}px ${UI_FONT_STACK}`;
     ctx.save();
     ctx.font = font;
     const lines = String(raw).split("\n");

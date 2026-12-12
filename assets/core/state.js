@@ -11,6 +11,19 @@
   const UI_STORAGE_KEY = "tv_draw_ui_v1";
   const CONFIG_STORAGE_KEY = "tv_draw_cfg_v1";
   const PRESETS_STORAGE_KEY = "tv_draw_tool_presets_v1";
+  const UI_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+
+  function formatShortcutCombo(e) {
+    const k = e.key;
+    if (["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
+    const parts = [];
+    if (e.ctrlKey) parts.push("Ctrl");
+    if (e.altKey) parts.push("Alt");
+    if (e.shiftKey) parts.push("Shift");
+    if (e.metaKey) parts.push("Meta");
+    parts.push(k.length === 1 ? k.toUpperCase() : k);
+    return parts.join("+");
+  }
 
   const DEFAULT_SHORTCUTS = {
     toggleMode: "Alt+Q",
@@ -50,6 +63,7 @@
     stayInDrawingMode: false,
     lockAll: false,
     showPriceLabels: true,
+    blockTvAds: true,
     favorites: ["trend", "hline", "fibo", "box", "channel", "long", "short", "text"],
     shortcuts: { ...DEFAULT_SHORTCUTS },
   };
@@ -121,14 +135,21 @@
     drag: null,
     draft: null,
     pathDraft: null,
-    view: {
-      pxPerPrice: null,
-      refPrice: null,
-      refY: null,
-      panX: 0,
-      scaleX: 1,
+    replay: {
+      active: false,
+      picking: false,
+      playing: false,
+      cutTime: null,
+      hoverIdx: null,
+      speedIdx: 1,
+      hideIndicators: true,
+      timer: null,
     },
   };
+
+  if (state.config.blockTvAds !== false) {
+    try { localStorage.setItem("forcefeaturetoggle.tvd_paid_only_access", "false"); } catch {}
+  }
 
   function loadDb() {
     try {
@@ -204,10 +225,6 @@
   function hasRgbaAlphaZero(c) {
     const p = parseRgba(c);
     return p ? p.alpha === 0 : false;
-  }
-
-  function hasRgbaExplicitAlpha(c) {
-    return !!parseRgba(c);
   }
 
   function tvPropsToOverlayProps(obj, toolId) {
@@ -395,9 +412,6 @@
       localStorage.setItem("tv_draw_templates_v1", JSON.stringify(existing));
     } catch {}
     if (isNew) nllLog(`Synced TV template: ${toolId} / ${name}`);
-    if (toolId === "trend" && name === "CISD") {
-      nllLog(`CISD tail: ${JSON.stringify(content).slice(350, 900)}`);
-    }
     return true;
   }
 
@@ -940,7 +954,7 @@
     if (s.includes("circle")) return "circle";
     if (s.includes("ellipse")) return "ellipse";
     if (s.includes("rectangle") || s.includes("rect")) return "box";
-    if (s.includes("path") || s.includes("polyline") || s.includes("curve") || s.includes("arc")) return "path";
+    if (s.includes("path") || s.includes("polyline") || s.includes("curve") || s.includes("arc") || s.includes("bezier")) return "path";
     if (s.includes("pricelabel")) return "pricelabel";
     if (s.includes("pricenote")) return "pricenote";
     if (s.includes("textnote")) return "textnote";
@@ -1051,7 +1065,13 @@
     return s;
   }
 
+  let saveDbTimer = null;
+
   function saveDb() {
+    if (saveDbTimer) {
+      clearTimeout(saveDbTimer);
+      saveDbTimer = null;
+    }
     const raw = JSON.stringify(state.db);
     try {
       localStorage.setItem(STORAGE_KEY, raw);
@@ -1062,6 +1082,18 @@
       } catch {}
     }
   }
+
+  function scheduleSaveDb(delayMs = 120) {
+    if (saveDbTimer) clearTimeout(saveDbTimer);
+    saveDbTimer = setTimeout(() => {
+      saveDbTimer = null;
+      saveDb();
+    }, delayMs);
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (saveDbTimer) saveDb();
+  });
 
   function getShapes() {
     if (!Array.isArray(state.db[state.ticker])) state.db[state.ticker] = [];

@@ -289,7 +289,7 @@ pub fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) 
         }
 
         let aumid_opt = find_tradingview_aumid().or_else(|| {
-            if exe_opt.as_ref().map_or(false, |p| p.to_string_lossy().contains("WindowsApps")) {
+            if exe_opt.as_ref().is_some_and(|p| p.to_string_lossy().contains("WindowsApps")) {
                 Some("TradingView.Desktop_n534cwy3pjxzj!TradingView.Desktop".to_string())
             } else {
                 None
@@ -399,53 +399,58 @@ pub fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) 
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+fn is_process_running_win(exe_name: &str) -> bool {
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; 260],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(dwFlags: u32, th32ProcessID: u32) -> isize;
+        fn Process32FirstW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+        fn CloseHandle(hObject: isize) -> i32;
+    }
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(0x00000002, 0);
+        if snap == -1 || snap == 0 {
+            return false;
+        }
+        let mut pe = std::mem::zeroed::<ProcessEntry32W>();
+        pe.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+        let mut found = false;
+        if Process32FirstW(snap, &mut pe) != 0 {
+            loop {
+                let len = pe.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
+                let name = String::from_utf16_lossy(&pe.sz_exe_file[..len]);
+                if name.eq_ignore_ascii_case(exe_name) {
+                    found = true;
+                    break;
+                }
+                if Process32NextW(snap, &mut pe) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
 pub fn is_tradingview_process_running() -> bool {
     #[cfg(target_os = "windows")]
     {
-        #[repr(C)]
-        struct ProcessEntry32W {
-            dw_size: u32,
-            cnt_usage: u32,
-            th32_process_id: u32,
-            th32_default_heap_id: usize,
-            th32_module_id: u32,
-            cnt_threads: u32,
-            th32_parent_process_id: u32,
-            pc_pri_class_base: i32,
-            dw_flags: u32,
-            sz_exe_file: [u16; 260],
-        }
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn CreateToolhelp32Snapshot(dwFlags: u32, th32ProcessID: u32) -> isize;
-            fn Process32FirstW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
-            fn Process32NextW(hSnapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
-            fn CloseHandle(hObject: isize) -> i32;
-        }
-        unsafe {
-            let snap = CreateToolhelp32Snapshot(0x00000002, 0);
-            if snap == -1 || snap == 0 {
-                return false;
-            }
-            let mut pe = std::mem::zeroed::<ProcessEntry32W>();
-            pe.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
-            let mut found = false;
-            if Process32FirstW(snap, &mut pe) != 0 {
-                loop {
-                    let len = pe.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
-                    let name = String::from_utf16_lossy(&pe.sz_exe_file[..len]);
-                    if name.eq_ignore_ascii_case("TradingView.exe") {
-                        found = true;
-                        break;
-                    }
-                    if Process32NextW(snap, &mut pe) == 0 {
-                        break;
-                    }
-                }
-            }
-            CloseHandle(snap);
-            return found;
-        }
+        return is_process_running_win("TradingView.exe");
     }
     #[cfg(target_os = "macos")]
     {
@@ -491,6 +496,103 @@ pub fn spawn_launch_tradingview(shared: Arc<StdMutex<SharedState>>, port: u16, r
             match res {
                 Ok(()) => st.push_log(format!("{log_prefix} TradingView (Debug Mode)")),
                 Err(e) => st.push_log(e),
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn find_default_browser_exe_win() -> Option<PathBuf> {
+    let reg_keys = [
+        r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoiceLatest\ProgId",
+        r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+    ];
+    let mut prog_id = None;
+    for key in reg_keys {
+        if let Ok(out) = hidden_cmd("reg").args(["query", key, "/v", "ProgId"]).output() {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            if let Some(id) = stdout
+                .lines()
+                .find_map(|l| l.split("REG_SZ").nth(1))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                prog_id = Some(id.to_string());
+                break;
+            }
+        }
+    }
+    let prog_id = prog_id?;
+    let cmd_out = hidden_cmd("reg")
+        .args(["query", &format!(r"HKCR\{prog_id}\shell\open\command"), "/ve"])
+        .output()
+        .ok()?;
+    let cmd_str = String::from_utf8_lossy(&cmd_out.stdout);
+    let raw = cmd_str.split("REG_SZ").nth(1)?.trim();
+    let exe = if let Some(rest) = raw.strip_prefix('"') {
+        rest.split('"').next()?
+    } else {
+        raw.split_whitespace().next()?
+    };
+    let path = PathBuf::from(exe);
+    if path.exists() { Some(path) } else { None }
+}
+
+pub fn web_cdp_port(app_port: u16) -> u16 {
+    app_port.wrapping_add(1)
+}
+
+pub fn spawn_open_tradingview_web(shared: Arc<StdMutex<SharedState>>, port: u16, cdp_ok: bool) {
+    std::thread::spawn(move || {
+        const TV_WEB_URL: &str = "https://www.tradingview.com/chart/";
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(browser_exe) = find_default_browser_exe_win() {
+                let fname = browser_exe.file_name().and_then(|s| s.to_str()).unwrap_or("browser");
+                let lower = fname.to_ascii_lowercase();
+                let is_chromium = ["chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe", "opera.exe"].contains(&lower.as_str());
+                let _ = cdp_ok;
+                let mut cmd = Command::new(&browser_exe);
+                if is_chromium {
+                    let profile = crate::state::app_data_dir().join("web-profile");
+                    cmd.arg(format!("--remote-debugging-port={}", web_cdp_port(port)));
+                    cmd.arg(format!("--user-data-dir={}", profile.display()));
+                    cmd.arg("--no-first-run");
+                }
+                cmd.arg(TV_WEB_URL);
+                if cmd.spawn().is_ok() {
+                    if let Ok(mut st) = shared.lock() {
+                        st.push_log(format!("Opened TradingView Web in {fname}"));
+                    }
+                    return;
+                }
+            }
+            let res = hidden_cmd("cmd").args(["/C", "start", "", TV_WEB_URL]).spawn();
+            if let Ok(mut st) = shared.lock() {
+                match res {
+                    Ok(_) => st.push_log("Opened TradingView Web in default browser"),
+                    Err(e) => st.push_log(format!("Failed to open browser: {e}")),
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let res = Command::new("open").arg(TV_WEB_URL).spawn();
+            if let Ok(mut st) = shared.lock() {
+                match res {
+                    Ok(_) => st.push_log("Opened TradingView Web in default browser"),
+                    Err(e) => st.push_log(format!("Failed to open browser: {e}")),
+                }
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let res = Command::new("xdg-open").arg(TV_WEB_URL).spawn();
+            if let Ok(mut st) = shared.lock() {
+                match res {
+                    Ok(_) => st.push_log("Opened TradingView Web in default browser"),
+                    Err(e) => st.push_log(format!("Failed to open browser: {e}")),
+                }
             }
         }
     });
