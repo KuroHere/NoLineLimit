@@ -146,6 +146,52 @@ export function AppIcon({ name, size = 16, filled = false }) {
       </svg>
     );
   }
+  if (name === "logo") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 28 28" fill="none">
+        <defs>
+          <linearGradient id="nllg" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#3b82f6" />
+            <stop offset="100%" stopColor="#1d4ed8" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="24" height="24" rx="7" fill="url(#nllg)" />
+        <path d="M7.5 19.5L11.5 11.5L16 16.5L20.5 8.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="7.5" cy="19.5" r="2.1" fill="#1d4ed8" stroke="#ffffff" strokeWidth="1.3" />
+        <circle cx="11.5" cy="11.5" r="2" fill="#1d4ed8" stroke="#ffffff" strokeWidth="1.3" />
+        <circle cx="16" cy="16.5" r="2" fill="#1d4ed8" stroke="#ffffff" strokeWidth="1.3" />
+        <circle cx="20.5" cy="8.5" r="2.1" fill="#1d4ed8" stroke="#ffffff" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (name === "sliders") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="2" y1="14" x2="6" y2="14" /><line x1="10" y1="8" x2="14" y2="8" /><line x1="18" y1="16" x2="22" y2="16" />
+      </svg>
+    );
+  }
+  if (name === "keyboard") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+      </svg>
+    );
+  }
+  if (name === "sync") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+        <path d="M16 16h5v5" />
+      </svg>
+    );
+  }
   if (name === "cursor") {
     return (
       <svg width="17" height="17" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.5">

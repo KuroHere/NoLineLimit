@@ -497,28 +497,36 @@ export default function ShowcaseSandbox({ t, lang }) {
         ctx.lineTo(ex, ey);
         ctx.stroke();
       } else if (d.type === "channel") {
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.moveTo(x1, y1 - 36);
-        ctx.lineTo(x2, y2 - 36);
-        ctx.stroke();
-        ctx.fillStyle = `rgba(41, 98, 255, ${alpha * 0.5})`;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.lineTo(x2, y2 - 36);
-        ctx.lineTo(x1, y1 - 36);
-        ctx.closePath();
-        ctx.fill();
+        if (d.showBorder !== false) {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.moveTo(x1, y1 - 36);
+          ctx.lineTo(x2, y2 - 36);
+          ctx.stroke();
+        }
+        if (d.showFill !== false) {
+          ctx.fillStyle = `rgba(41, 98, 255, ${alpha * 0.5})`;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.lineTo(x2, y2 - 36);
+          ctx.lineTo(x1, y1 - 36);
+          ctx.closePath();
+          ctx.fill();
+        }
       } else if (d.type === "rect") {
         const rx = Math.min(x1, x2);
         const ry = Math.min(y1, y2);
         const rw = Math.abs(x2 - x1);
         const rh = Math.abs(y2 - y1);
-        ctx.fillStyle = col === "#ef4444" ? `rgba(239, 68, 68, ${alpha})` : `rgba(124, 92, 255, ${alpha})`;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
+        if (d.showFill !== false) {
+          ctx.fillStyle = col === "#ef4444" ? `rgba(239, 68, 68, ${alpha})` : `rgba(124, 92, 255, ${alpha})`;
+          ctx.fillRect(rx, ry, rw, rh);
+        }
+        if (d.showBorder !== false) {
+          ctx.strokeRect(rx, ry, rw, rh);
+        }
         if (d.showMidline !== false) {
           ctx.beginPath();
           ctx.moveTo(rx, ry + rh * 0.5);
@@ -530,11 +538,15 @@ export default function ShowcaseSandbox({ t, lang }) {
         const cy = (y1 + y2) * 0.5;
         const rx = Math.max(6, Math.abs(x2 - x1) * 0.5);
         const ry = Math.max(6, Math.abs(y2 - y1) * 0.5);
-        ctx.fillStyle = `rgba(41, 98, 255, ${alpha * 0.6})`;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        if (d.showFill !== false) {
+          ctx.fillStyle = `rgba(41, 98, 255, ${alpha * 0.6})`;
+          ctx.fill();
+        }
+        if (d.showBorder !== false) {
+          ctx.stroke();
+        }
       } else if (d.type === "long" || d.type === "short") {
         const isLong = d.type === "long";
         const rx = Math.min(x1, x2);
@@ -1726,6 +1738,8 @@ export default function ShowcaseSandbox({ t, lang }) {
             setConfig={setConfig}
             chartTheme={chartTheme}
             setChartTheme={setChartTheme}
+            overlayMode={overlayMode}
+            setOverlayMode={setOverlayMode}
             onExportJson={handleExportJson}
             onImportJson={handleImportJson}
             onClearTicker={handleClear}
