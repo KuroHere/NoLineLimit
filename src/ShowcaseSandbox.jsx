@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { GlobalSettingsModal, ShapeSettingsModal } from "./ShowcaseModals.jsx";
+import { AppIcon, ToolSvg } from "./AppIcons.jsx";
 
 const DATASETS = {
   "MNQ1!": {
@@ -38,23 +39,13 @@ const DATASETS = {
 };
 
 const INITIAL_DRAWINGS = {
-  "MNQ1!": [
-    { id: "d1", type: "hline", x1: 0.36, y1: 0.29, x2: 0.96, y2: 0.29, color: "#ef4444", lineWidth: 1.7, lineStyle: "solid", label: "" },
-    { id: "d2", type: "liq", x1: 0.41, y1: 0.16, x2: 0.95, y2: 0.16, color: "#18181b", lineWidth: 1.7, lineStyle: "solid", label: "$$$" },
-    { id: "d3", type: "liq", x1: 0.77, y1: 0.42, x2: 0.95, y2: 0.42, color: "#18181b", lineWidth: 1.7, lineStyle: "solid", label: "$$$" },
-    { id: "d4", type: "rect", x1: 0.62, y1: 0.69, x2: 0.94, y2: 0.78, color: "#ef4444", lineWidth: 1.5, lineStyle: "solid", fillOpacity: 0.2, showMidline: true, label: "" },
-    { id: "d5", type: "hline", x1: 0.66, y1: 0.61, x2: 0.94, y2: 0.61, color: "#ef4444", lineWidth: 1.6, lineStyle: "solid", label: "0.5" },
-    { id: "d6", type: "hline", x1: 0.56, y1: 0.93, x2: 0.96, y2: 0.93, color: "#ef4444", lineWidth: 1.6, lineStyle: "solid", label: "Prev Month Low" }
-  ],
-  BTCUSDT: [
-    { id: "b1", type: "trend", x1: 0.14, y1: 0.76, x2: 0.82, y2: 0.22, color: "#2962ff", lineWidth: 2, lineStyle: "solid", label: "" },
-    { id: "b2", type: "fib", x1: 0.26, y1: 0.68, x2: 0.74, y2: 0.28, color: "#7c5cff", lineWidth: 1.6, lineStyle: "solid", label: "" }
-  ]
+  "MNQ1!": [],
+  BTCUSDT: []
 };
 
 const DEFAULT_CONFIG = {
   autoStartExpanded: true,
-  stayInDrawingMode: true,
+  stayInDrawingMode: false,
   showPriceLabels: true,
   color: "#2962ff",
   fillOpacity: 0.2,
@@ -79,59 +70,19 @@ const ALL_TOOLS = [
   { id: "ray", group: "lines", title: "Ray" },
   { id: "hline", group: "lines", title: "Horizontal (Alt+H)" },
   { id: "vline", group: "lines", title: "Vertical Line" },
-  { id: "liq", group: "lines", title: "$$$ Liquidity Line" },
+  { id: "liq", group: "lines", title: "Liquidity Line" },
   { id: "channel", group: "lines", title: "Parallel Channel" },
-  { id: "rect", group: "geo", title: "Zone / FVG Box" },
-  { id: "circle", group: "geo", title: "Ellipse / Highlight" },
+  { id: "rect", group: "geo", title: "Rectangle" },
+  { id: "circle", group: "geo", title: "Ellipse" },
   { id: "fib", group: "fib", title: "Fib Retracement (Alt+F)" },
-  { id: "long", group: "trade", title: "Long Position R:R" },
-  { id: "short", group: "trade", title: "Short Position R:R" },
-  { id: "measure", group: "trade", title: "Price / Bar Measure" },
-  { id: "text", group: "trade", title: "Text Tag" }
+  { id: "long", group: "trade", title: "Long Position" },
+  { id: "short", group: "trade", title: "Short Position" },
+  { id: "measure", group: "trade", title: "Price Range" },
+  { id: "text", group: "trade", title: "Text" }
 ];
 
-const ARCHIVED_BASE_COUNT = 23;
+const ARCHIVED_BASE_COUNT = 0;
 const PROP_COLORS = ["#2962ff", "#ef4444", "#10b981", "#8b5cf6", "#18181b", "#ffffff"];
-
-function ToolGlyph({ id }) {
-  if (id === "trend") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="5" cy="19" r="2" /><circle cx="19" cy="5" r="2" /><line x1="6.5" y1="17.5" x2="17.5" y2="6.5" /></svg>;
-  }
-  if (id === "ray") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="5" cy="19" r="2" /><line x1="6.5" y1="17.5" x2="21" y2="3" /></svg>;
-  }
-  if (id === "hline") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="2" /><line x1="3" y1="12" x2="10" y2="12" /><line x1="14" y1="12" x2="21" y2="12" /></svg>;
-  }
-  if (id === "vline") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="2" /><line x1="12" y1="3" x2="12" y2="10" /><line x1="12" y1="14" x2="12" y2="21" /></svg>;
-  }
-  if (id === "liq") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><polyline points="4 17 4 9 20 9" /></svg>;
-  }
-  if (id === "channel") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><line x1="4" y1="18" x2="18" y2="6" /><line x1="6" y1="22" x2="20" y2="10" /></svg>;
-  }
-  if (id === "rect") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><rect x="4" y="6" width="16" height="12" rx="1.5" /></svg>;
-  }
-  if (id === "circle") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><ellipse cx="12" cy="12" rx="8" ry="6" /></svg>;
-  }
-  if (id === "fib") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>;
-  }
-  if (id === "long") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><rect x="4" y="4" width="16" height="9" rx="1" /><rect x="4" y="14" width="16" height="6" rx="1" /></svg>;
-  }
-  if (id === "short") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><rect x="4" y="4" width="16" height="6" rx="1" /><rect x="4" y="11" width="16" height="9" rx="1" /></svg>;
-  }
-  if (id === "measure") {
-    return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z" /></svg>;
-  }
-  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><polyline points="4 7 4 4 20 4 20 7" /><line x1="9" y1="20" x2="15" y2="20" /><line x1="12" y1="4" x2="12" y2="20" /></svg>;
-}
 
 function buildOhlc(symbol, tf) {
   const ds = DATASETS[symbol];
@@ -1246,13 +1197,13 @@ export default function ShowcaseSandbox({ t, lang }) {
     {
       id: "cursor",
       title: lang === "vi" ? "Con trỏ / Chọn & Kéo chart" : "Cursor / Select & Pan",
-      svg: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 2v20" /><path d="M2 12h20" /></svg>
+      svg: <AppIcon name="cursor" />
     },
-    ...ALL_TOOLS.slice(0, 7).map((item) => ({ id: item.id, title: item.title, svg: <ToolGlyph id={item.id} /> })),
+    ...ALL_TOOLS.slice(0, 7).map((item) => ({ id: item.id, title: item.title, svg: <ToolSvg id={item.id} /> })),
     {
       id: "eraser",
       title: lang === "vi" ? "Tẩy nét vẽ" : "Eraser",
-      svg: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" /><path d="M22 21H7" /><path d="m5 11 9 9" /></svg>
+      svg: <ToolSvg id="eraser" />
     }
   ];
 
@@ -1314,7 +1265,8 @@ export default function ShowcaseSandbox({ t, lang }) {
             className={`tv-lock-pill${chartLocked ? " active" : ""}`}
             onClick={() => setChartLocked((p) => !p)}
           >
-            {chartLocked ? (lang === "vi" ? "🔒 Đang khóa Chart" : "🔒 Chart Locked") : (lang === "vi" ? "🔓 Khóa Zoom Chart" : "🔓 Lock Zoom")}
+            <AppIcon name="lock" size={13} />
+            <span>{chartLocked ? (lang === "vi" ? "Đang khóa Chart" : "Chart Locked") : (lang === "vi" ? "Khóa Zoom Chart" : "Lock Zoom")}</span>
           </button>
           <span className={`sandbox-counter${isBypassed ? " bypassed" : !overlayMode && totalCount >= 30 ? " capped" : ""}`}>
             {overlayMode ? `${totalCount} / ∞${isBypassed ? ` · ${t.sbBypassed}` : ""}` : `${Math.min(30, totalCount)} / 30`}
@@ -1346,7 +1298,7 @@ export default function ShowcaseSandbox({ t, lang }) {
             className={`tv-rail-btn${magnetMode === "weak" ? " magnet-weak" : magnetMode === "strong" ? " magnet-strong" : ""}`}
             onClick={() => setMagnetMode((p) => (p === "off" ? "weak" : p === "weak" ? "strong" : "off"))}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 5v7a7 7 0 0 0 14 0V5" /><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4" /></svg>
+            <AppIcon name="magnet" />
           </button>
           <button
             type="button"
@@ -1354,7 +1306,7 @@ export default function ShowcaseSandbox({ t, lang }) {
             className={`tv-rail-btn${lockAll ? " active" : ""}`}
             onClick={() => setLockAll((p) => !p)}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect width="14" height="10" x="5" y="11" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+            <AppIcon name="lock" size={16} />
           </button>
           <button
             type="button"
@@ -1362,10 +1314,10 @@ export default function ShowcaseSandbox({ t, lang }) {
             className={`tv-rail-btn${hideAll ? " active" : ""}`}
             onClick={() => setHideAll((p) => !p)}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+            <AppIcon name="eye" size={16} />
           </button>
           <button type="button" title="Trash" className="tv-rail-btn" onClick={handleClear}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /></svg>
+            <AppIcon name="trash" />
           </button>
         </div>
 
@@ -1410,10 +1362,11 @@ export default function ShowcaseSandbox({ t, lang }) {
                   <div className="tvd-rel-wrap">
                     <button
                       type="button"
-                      className="tvd-prop-btn"
+                      className="tvd-btn"
+                      title="Template"
                       onClick={() => setTemplateMenuOpen((p) => !p)}
                     >
-                      Template ▾
+                      <AppIcon name="template" />
                     </button>
                     {templateMenuOpen && (
                       <div className="tvd-menu-pop">
@@ -1446,25 +1399,41 @@ export default function ShowcaseSandbox({ t, lang }) {
                       </div>
                     )}
                   </div>
-                  <span className="tvd-sep" />
-                  <div className="tvd-color-row">
-                    {PROP_COLORS.map((col) => (
-                      <button
-                        key={col}
-                        type="button"
-                        className={`tvd-swatch${selectedShape.color === col ? " active" : ""}`}
-                        style={{ background: col }}
-                        onClick={() => updateSelectedShape({ color: col })}
-                      />
-                    ))}
+                  <div className="tvd-color-btn-wrap">
+                    <button
+                      type="button"
+                      className="tvd-prop-color-btn"
+                      title="Line Color"
+                      onClick={() => {
+                        const idx = PROP_COLORS.indexOf(selectedShape.color);
+                        updateSelectedShape({ color: PROP_COLORS[(idx + 1) % PROP_COLORS.length] });
+                      }}
+                    >
+                      <AppIcon name="pencil" />
+                      <span className="tvd-color-bar" style={{ background: selectedShape.color || config.color }} />
+                    </button>
                   </div>
+                  {["rect", "circle", "channel", "fib", "long", "short"].includes(selectedShape.type) && (
+                    <button
+                      type="button"
+                      className="tvd-prop-color-btn"
+                      title="Fill Opacity"
+                      onClick={() => {
+                        const cur = selectedShape.fillOpacity ?? 0.2;
+                        updateSelectedShape({ fillOpacity: cur >= 0.4 ? 0.1 : +(cur + 0.1).toFixed(2) });
+                      }}
+                    >
+                      <AppIcon name="bucket" />
+                      <span className="tvd-color-bar" style={{ background: selectedShape.color || config.color, opacity: Math.min(1, (selectedShape.fillOpacity ?? 0.2) * 2) }} />
+                    </button>
+                  )}
                   <span className="tvd-sep" />
                   <button
                     type="button"
                     className="tvd-prop-btn"
                     onClick={() => updateSelectedShape({ lineWidth: ((selectedShape.lineWidth || 2) % 4) + 1 })}
                   >
-                    {selectedShape.lineWidth || 2}px
+                    — {selectedShape.lineWidth || 2}px
                   </button>
                   <button
                     type="button"
@@ -1476,13 +1445,14 @@ export default function ShowcaseSandbox({ t, lang }) {
                   >
                     {selectedShape.lineStyle === "dash" ? "╌╌" : selectedShape.lineStyle === "dot" ? "┄┄" : "━━"}
                   </button>
+                  <span className="tvd-sep" />
                   <button
                     type="button"
                     title={lang === "vi" ? "Cài đặt chi tiết hình" : "Shape Settings"}
                     className="tvd-btn"
                     onClick={() => setShapeSettingsTarget(selectedShape)}
                   >
-                    ⚙
+                    <AppIcon name="settings" />
                   </button>
                   <button
                     type="button"
@@ -1490,7 +1460,7 @@ export default function ShowcaseSandbox({ t, lang }) {
                     className="tvd-btn"
                     onClick={handleDuplicateSelected}
                   >
-                    ⧉
+                    <AppIcon name="clone" />
                   </button>
                   <button
                     type="button"
@@ -1498,7 +1468,7 @@ export default function ShowcaseSandbox({ t, lang }) {
                     className={`tvd-btn${selectedShape.locked ? " active" : ""}`}
                     onClick={() => updateSelectedShape({ locked: !selectedShape.locked })}
                   >
-                    {selectedShape.locked ? "🔒" : "🔓"}
+                    <AppIcon name="lock" size={15} />
                   </button>
                   <button
                     type="button"
@@ -1513,7 +1483,7 @@ export default function ShowcaseSandbox({ t, lang }) {
                       setSelectedIds([]);
                     }}
                   >
-                    ×
+                    <AppIcon name="trash" />
                   </button>
                 </motion.div>
               )}
@@ -1525,14 +1495,19 @@ export default function ShowcaseSandbox({ t, lang }) {
                 title={lang === "vi" ? "Kéo để di chuyển thanh công cụ" : "Drag to move floating bars"}
                 onPointerDown={startBarDrag}
               >
-                <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
-                  <circle cx="3" cy="3" r="1.1" /><circle cx="7" cy="3" r="1.1" />
-                  <circle cx="3" cy="7" r="1.1" /><circle cx="7" cy="7" r="1.1" />
-                  <circle cx="3" cy="11" r="1.1" /><circle cx="7" cy="11" r="1.1" />
-                </svg>
+                <AppIcon name="drag" />
               </div>
               <span className="tvd-pill-text">
-                {statusFlash || `${toolName} (${totalCount})`}
+                {statusFlash ? (
+                  statusFlash
+                ) : (
+                  <>
+                    <span style={{ color: !overlayMode ? "#ff9800" : tool === "cursor" ? "#e0e3eb" : "#5b9cf6" }}>
+                      {toolName}
+                    </span>{" "}
+                    <span className="tvd-pill-sub">({totalCount})</span>
+                  </>
+                )}
               </span>
               <button
                 type="button"
@@ -1554,32 +1529,44 @@ export default function ShowcaseSandbox({ t, lang }) {
                     className={`tvd-btn${magnetMode === "weak" ? " active" : magnetMode === "strong" ? " mag-strong" : ""}`}
                     onClick={() => setMagnetMode((p) => (p === "off" ? "weak" : p === "weak" ? "strong" : "off"))}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M5 5v7a7 7 0 0 0 14 0V5" /><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4" /></svg>
+                    <AppIcon name="magnet" />
                   </button>
                   <button
                     type="button"
                     title="Stay in drawing mode"
-                    className={`tvd-btn${config.stayInDrawingMode ? " active" : ""}`}
+                    className={`tvd-stay-btn${config.stayInDrawingMode ? " active" : ""}`}
                     onClick={() => setConfig((p) => ({ ...p, stayInDrawingMode: !p.stayInDrawingMode }))}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg>
+                    {lang === "vi" ? "Giữ" : "Stay"}
                   </button>
                   <span className="tvd-sep" />
                   <button type="button" title="Undo (Ctrl+Z)" className="tvd-btn" onClick={handleUndo} disabled={undoStack.length === 0}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 7v6h6" /><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" /></svg>
+                    <AppIcon name="undo" />
                   </button>
                   <button type="button" title="Redo (Ctrl+Y)" className="tvd-btn" onClick={handleRedo} disabled={redoStack.length === 0}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 7v6h-6" /><path d="M3 17a9 9 0 0 1 15-6.7L21 13" /></svg>
+                    <AppIcon name="redo" />
                   </button>
                   <button type="button" title="Clear drawings" className="tvd-btn danger" onClick={handleClear}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /></svg>
+                    <AppIcon name="trash" />
                   </button>
                   <span className="tvd-sep" />
                   <button type="button" title="Favorites Bar" className={`tvd-btn${showFavBar ? " star-on" : ""}`} onClick={() => setShowFavBar((p) => !p)}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill={showFavBar ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                    <AppIcon name="star" filled={showFavBar} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Bar Replay"
+                    className={`tvd-btn${replayCount !== null ? " active" : ""}`}
+                    onClick={() => {
+                      if (replayCount === null) setReplayCount(22);
+                      else if (replayCount < fullOhlc.length) setReplayCount((p) => Math.min(fullOhlc.length, p + 5));
+                      else setReplayCount(null);
+                    }}
+                  >
+                    <AppIcon name="replay" />
                   </button>
                   <button type="button" title="Snapshot" className="tvd-btn" onClick={handleSnapshot}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></svg>
+                    <AppIcon name="camera" />
                   </button>
                   <button
                     type="button"
@@ -1587,13 +1574,13 @@ export default function ShowcaseSandbox({ t, lang }) {
                     className={`tvd-btn${globalSettingsOpen ? " active" : ""}`}
                     onClick={() => setGlobalSettingsOpen(true)}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                    <AppIcon name="settings" />
                   </button>
                 </>
               )}
 
               <button type="button" title={collapsedBar ? "Expand" : "Minimize"} className="tvd-btn" onClick={() => setCollapsedBar((p) => !p)}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                <AppIcon name="collapse" />
               </button>
             </div>
 
@@ -1617,7 +1604,7 @@ export default function ShowcaseSandbox({ t, lang }) {
                         className={`tvd-btn${tool === fid ? " active" : ""}`}
                         onClick={() => setTool(fid)}
                       >
-                        <ToolGlyph id={fid} />
+                        <ToolSvg id={fid} />
                       </button>
                     );
                   })}
@@ -1644,7 +1631,7 @@ export default function ShowcaseSandbox({ t, lang }) {
                                 );
                               }}
                             />
-                            <ToolGlyph id={item.id} />
+                            <ToolSvg id={item.id} />
                             <span>{item.title}</span>
                           </label>
                         ))}
@@ -1689,9 +1676,10 @@ export default function ShowcaseSandbox({ t, lang }) {
         </div>
 
         <div className="tv-right-rail">
-          {["list", "clock", "bell", "layers"].map((k) => (
-            <span key={k} className="tv-rail-dot" />
-          ))}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="8" /><polyline points="12 8 12 12 15 14" /></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><polygon points="12 3 21 8 12 13 3 8 12 3" /><polyline points="3 13 12 18 21 13" /></svg>
         </div>
       </div>
 

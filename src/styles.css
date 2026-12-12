@@ -1099,12 +1099,15 @@ footer p + p { margin-top: 6px; }
 }
 .tv-top-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .tv-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.05);
   color: #c8ccd8;
   font-size: 0.72rem;
   font-weight: 600;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
@@ -1216,16 +1219,11 @@ footer p + p { margin-top: 6px; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   padding: 14px 4px;
   background: #131722;
   border-left: 1px solid rgba(255, 255, 255, 0.08);
-}
-.tv-rail-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  border: 1.5px solid rgba(149, 152, 161, 0.45);
+  color: #9598a1;
 }
 
 .tv-center-stage {
@@ -1277,15 +1275,53 @@ footer p + p { margin-top: 6px; }
 .tvd-bar {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 4px 7px;
+  gap: 4px;
+  padding: 5px 10px;
   border-radius: 10px;
-  background: rgba(24, 26, 32, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: rgba(26, 28, 34, 0.88);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
   color: #d1d4dc;
+}
+.tvd-fav-bar .tvd-btn { width: 30px; height: 30px; }
+.tvd-pill-sub { color: #787b86; font-weight: 500; }
+.tvd-stay-btn {
+  border: 0;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: transparent;
+  color: #8a8f9b;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tvd-stay-btn.active {
+  background: rgba(41, 98, 255, 0.2);
+  color: #6897ff;
+}
+.tvd-prop-color-btn {
+  background: transparent;
+  border: 0;
+  color: #d1d4dc;
+  height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.tvd-prop-color-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.tvd-color-bar {
+  width: 16px;
+  height: 3px;
+  border-radius: 1px;
+  display: block;
 }
 
 .tvd-drag {

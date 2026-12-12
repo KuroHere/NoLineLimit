@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
+import { AppIcon } from "./AppIcons.jsx";
 
 const COLORS = ["#2962ff", "#ef4444", "#10b981", "#8b5cf6", "#f59e0b", "#18181b", "#ffffff"];
 
@@ -117,7 +118,9 @@ export function GlobalSettingsModal({
       >
         <div className="tvd-modal-header" onPointerDown={startDrag}>
           <div className="tvd-modal-title">{lang === "vi" ? "Cài đặt NoLineLimit" : "NoLineLimit Settings"}</div>
-          <button type="button" className="tvd-btn" onClick={onClose}>×</button>
+          <button type="button" className="tvd-btn" onClick={onClose}>
+            <AppIcon name="close" />
+          </button>
         </div>
 
         <div className="tvd-modal-split">
@@ -381,12 +384,14 @@ export function ShapeSettingsModal({
                   {draft.name || draft.type.toUpperCase()}
                 </span>
                 <button type="button" className="tvd-rename-btn" title="Rename" onClick={() => setRenaming(true)}>
-                  ✎
+                  <AppIcon name="rename" />
                 </button>
               </>
             )}
           </div>
-          <button type="button" className="tvd-btn" onClick={onClose}>×</button>
+          <button type="button" className="tvd-btn" onClick={onClose}>
+            <AppIcon name="close" />
+          </button>
         </div>
 
         <div className="tvd-tabs">
