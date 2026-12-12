@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { LiquidMetal } from "@paper-design/shaders-react";
 import { i18n } from "./i18n.js";
 
 function AmbientChartBg() {
@@ -313,21 +312,6 @@ export default function App() {
                 rel="noopener"
                 className="btn btn-liquid"
               >
-                <LiquidMetal
-                  colorBack="#5f3dff"
-                  colorTint="#dcd0ff"
-                  speed={1}
-                  scale={0.6}
-                  repetition={2}
-                  contour={0.4}
-                  distortion={0.07}
-                  softness={0.1}
-                  angle={70}
-                  shiftRed={0.3}
-                  shiftBlue={0.3}
-                  shape="none"
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
-                />
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                 <span>{t.ctaDownload}</span>
               </motion.a>
@@ -416,20 +400,30 @@ export default function App() {
         </motion.section>
 
         <motion.section id="showcase" initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }} variants={fadeUp}>
-          <div className="showcase-grid">
-            <motion.div className="shot-item" whileHover={{ y: -3 }} transition={{ duration: 0.2 }}>
-              <div className="shot-card glass">
-                <div className="mock-top">
-                  <span>Overlay Canvas · BTCUSDT</span>
-                  <span className="mock-badge badge-green">42 / ∞ local</span>
-                </div>
-                <div className="chart-mini"><MiniChart /></div>
-              </div>
-              <p className="shot-caption">{t.sc1}</p>
-            </motion.div>
+          <div className="exp-grid">
+            <div>
+              <div className="section-bar" style={{ margin: "0 0 12px" }} />
+              <h2 className="section-title" style={{ textAlign: "left", marginBottom: "12px" }}>A Better TradingView Experience</h2>
+              <p style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
+                Block ads, remove popups, and unlock the full potential of TradingView with NoLineLimit.
+              </p>
+              <ul className="exp-list">
+                {whatItems.slice(0, 4).map((item, idx) => (
+                  <li key={idx}>
+                    <span className="exp-check">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                    </span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+              <a href="#download" className="btn btn-liquid">
+                <span>See More Features →</span>
+              </a>
+            </div>
 
-            <motion.div className="shot-item" whileHover={{ y: -3 }} transition={{ duration: 0.2 }}>
-              <div className="shot-card glass">
+            <div className="exp-stack">
+              <div className="glass" style={{ borderRadius: "14px", padding: "16px" }}>
                 <div className="mock-top">
                   <span>Popup &amp; Ad Blocker</span>
                   <span className="mock-badge badge-red">{t.sc2Badge}</span>
@@ -440,38 +434,47 @@ export default function App() {
                   <div className="mock-row"><strong>Bottom Chart Ad Overlay</strong><span>BLOCKED</span></div>
                 </div>
               </div>
-              <p className="shot-caption">{t.sc2}</p>
-            </motion.div>
 
-            <motion.div className="shot-item" whileHover={{ y: -3 }} transition={{ duration: 0.2 }}>
-              <div className="shot-card glass">
-                <div className="mock-top">
-                  <span>tv-drawings.json</span>
-                  <span className="mock-badge badge-blue">Local Disk</span>
+              <div className="bento-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div className="glass" style={{ borderRadius: "14px", padding: "14px" }}>
+                  <div className="mock-top">
+                    <span>tv-drawings.json</span>
+                    <span className="mock-badge badge-blue">Local Disk</span>
+                  </div>
+                  <div className="mock-rows">
+                    <div className="mock-row"><strong>BTCUSDT</strong><span>42</span></div>
+                    <div className="mock-row"><strong>XAUUSD</strong><span>28</span></div>
+                  </div>
                 </div>
-                <div className="mock-rows">
-                  <div className="mock-row"><strong>BTCUSDT</strong><span>42 drawings</span></div>
-                  <div className="mock-row"><strong>XAUUSD</strong><span>28 drawings</span></div>
-                  <div className="mock-row"><strong>NVDA</strong><span>19 drawings</span></div>
+                <div className="glass" style={{ borderRadius: "14px", padding: "14px" }}>
+                  <div className="mock-top">
+                    <span>Launcher</span>
+                    <span className="mock-badge badge-green">CDP :9222</span>
+                  </div>
+                  <div className="mock-rows">
+                    <div className="mock-row"><strong>Desktop</strong><span>Connected</span></div>
+                    <div className="mock-row"><strong>Tray</strong><span>Active</span></div>
+                  </div>
                 </div>
               </div>
-              <p className="shot-caption">{t.sc3}</p>
-            </motion.div>
+            </div>
+          </div>
+        </motion.section>
 
-            <motion.div className="shot-item" whileHover={{ y: -3 }} transition={{ duration: 0.2 }}>
-              <div className="shot-card glass">
-                <div className="mock-top">
-                  <span>NoLineLimit Launcher</span>
-                  <span className="mock-badge badge-green">CDP :9222</span>
-                </div>
-                <div className="mock-rows">
-                  <div className="mock-row"><strong>{t.sc4r1}</strong><span>Connected</span></div>
-                  <div className="mock-row"><strong>{t.sc4r2}</strong><span>Active</span></div>
-                  <div className="mock-row"><strong>{t.sc4r3}</strong><span>Synced</span></div>
-                </div>
+        <motion.section initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.2 }} variants={fadeUp}>
+          <div className="community-banner glass">
+            <div className="community-left">
+              <div className="compact-icon" style={{ width: "44px", height: "44px", borderRadius: "12px" }}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
               </div>
-              <p className="shot-caption">{t.sc4}</p>
-            </motion.div>
+              <div>
+                <h3 style={{ fontSize: "1.1rem", marginBottom: "4px" }}>Open Source &amp; Community <span style={{ color: "var(--blue)" }}>Driven</span></h3>
+                <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>NoLineLimit is open source. Join our community, contribute, or fork the project on GitHub.</p>
+              </div>
+            </div>
+            <a href="https://github.com/KuroHere/NoLineLimit" target="_blank" rel="noopener" className="btn btn-glass">
+              <span>{t.ctaGithub}</span>
+            </a>
           </div>
         </motion.section>
 

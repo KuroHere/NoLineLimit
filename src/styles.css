@@ -472,3 +472,40 @@ footer p + p { margin-top: 6px; }
   .hero-chart-card { transform: none; }
   .hero-float-panel { right: 10px; }
 }
+
+.exp-grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  align-items: center;
+  gap: 32px;
+}
+.exp-list { list-style: none; display: grid; gap: 10px; margin: 18px 0 24px; }
+.exp-list li { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.92rem; }
+.exp-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: #9d85ff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.exp-stack { display: grid; gap: 12px; }
+.community-banner {
+  border-radius: 16px;
+  padding: 24px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  background:
+    radial-gradient(360px 180px at 92% 50%, rgba(124, 92, 255, 0.22), transparent 70%),
+    var(--glass);
+}
+.community-left { display: flex; align-items: center; gap: 16px; max-width: 600px; }
+
+@media (max-width: 860px) {
+  .exp-grid { grid-template-columns: 1fr; }
+}
