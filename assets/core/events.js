@@ -29,14 +29,14 @@ function mapTvControl(el, clientX) {
   const namedEl = el.closest('[data-name]') || btn.querySelector('[data-name]');
   const labeledEl = el.closest('[aria-label], [data-tooltip], [title]') || btn.querySelector('[aria-label], [data-tooltip], [title]');
   const candidates = [
-    btn.getAttribute("data-name"),
-    namedEl && namedEl.getAttribute("data-name"),
     btn.getAttribute("aria-label"),
     btn.getAttribute("data-tooltip"),
     btn.getAttribute("title"),
     labeledEl && labeledEl.getAttribute("aria-label"),
     labeledEl && labeledEl.getAttribute("data-tooltip"),
     labeledEl && labeledEl.getAttribute("title"),
+    namedEl && namedEl !== btn && namedEl.getAttribute("data-name"),
+    btn.getAttribute("data-name"),
   ].filter(Boolean);
   if (btn.textContent) candidates.push(btn.textContent);
 
@@ -225,8 +225,8 @@ function clampToChart(x, y) {
 const TOOL_POINT_COUNTS = {
   channel: 3, flatchannel: 3, disjointchannel: 3, fibchannel: 3, fibtimeext: 3, fibwedge: 3,
   pitchfork: 3, schiff: 3, modschiff: 3, inside: 3, pitchfan: 3, fibext: 3, triangle: 3,
-  sector: 3,
-  abcd: 4, elliottabc: 4, elliottwxy: 4,
+  sector: 3, curve: 3, arc: 3, rotatedrect: 3,
+  abcd: 4, elliottabc: 4, elliottwxy: 4, doublecurve: 4,
   xabcd: 5, cypher: 5,
   elliott12345: 6, elliottabcde: 6, elliottwxyxz: 6,
   headshoulders: 7, threedrives: 7,
@@ -390,13 +390,28 @@ function tryStartHandleOrPointDrag(shape, rawX, rawY, shapes, selectOnHit) {
     return true;
   }
   const ptIdx = hitTestPoint(shape, rawX, rawY);
-  if (ptIdx === "tp") {
+  if (ptIdx === "tp" || ptIdx === "sl" || ptIdx === "lsWidth") {
     if (selectOnHit) {
       setSingleSelection(shape.id);
       refreshPropBar();
     }
-    state.drag = { mode: "tp", shape, preDragSnap: JSON.stringify(shapes) };
-    setChartCursor("ns-resize");
+    state.drag = { mode: ptIdx, shape, preDragSnap: JSON.stringify(shapes) };
+    setChartCursor(ptIdx === "lsWidth" ? "ew-resize" : "ns-resize");
+    return true;
+  }
+  if (["p2a", "p2b", "m1", "m2"].includes(ptIdx)) {
+    if (selectOnHit) {
+      setSingleSelection(shape.id);
+      refreshPropBar();
+    }
+    state.drag = {
+      mode: "channelHandle",
+      shape,
+      key: ptIdx,
+      origPts: shape.pts.map(toScreenPt),
+      preDragSnap: JSON.stringify(shapes),
+    };
+    setChartCursor(ptIdx === "m1" || ptIdx === "m2" ? "ns-resize" : "grabbing");
     return true;
   }
   if (ptIdx !== -1) {
@@ -451,7 +466,7 @@ overlay.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (state.tool === "path" || state.tool === "pattern" || state.tool === "ghostfeed") {
+  if (state.tool === "path" || state.tool === "polyline" || state.tool === "pattern" || state.tool === "ghostfeed") {
     if (!state.pathDraft) {
       pushHistory();
       state.pathDraft = buildShapeFromPreset(state.tool, [toChartPt(x, y), toChartPt(x, y)]);
@@ -595,7 +610,7 @@ window.addEventListener(
       return;
     }
 
-    const INLINE_TEXT_HINT_TOOLS = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline"];
+    const INLINE_TEXT_HINT_TOOLS = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "hline", "hray", "vline"];
     for (let i = shapes.length - 1; i >= 0; i--) {
       const hit = shapes[i];
       if (tryStartHandleOrPointDrag(hit, rawX, rawY, shapes, true)) {
@@ -624,7 +639,7 @@ window.addEventListener(
           const cell = hitTestTableCell(hit, rawX, rawY);
           if (cell) hit._activeCell = cell;
         }
-        if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost", "table"].includes(hit.tool)) {
+        if (e.altKey && ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost", "table"].includes(hit.tool)) {
           setSingleSelection(hit.id);
           refreshPropBar();
           const cellOpts = hit.tool === "table" ? { row: hit._activeCell?.r ?? 0, col: hit._activeCell?.c ?? 0 } : undefined;
@@ -673,7 +688,7 @@ window.addEventListener(
     const shapes = getShapes();
     for (let i = shapes.length - 1; i >= 0; i--) {
       const sh = shapes[i];
-      const textHit = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool) && hitTestShapeText(sh, rawX, rawY);
+      const textHit = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "hline", "hray", "vline", "text", "textnote", "pricenote", "note", "callout", "comment", "signpost"].includes(sh.tool) && hitTestShapeText(sh, rawX, rawY);
       if (hitTest(sh, x, y) || textHit) {
         e.stopPropagation();
         e.preventDefault();
@@ -718,7 +733,8 @@ function getBoxHandleCursor(key) {
 }
 
 function getPointCursor(shape, ptIdx) {
-  if (ptIdx === "tp" || shape.tool === "hline" || shape.tool === "hray") return "ns-resize";
+  if (ptIdx === "tp" || ptIdx === "sl" || shape.tool === "hline" || shape.tool === "hray") return "ns-resize";
+  if (ptIdx === "lsWidth") return "ew-resize";
   if (shape.tool === "vline" || shape.tool === "daterange") return "ew-resize";
   return "pointer";
 }
@@ -837,6 +853,18 @@ window.addEventListener(
         const riskPx = Math.max(Math.abs(b.y - a.y), 14);
         const tpPx = s.tool === "long" ? Math.max(8, a.y - y) : Math.max(8, y - a.y);
         s.rrRatio = Math.max(0.1, Number((tpPx / riskPx).toFixed(2)));
+      } else if (state.drag.mode === "sl") {
+        state.magnetSnap = mag.snapped ? { x, y } : null;
+        const a = toScreenPt(s.pts[0]);
+        const b = toScreenPt(s.pts[1] || s.pts[0]);
+        const slY = s.tool === "long" ? Math.max(a.y + 14, y) : Math.min(a.y - 14, y);
+        s.pts[1] = toChartPt(b.x, slY);
+      } else if (state.drag.mode === "lsWidth") {
+        state.magnetSnap = null;
+        const a = toScreenPt(s.pts[0]);
+        const b = toScreenPt(s.pts[1] || s.pts[0]);
+        const nx = Math.max(a.x + 50, x);
+        s.pts[1] = toChartPt(nx, b.y);
       } else if (state.drag.mode === "tableHandle") {
         state.magnetSnap = null;
         const ob = state.drag.origBounds;
@@ -875,6 +903,44 @@ window.addEventListener(
         if (k.includes("s")) y2 = y;
         s.pts[0] = toChartPt(x1, y1);
         s.pts[1] = toChartPt(x2, y2);
+      } else if (state.drag.mode === "channelHandle") {
+        const [oa, ob, oc] = state.drag.origPts;
+        const key = state.drag.key;
+        state.magnetSnap = mag.snapped ? { x, y } : null;
+        if (s.tool === "channel" || s.tool === "fibchannel") {
+          if (key === "m1") {
+            const deltaY = y - (oa.y + ob.y) / 2;
+            s.pts[0] = toChartPt(oa.x, oa.y + deltaY);
+            s.pts[1] = toChartPt(ob.x, ob.y + deltaY);
+          } else if (key === "m2") {
+            const { p2a, p2b } = getChannelGeometry(s, oa, ob, oc);
+            const deltaY = y - (p2a.y + p2b.y) / 2;
+            s.pts[2] = toChartPt(oc.x, oc.y + deltaY);
+          } else if (key === "p2a") {
+            s.pts[0] = toChartPt(x, oa.y);
+            s.pts[2] = toChartPt(x, y);
+          } else if (key === "p2b") {
+            s.pts[1] = toChartPt(x, ob.y);
+            s.pts[2] = toChartPt(x, y);
+          }
+        } else if (s.tool === "flatchannel") {
+          if (key === "p2a") {
+            s.pts[0] = toChartPt(x, oa.y);
+            s.pts[2] = toChartPt(x, y);
+          } else if (key === "p2b") {
+            s.pts[1] = toChartPt(x, ob.y);
+            s.pts[2] = toChartPt(x, y);
+          }
+        } else if (s.tool === "disjointchannel") {
+          if (key === "p2a") {
+            s.pts[0] = toChartPt(x, oa.y);
+            s.pts[2] = toChartPt(x, y);
+          } else if (key === "p2b") {
+            s.pts[1] = toChartPt(x, ob.y);
+            s.pts[2] = toChartPt(oc.x, y + (ob.y - oa.y));
+          }
+        }
+        setChartCursor(key === "m1" || key === "m2" ? "ns-resize" : "grabbing");
       } else if (state.drag.mode === "pt") {
         let nx = x, ny = y;
         if (s.pts.length >= 2 && (state.drag.ptIdx === 0 || state.drag.ptIdx === 1)) {

@@ -348,6 +348,25 @@
       }
       return;
     }
+    if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool) && pts.length >= 3) {
+      const { p2a, p2b, m1, m2 } = getChannelGeometry(shape, a, b, pts[2]);
+      for (const p of [a, b, p2a, p2b]) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (shape.tool === "channel" || shape.tool === "fibchannel") {
+        const sz = isSelected ? 8 : 6;
+        for (const m of [m1, m2]) {
+          ctx.beginPath();
+          ctx.roundRect(m.x - sz / 2, m.y - sz / 2, sz, sz, 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      return;
+    }
     const handlePts = shape.tool === "regression" && shape._regHandles
       ? shape._regHandles
       : shape.tool === "sector" && shape._sectorHandles
@@ -369,10 +388,18 @@
       ctx.restore();
     }
     if (shape.tool === "long" || shape.tool === "short") {
+      const x = Math.min(a.x, b.x);
+      const w = Math.max(Math.abs(b.x - a.x), 50);
       const riskPx = Math.max(Math.abs(b.y - a.y), 14);
       const tpPx = riskPx * (shape.rrRatio || 2);
-      const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
+      const isLong = shape.tool === "long";
+      const tpY = isLong ? a.y - tpPx : a.y + tpPx;
+      const slY = isLong ? a.y + riskPx : a.y - riskPx;
+      handlePts.length = 0;
+      handlePts.push({ x: a.x, y: a.y });
+      handlePts.push({ x: a.x, y: slY });
       handlePts.push({ x: a.x, y: tpY });
+      handlePts.push({ x: x + w, y: a.y });
     }
     for (const p of handlePts) {
       ctx.beginPath();
@@ -563,16 +590,7 @@
         const c = pts[2] || { x: b.x, y: a.y + 50 };
         const dx = b.x - a.x;
         const dy = b.y - a.y;
-        let p2a, p2b;
-        if (shape.tool === "channel") {
-          const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
-          const dyOff = c.y - lineYAtC;
-          p2a = { x: a.x, y: a.y + dyOff };
-          p2b = { x: b.x, y: b.y + dyOff };
-        } else {
-          p2a = { x: a.x, y: c.y };
-          p2b = { x: b.x, y: shape.tool === "flatchannel" ? c.y : c.y - dy };
-        }
+        const { p2a, p2b } = getChannelGeometry(shape, a, b, c);
         const len1 = Math.hypot(dx, dy) || 1;
         const len2 = Math.hypot(p2b.x - p2a.x, p2b.y - p2a.y) || 1;
         const k1 = 4000 / len1;
@@ -601,15 +619,36 @@
         ctx.moveTo(l2a.x, l2a.y);
         ctx.lineTo(l2b.x, l2b.y);
         ctx.stroke();
+        const mLeft = { x: (l1a.x + l2a.x) / 2, y: (l1a.y + l2a.y) / 2 };
+        const mRight = { x: (l1b.x + l2b.x) / 2, y: (l1b.y + l2b.y) / 2 };
+        const cx = (a.x + b.x + p2a.x + p2b.x) / 4;
+        const cy = (a.y + b.y + p2a.y + p2b.y) / 4;
+        let rot = Math.atan2(mRight.y - mLeft.y, mRight.x - mLeft.x);
+        if (rot > Math.PI / 2) rot -= Math.PI;
+        else if (rot < -Math.PI / 2) rot += Math.PI;
         if (shape.showMidline !== false) {
           ctx.save();
+          if (shape.text && typeof getShapeTextLayout === "function") {
+            const lay = getShapeTextLayout(shape, cx, cy, rot, mLeft, mRight, false);
+            if (lay) {
+              ctx.beginPath();
+              ctx.rect(0, 0, chartRect.width, chartRect.height);
+              ctx.save();
+              ctx.translate(lay.tx, lay.ty);
+              ctx.rotate(lay.rot);
+              ctx.rect(lay.boxLeft - 4, lay.boxTop - 2, lay.maxW + 8, lay.totalH + 4);
+              ctx.restore();
+              ctx.clip("evenodd");
+            }
+          }
           setLineDash("dash");
           ctx.beginPath();
-          ctx.moveTo((l1a.x + l2a.x) / 2, (l1a.y + l2a.y) / 2);
-          ctx.lineTo((l1b.x + l2b.x) / 2, (l1b.y + l2b.y) / 2);
+          ctx.moveTo(mLeft.x, mLeft.y);
+          ctx.lineTo(mRight.x, mRight.y);
           ctx.stroke();
           ctx.restore();
         }
+        drawShapeText(shape, cx, cy, rot, mLeft, mRight, showTextHint);
         break;
       }
 
@@ -1338,12 +1377,52 @@
       case "gannfan": {
         const dx = b.x - a.x, dy = b.y - a.y;
         const k = 4000 / (Math.hypot(dx, dy) || 1);
-        for (const r of [1, 2, 0.5, 3, 1 / 3, 4, 0.25, 8, 0.125]) {
+        const rays = [
+          { r: 8, label: "1/8" },
+          { r: 4, label: "1/4" },
+          { r: 3, label: "1/3" },
+          { r: 2, label: "1/2" },
+          { r: 1, label: "1/1" },
+          { r: 0.5, label: "2/1" },
+          { r: 1 / 3, label: "3/1" },
+          { r: 0.25, label: "4/1" },
+          { r: 0.125, label: "8/1" },
+        ];
+        const ptsEnd = rays.map((ray) => ({
+          ...ray,
+          ex: a.x + dx * k,
+          ey: a.y + dy * ray.r * k,
+        }));
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
-          ctx.lineTo(a.x + dx * k, a.y + dy * r * k);
-          ctx.stroke();
+          ctx.lineTo(ptsEnd[0].ex, ptsEnd[0].ey);
+          ctx.lineTo(ptsEnd[ptsEnd.length - 1].ex, ptsEnd[ptsEnd.length - 1].ey);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         }
+        ctx.save();
+        ctx.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        for (const ray of ptsEnd) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(ray.ex, ray.ey);
+          ctx.stroke();
+          const lx = a.x + dx * 0.55;
+          const ly = a.y + dy * ray.r * 0.55;
+          if (Number.isFinite(lx) && Number.isFinite(ly)) {
+            ctx.fillText(ray.label, lx + 4, ly - 3);
+          }
+        }
+        ctx.restore();
         break;
       }
 
@@ -1939,19 +2018,18 @@
         ctx.closePath();
         ctx.fill();
         ctx.restore();
+        const e1 = { x: a.x + Math.cos(ang1) * r, y: a.y + Math.sin(ang1) * r };
+        const e2 = { x: a.x + Math.cos(ang2) * r, y: a.y + Math.sin(ang2) * r };
         ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
+        ctx.moveTo(e1.x, e1.y);
         ctx.lineTo(a.x, a.y);
-        ctx.lineTo(c.x, c.y);
+        ctx.lineTo(e2.x, e2.y);
         ctx.stroke();
-        const wLvls = [
-          [0.236, "#F23645"], [0.382, "#FF9800"], [0.5, "#4caf50"],
-          [0.618, "#089981"], [0.786, "#00bcd4"], [1, "#808080"],
-        ];
+        const wLvls = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
         ctx.font = "11px sans-serif";
-        for (const [l, lc] of wLvls) {
-          ctx.strokeStyle = lc;
-          ctx.fillStyle = lc;
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        for (const l of wLvls) {
           ctx.beginPath();
           ctx.arc(a.x, a.y, r * l, ang1, ang2, ccw);
           ctx.stroke();
@@ -2519,8 +2597,84 @@
         break;
       }
 
+      case "curve": {
+        const a = pts[0];
+        const cp = pts[1] || a;
+        const b = pts[2] || cp;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cp.x, cp.y, b.x, b.y);
+        ctx.stroke();
+        break;
+      }
+
+      case "doublecurve": {
+        const a = pts[0];
+        const cp1 = pts[1] || a;
+        const cp2 = pts[2] || cp1;
+        const b = pts[3] || cp2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, b.x, b.y);
+        ctx.stroke();
+        break;
+      }
+
+      case "arc": {
+        const a = pts[0];
+        const b = pts[1] || a;
+        const c = pts[2] || { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 30 };
+        const cp = { x: 2 * c.x - (a.x + b.x) / 2, y: 2 * c.y - (a.y + b.y) / 2 };
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cp.x, cp.y, b.x, b.y);
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cp.x, cp.y, b.x, b.y);
+        ctx.stroke();
+        break;
+      }
+
+      case "rotatedrect": {
+        const a = pts[0];
+        const b = pts[1] || a;
+        const c = pts[2] || { x: a.x, y: a.y + 40 };
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const h = (c.x - a.x) * nx + (c.y - a.y) * ny;
+        const p3 = { x: b.x + nx * h, y: b.y + ny * h };
+        const p4 = { x: a.x + nx * h, y: a.y + ny * h };
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.lineTo(p4.x, p4.y);
+        ctx.closePath();
+        if (shape.showFill !== false && fillOp > 0) {
+          ctx.save();
+          ctx.fillStyle = fillCol;
+          ctx.globalAlpha = fillOp;
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.stroke();
+        break;
+      }
+
       case "brush":
       case "path":
+      case "polyline":
       case "pattern":
       case "xabcd":
       case "cypher":

@@ -101,6 +101,20 @@
     #tv-draw-propbar, #tv-draw-favbar {
       animation: tvdFadeScaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     }
+    #tv-draw-favbar .tvd-btn {
+      width: 30px;
+      height: 30px;
+    }
+    #tv-draw-favbar .tvd-sep {
+      height: 20px;
+      opacity: 0.55;
+    }
+    #tv-draw-favbar .tvd-btn.tvd-fav-dragging {
+      opacity: 0.75;
+      transform: scale(1.08);
+      cursor: grabbing;
+      background: var(--tvd-bg-hover);
+    }
     @keyframes tvdCaretBlink {
       0%, 49% { opacity: 1; }
       50%, 100% { opacity: 0; }
@@ -747,7 +761,7 @@
   const TOOL_GROUPS = [
     { key: "grpLines", tools: ["trend", "ray", "infoline", "ext", "trendangle", "hline", "hray", "vline", "cross", "channel", "flatchannel", "disjointchannel", "regression", "pitchfork", "schiff", "modschiff", "inside"] },
     { key: "grpFibGann", tools: ["fibo", "fibext", "fibchannel", "fibfan", "fibarcs", "fibcircles", "fibspiral", "fibwedge", "fibtimeext", "pitchfan", "fibtime", "gannbox", "gannfixed", "gannsquare", "gannfan", "cyclic", "timecycles", "sineline"] },
-    { key: "grpShapes", tools: ["box", "circle", "ellipse", "triangle", "sector", "path", "brush", "highlighter", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz"] },
+    { key: "grpShapes", tools: ["box", "rotatedrect", "circle", "ellipse", "triangle", "arc", "curve", "doublecurve", "sector", "path", "polyline", "brush", "highlighter", "xabcd", "cypher", "abcd", "headshoulders", "threedrives", "elliott12345", "elliottabc", "elliottabcde", "elliottwxy", "elliottwxyxz"] },
     { key: "grpTrading", tools: ["long", "short", "forecast", "anchoredvwap", "frvp", "anchoredvp", "barspattern", "ghostfeed", "measure", "daterange", "datepricerange"] },
     { key: "grpAnnotation", tools: ["text", "textnote", "pricenote", "note", "table", "callout", "comment", "pricelabel", "signpost", "flag", "arrow", "arrowup", "arrowdown", "eraser"] },
   ];
@@ -804,10 +818,15 @@
       timecycles: [['[data-name*="TimeCycles" i] svg', '[aria-label*="Time cycles" i] svg'], `<path d="M5 17a4.5 4.5 0 019 0"/><path d="M14 17a4.5 4.5 0 019 0"/><circle cx="5" cy="17" r="1.5"/><circle cx="14" cy="17" r="1.5"/>`],
       sineline: [['[data-name*="SineLine" i] svg', '[aria-label*="Sine line" i] svg'], `<path d="M5 14c3-7 6-7 9 0s6 7 9 0"/><circle cx="5" cy="14" r="1.5"/><circle cx="23" cy="14" r="1.5"/>`],
       box: [['[data-name*="Rectangle" i] svg', '[aria-label*="Rectangle" i] svg'], `<rect x="6.5" y="7.5" width="15" height="13"/><circle cx="6.5" cy="7.5" r="2" fill="#181a20"/><circle cx="21.5" cy="7.5" r="2" fill="#181a20"/><circle cx="6.5" cy="20.5" r="2" fill="#181a20"/><circle cx="21.5" cy="20.5" r="2" fill="#181a20"/>`],
+      rotatedrect: [['[data-name*="RotatedRectangle" i] svg', '[aria-label*="Rotated rectangle" i] svg'], `<polygon points="14,5 22,13 14,21 6,13"/><circle cx="14" cy="5" r="1.8" fill="#181a20"/><circle cx="22" cy="13" r="1.8" fill="#181a20"/><circle cx="14" cy="21" r="1.8" fill="#181a20"/>`],
       circle: [['[data-name*="Circle" i] svg', '[aria-label*="Circle" i] svg'], `<circle cx="14" cy="14" r="8"/><circle cx="14" cy="6" r="1.8" fill="#181a20"/>`],
       ellipse: [['[data-name*="Ellipse" i] svg', '[aria-label*="Ellipse" i] svg'], `<ellipse cx="14" cy="14" rx="9" ry="5.5"/><circle cx="5" cy="14" r="1.8" fill="#181a20"/><circle cx="23" cy="14" r="1.8" fill="#181a20"/>`],
       triangle: [['[data-name*="Triangle" i] svg', '[aria-label*="Triangle" i] svg'], `<polygon points="14,6 22,21 6,21"/><circle cx="14" cy="6" r="1.8" fill="#181a20"/><circle cx="22" cy="21" r="1.8" fill="#181a20"/><circle cx="6" cy="21" r="1.8" fill="#181a20"/>`],
+      arc: [['[data-name*="Arc" i] svg', '[aria-label="Arc" i] svg'], `<path d="M6 20A14 14 0 0 0 20 6"/><line x1="6" y1="20" x2="20" y2="6" stroke-dasharray="2 2"/><circle cx="6" cy="20" r="1.8" fill="#181a20"/><circle cx="20" cy="6" r="1.8" fill="#181a20"/>`],
+      curve: [['[data-name*="Bezier" i] svg', '[data-name*="Curve" i] svg', '[aria-label="Curve" i] svg'], `<path d="M6 21Q9 8 22 7"/><circle cx="6" cy="21" r="1.8" fill="#181a20"/><circle cx="10" cy="10" r="1.8" fill="#181a20"/><circle cx="22" cy="7" r="1.8" fill="#181a20"/>`],
+      doublecurve: [['[data-name*="DoubleCurve" i] svg', '[aria-label*="Double curve" i] svg'], `<path d="M6 21C6 11 22 17 22 7"/><circle cx="6" cy="21" r="1.8" fill="#181a20"/><circle cx="22" cy="7" r="1.8" fill="#181a20"/>`],
       path: [['[data-name*="Path" i] svg', '[aria-label="Path" i] svg'], `<polyline points="6 20 11 10 17 16 22 7"/><polyline points="18 7 22 7 22 11"/><circle cx="6" cy="20" r="1.8" fill="#181a20"/><circle cx="11" cy="10" r="1.8" fill="#181a20"/><circle cx="17" cy="16" r="1.8" fill="#181a20"/>`],
+      polyline: [['[data-name*="Polyline" i] svg', '[aria-label="Polyline" i] svg'], `<polyline points="7 19 10 9 18 11 20 19 11 21"/><circle cx="7" cy="19" r="1.6" fill="#181a20"/><circle cx="10" cy="9" r="1.6" fill="#181a20"/><circle cx="18" cy="11" r="1.6" fill="#181a20"/><circle cx="20" cy="19" r="1.6" fill="#181a20"/>`],
       brush: [['[data-name*="Brush" i] svg', '[aria-label*="Brush" i] svg'], `<path d="M19 5l4 4-9.5 9.5c-1.5 1.5-4.5 2-6 1 .5-1.5 1-4.5 2.5-6L19 5z"/>`],
       highlighter: [['[data-name*="Highlighter" i] svg', '[aria-label*="Highlighter" i] svg'], `<path d="M16 5l7 7-9 9H7v-7l9-9z"/><line x1="5" y1="23" x2="23" y2="23"/>`],
       pattern: [['[data-name*="XABCD" i] svg', '[aria-label*="XABCD" i] svg'], `<polyline points="5 19 9.5 8 14.5 17 19.5 6 23.5 15"/><circle cx="5" cy="19" r="1.6" fill="#181a20"/><circle cx="9.5" cy="8" r="1.6" fill="#181a20"/><circle cx="14.5" cy="17" r="1.6" fill="#181a20"/><circle cx="19.5" cy="6" r="1.6" fill="#181a20"/>`],
@@ -879,6 +898,11 @@
     brush: "Brush",
     highlighter: "Highlighter",
     path: "Path",
+    polyline: "Polyline",
+    arc: "Arc",
+    curve: "Curve",
+    doublecurve: "Double curve",
+    rotatedrect: "Rotated rectangle",
     pattern: "Pattern",
     xabcd: "XABCD pattern",
     cypher: "Cypher pattern",

@@ -73,6 +73,24 @@
     return { x, w, riskPx, tpPx, topY, botY };
   }
 
+  function getChannelGeometry(shape, a, b, c) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    let p2a, p2b;
+    if (shape.tool === "channel" || shape.tool === "fibchannel") {
+      const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
+      const dyOff = c.y - lineYAtC;
+      p2a = { x: a.x, y: a.y + dyOff };
+      p2b = { x: b.x, y: b.y + dyOff };
+    } else {
+      p2a = { x: a.x, y: c.y };
+      p2b = { x: b.x, y: shape.tool === "flatchannel" ? c.y : c.y - dy };
+    }
+    const m1 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const m2 = { x: (p2a.x + p2b.x) / 2, y: (p2a.y + p2b.y) / 2 };
+    return { p2a, p2b, m1, m2 };
+  }
+
   function hitTestPoint(shape, sx, sy) {
     if (SINGLE_PT_MOVE_TOOLS.has(shape.tool)) return -1;
     if (shape.tool === "regression" && shape._regHandles) {
@@ -90,15 +108,34 @@
       return -1;
     }
     const pts = shape.pts.map(toScreenPt);
-    for (let i = 0; i < pts.length; i++) {
-      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
+    if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool) && pts.length >= 3) {
+      const a = pts[0], b = pts[1], c = pts[2];
+      const { p2a, p2b, m1, m2 } = getChannelGeometry(shape, a, b, c);
+      if (shape.tool === "channel" || shape.tool === "fibchannel") {
+        if (Math.hypot(sx - m1.x, sy - m1.y) <= 10) return "m1";
+        if (Math.hypot(sx - m2.x, sy - m2.y) <= 10) return "m2";
+      }
+      if (Math.hypot(sx - a.x, sy - a.y) <= 10) return 0;
+      if (Math.hypot(sx - b.x, sy - b.y) <= 10) return 1;
+      if (Math.hypot(sx - p2a.x, sy - p2a.y) <= 10) return "p2a";
+      if (Math.hypot(sx - p2b.x, sy - p2b.y) <= 10) return "p2b";
+      return -1;
     }
     if (shape.tool === "long" || shape.tool === "short") {
       const a = pts[0];
       const b = pts[1] || a;
-      const { tpPx } = getLongShortBounds(a, b, shape.rrRatio, shape.tool === "long");
-      const tpY = shape.tool === "long" ? a.y - tpPx : a.y + tpPx;
+      const { x, w, riskPx, tpPx } = getLongShortBounds(a, b, shape.rrRatio, shape.tool === "long");
+      const isLong = shape.tool === "long";
+      const tpY = isLong ? a.y - tpPx : a.y + tpPx;
+      const slY = isLong ? a.y + riskPx : a.y - riskPx;
+      if (Math.hypot(sx - a.x, sy - a.y) <= 10) return 0;
+      if (Math.hypot(sx - a.x, sy - slY) <= 10) return "sl";
       if (Math.hypot(sx - a.x, sy - tpY) <= 10) return "tp";
+      if (Math.hypot(sx - (x + w), sy - a.y) <= 10) return "lsWidth";
+      return -1;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
     }
     return -1;
   }
@@ -191,18 +228,7 @@
     if (["arrowup", "arrowdown"].includes(shape.tool)) return Math.hypot(sx - a.x, sy - a.y) < 32;
     if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool)) {
       const c = pts[2] || { x: b.x, y: a.y + 50 };
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      let p2a, p2b;
-      if (shape.tool === "channel" || shape.tool === "fibchannel") {
-        const lineYAtC = Math.abs(dx) > 1 ? a.y + (dy * (c.x - a.x)) / dx : a.y;
-        const dyOff = c.y - lineYAtC;
-        p2a = { x: a.x, y: a.y + dyOff };
-        p2b = { x: b.x, y: b.y + dyOff };
-      } else {
-        p2a = { x: a.x, y: c.y };
-        p2b = { x: b.x, y: shape.tool === "flatchannel" ? c.y : c.y - dy };
-      }
+      const { p2a, p2b } = getChannelGeometry(shape, a, b, c);
       if (distToSegment(sx, sy, a.x, a.y, b.x, b.y) < 8 || distToSegment(sx, sy, p2a.x, p2a.y, p2b.x, p2b.y) < 8) return true;
       const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
       const minY = Math.min(a.y, b.y, p2a.y, p2b.y), maxY = Math.max(a.y, b.y, p2a.y, p2b.y);
@@ -467,9 +493,17 @@
     } else if (shape.tool === "triangle") {
       const c = pts[2] || { x: a.x, y: b.y };
       lay = getShapeTextLayout(shape, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, 0, null, null, true);
-    } else if (shape.tool === "channel") {
-      const dyOff = pts[2] ? pts[2].y - a.y : 50;
-      lay = getShapeTextLayout(shape, (a.x + b.x) / 2, (a.y + b.y) / 2 + dyOff / 2, Math.atan2(b.y - a.y, b.x - a.x), null, null, true);
+    } else if (["channel", "flatchannel", "disjointchannel"].includes(shape.tool)) {
+      const c = pts[2] || { x: b.x, y: a.y + 50 };
+      const { p2a, p2b } = getChannelGeometry(shape, a, b, c);
+      const mLeft = { x: (a.x + p2a.x) / 2, y: (a.y + p2a.y) / 2 };
+      const mRight = { x: (b.x + p2b.x) / 2, y: (b.y + p2b.y) / 2 };
+      const cx = (a.x + b.x + p2a.x + p2b.x) / 4;
+      const cy = (a.y + b.y + p2a.y + p2b.y) / 4;
+      let rot = Math.atan2(mRight.y - mLeft.y, mRight.x - mLeft.x);
+      if (rot > Math.PI / 2) rot -= Math.PI;
+      else if (rot < -Math.PI / 2) rot += Math.PI;
+      lay = getShapeTextLayout(shape, cx, cy, rot, mLeft, mRight, true);
     }
     if (!lay) return false;
     const dx = sx - lay.tx;

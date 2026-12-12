@@ -295,7 +295,7 @@
   const favBar = document.createElement("div");
   favBar.id = "tv-draw-favbar";
   favBar.className = "tvd-bar";
-  favBar.style.cssText = "display:none;padding:4px 8px;gap:3px;";
+  favBar.style.cssText = "display:none;padding:6px 10px;gap:4px;";
   document.body.appendChild(favBar);
 
   let favOpen = !!uiSaved.favOpen;
@@ -316,20 +316,75 @@
   function refreshFavBar() {
     favBar.innerHTML = "";
     const favs = Array.isArray(state.config.favorites) ? state.config.favorites : [];
+    let suppressFavClick = false;
     for (const tid of favs) {
       const b = document.createElement("button");
       b.type = "button";
+      b.dataset.tid = tid;
       b.className = "tvd-btn" + (state.tool === tid ? " active" : "");
       b.title = trTool(tid);
       b.innerHTML = getToolIconSvg(tid);
-      b.onclick = () => selectTool(tid);
+      b.onclick = () => {
+        if (suppressFavClick) {
+          suppressFavClick = false;
+          return;
+        }
+        selectTool(tid);
+      };
+      b.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        let dragging = false;
+        const holdTimer = setTimeout(() => {
+          dragging = true;
+          b.classList.add("tvd-fav-dragging");
+          favBar.style.cursor = "grabbing";
+        }, 180);
+        const onMove = (me) => {
+          if (!dragging) return;
+          const items = Array.from(favBar.querySelectorAll("button[data-tid]"));
+          for (const item of items) {
+            if (item === b) continue;
+            const r = item.getBoundingClientRect();
+            const mid = r.left + r.width / 2;
+            const bIdx = items.indexOf(b);
+            const tIdx = items.indexOf(item);
+            if (bIdx < tIdx && me.clientX > mid) {
+              favBar.insertBefore(b, item.nextSibling);
+              break;
+            }
+            if (bIdx > tIdx && me.clientX < mid) {
+              favBar.insertBefore(b, item);
+              break;
+            }
+          }
+        };
+        const onUp = () => {
+          clearTimeout(holdTimer);
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          b.classList.remove("tvd-fav-dragging");
+          favBar.style.cursor = "";
+          if (dragging) {
+            suppressFavClick = true;
+            const newOrder = Array.from(favBar.querySelectorAll("button[data-tid]")).map((el) => el.dataset.tid);
+            state.config.favorites = newOrder;
+            saveConfig();
+            refreshFavBar();
+          }
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
       favBar.appendChild(b);
     }
+    const favSep = document.createElement("div");
+    favSep.className = "tvd-sep";
+    favBar.appendChild(favSep);
     const addFavBtn = document.createElement("button");
     addFavBtn.type = "button";
     addFavBtn.className = "tvd-btn";
     addFavBtn.title = tr("editFavorites");
-    addFavBtn.style.fontSize = "15px";
+    addFavBtn.style.cssText = "font-size:18px;font-weight:600;color:var(--tvd-text);line-height:1;";
     addFavBtn.textContent = "+";
     addFavBtn.onclick = (ev) => {
       ev.stopPropagation();

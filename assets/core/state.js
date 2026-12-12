@@ -853,6 +853,11 @@
       pricerange: "measure",
       brush: "brush",
       path: "path",
+      polyline: "polyline",
+      curve: "curve",
+      doublecurve: "doublecurve",
+      arc: "arc",
+      rotatedrectangle: "rotatedrect",
       text: "text",
     };
 
@@ -953,8 +958,13 @@
     if (s.includes("triangle")) return "triangle";
     if (s.includes("circle")) return "circle";
     if (s.includes("ellipse")) return "ellipse";
+    if (s.includes("rotatedrectangle") || s.includes("rotatedrect")) return "rotatedrect";
     if (s.includes("rectangle") || s.includes("rect")) return "box";
-    if (s.includes("path") || s.includes("polyline") || s.includes("curve") || s.includes("arc") || s.includes("bezier")) return "path";
+    if (s.includes("doublecurve")) return "doublecurve";
+    if (s.includes("curve")) return "curve";
+    if (s.includes("arc")) return "arc";
+    if (s.includes("polyline")) return "polyline";
+    if (s.includes("path")) return "path";
     if (s.includes("pricelabel")) return "pricelabel";
     if (s.includes("pricenote")) return "pricenote";
     if (s.includes("textnote")) return "textnote";
