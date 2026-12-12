@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useScroll, useSpring, useTransform } from "motion/react";
 import { i18n } from "./i18n.js";
+import ShowcaseSandbox from "./ShowcaseSandbox.jsx";
 
 function CssPurpleWaves() {
   return (
@@ -899,7 +900,16 @@ export default function App() {
             </div>
           </motion.section>
 
-          <motion.section id="showcase" initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }} variants={fadeUp}>
+          <motion.section id="showcase" className="showcase-section" initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.12 }} variants={fadeUp}>
+            <div className="section-bar" />
+            <h2 className="section-title">
+              {t.sbTitleLead} <span className="accent">{t.sbTitleAccent}</span>
+            </h2>
+            <p className="section-sub">{t.sbSub}</p>
+            <ShowcaseSandbox t={t} lang={lang} />
+          </motion.section>
+
+          <motion.section id="experience" initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }} variants={fadeUp}>
             <div className="exp-grid">
               <div>
                 <div className="section-bar" style={{ margin: "0 0 12px" }} />
