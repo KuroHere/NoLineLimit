@@ -71,16 +71,21 @@ function AmbientChartBg() {
     let activeTarget = activeCandle.close;
     let activeStart = performance.now();
 
+    let lastFrame = 0;
+    const frameIntervalMs = 38;
+
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
     }
 
     function render(now) {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      rafId = requestAnimationFrame(render);
+      if (document.hidden || now - lastFrame < frameIntervalMs) return;
+      lastFrame = now;
+
+      const w = canvas.width;
+      const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
       let elapsed = now - activeStart;
@@ -117,26 +122,26 @@ function AmbientChartBg() {
 
       ctx.strokeStyle = "rgba(139, 92, 246, 0.045)";
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let g = 1; g <= 4; g++) {
         const gy = chartTop + (chartHeight / 5) * g;
-        ctx.beginPath();
         ctx.moveTo(0, gy);
         ctx.lineTo(w, gy);
-        ctx.stroke();
       }
+      ctx.stroke();
 
-      const visibleList = [...candles, { open: activeCandle.open, close: liveClose, high: liveHigh, low: liveLow }];
-      const total = visibleList.length;
+      const total = candles.length + 1;
 
       ctx.beginPath();
       let startedEma = false;
-      let emaVal = visibleList[0].close;
+      let emaVal = candles[0].close;
 
-      visibleList.forEach((c, idx) => {
+      for (let idx = 0; idx < total; idx++) {
+        const c = idx < candles.length ? candles[idx] : { open: activeCandle.open, close: liveClose, high: liveHigh, low: liveLow };
         const offsetFromEnd = total - 1 - idx;
         const x = rightAnchorX - offsetFromEnd * stepX;
         emaVal = emaVal * 0.86 + c.close * 0.14;
-        if (x < -stepX || x > w + stepX) return;
+        if (x < -stepX || x > w + stepX) continue;
 
         const ey = toY(emaVal);
         if (!startedEma) {
@@ -145,45 +150,58 @@ function AmbientChartBg() {
         } else {
           ctx.lineTo(x, ey);
         }
-      });
-      ctx.strokeStyle = "rgba(167, 139, 250, 0.13)";
+      }
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.12)";
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      visibleList.forEach((c, idx) => {
-        const offsetFromEnd = total - 1 - idx;
-        const x = rightAnchorX - offsetFromEnd * stepX;
-        if (x < -stepX || x > w + stepX) return;
+      const upRects = [];
+      const downRects = [];
 
-        const isUp = c.close >= c.open;
-        const edgeFade = Math.min(1, Math.max(0, x / (w * 0.14))) * Math.min(1, Math.max(0.25, (w - x) / (w * 0.06)));
-        const alphaScale = edgeFade * (idx === total - 1 ? 1.15 : 0.85);
-
-        const wickColor = isUp
-          ? `rgba(16, 185, 129, ${(0.16 * alphaScale).toFixed(3)})`
-          : `rgba(139, 92, 246, ${(0.18 * alphaScale).toFixed(3)})`;
-        const bodyColor = isUp
-          ? `rgba(16, 185, 129, ${(0.10 * alphaScale).toFixed(3)})`
-          : `rgba(139, 92, 246, ${(0.12 * alphaScale).toFixed(3)})`;
-
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = "rgba(16, 185, 129, 0.14)";
+      ctx.beginPath();
+      for (let idx = 0; idx < total; idx++) {
+        const c = idx < candles.length ? candles[idx] : { open: activeCandle.open, close: liveClose, high: liveHigh, low: liveLow };
+        if (c.close < c.open) continue;
+        const x = rightAnchorX - (total - 1 - idx) * stepX;
+        if (x < -stepX || x > w + stepX) continue;
         const yHigh = toY(c.high);
         const yLow = toY(c.low);
         const yOpen = toY(c.open);
         const yClose = toY(c.close);
-        const bodyTop = Math.min(yOpen, yClose);
-        const bodyH = Math.max(2.5, Math.abs(yClose - yOpen));
-
-        ctx.strokeStyle = wickColor;
-        ctx.fillStyle = bodyColor;
-        ctx.lineWidth = 1.1;
-
-        ctx.beginPath();
         ctx.moveTo(x, yHigh);
         ctx.lineTo(x, yLow);
-        ctx.stroke();
+        upRects.push(x - candleWidth * 0.5, Math.min(yOpen, yClose), candleWidth, Math.max(2.5, Math.abs(yClose - yOpen)));
+      }
+      ctx.stroke();
 
-        ctx.fillRect(x - candleWidth * 0.5, bodyTop, candleWidth, bodyH);
-      });
+      ctx.strokeStyle = "rgba(139, 92, 246, 0.16)";
+      ctx.beginPath();
+      for (let idx = 0; idx < total; idx++) {
+        const c = idx < candles.length ? candles[idx] : { open: activeCandle.open, close: liveClose, high: liveHigh, low: liveLow };
+        if (c.close >= c.open) continue;
+        const x = rightAnchorX - (total - 1 - idx) * stepX;
+        if (x < -stepX || x > w + stepX) continue;
+        const yHigh = toY(c.high);
+        const yLow = toY(c.low);
+        const yOpen = toY(c.open);
+        const yClose = toY(c.close);
+        ctx.moveTo(x, yHigh);
+        ctx.lineTo(x, yLow);
+        downRects.push(x - candleWidth * 0.5, Math.min(yOpen, yClose), candleWidth, Math.max(2.5, Math.abs(yClose - yOpen)));
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(16, 185, 129, 0.09)";
+      for (let i = 0; i < upRects.length; i += 4) {
+        ctx.fillRect(upRects[i], upRects[i + 1], upRects[i + 2], upRects[i + 3]);
+      }
+
+      ctx.fillStyle = "rgba(139, 92, 246, 0.11)";
+      for (let i = 0; i < downRects.length; i += 4) {
+        ctx.fillRect(downRects[i], downRects[i + 1], downRects[i + 2], downRects[i + 3]);
+      }
 
       const liveY = toY(liveClose);
       ctx.save();
@@ -195,8 +213,6 @@ function AmbientChartBg() {
       ctx.lineTo(w, liveY);
       ctx.stroke();
       ctx.restore();
-
-      rafId = requestAnimationFrame(render);
     }
 
     resize();
@@ -351,21 +367,50 @@ export default function App() {
 
   useEffect(() => {
     const sections = ["features", "showcase", "faq", "download"];
-    function onScroll() {
-      const offset = window.scrollY + 180;
-      let current = "home";
-      sections.forEach((id) => {
-        const el = document.getElementById(id);
-        if (el && el.offsetTop <= offset) {
-          current = id;
-        }
-      });
-      setActiveNav(current);
+    let cached = [];
+    let ticking = false;
+    let currentNav = "home";
+
+    function measure() {
+      cached = sections
+        .map((id) => {
+          const el = document.getElementById(id);
+          return el ? { id, top: el.offsetTop } : null;
+        })
+        .filter(Boolean);
     }
+
+    function updateNav() {
+      ticking = false;
+      const offset = window.scrollY + 180;
+      let next = "home";
+      for (let i = 0; i < cached.length; i++) {
+        if (cached[i].top <= offset) {
+          next = cached[i].id;
+        }
+      }
+      if (next !== currentNav) {
+        currentNav = next;
+        setActiveNav(next);
+      }
+    }
+
+    function onScroll() {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(updateNav);
+      }
+    }
+
+    measure();
+    updateNav();
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", measure);
+    };
+  }, [lang]);
 
   function navigateTo(e, id, navKey) {
     e.preventDefault();
