@@ -1,4 +1,4 @@
-const i18n = {
+export const i18n = {
   en: {
     label: "English",
     navWhat: "What it does",
@@ -7,7 +7,8 @@ const i18n = {
     navDownload: "Download",
     navCta: "Download",
     heroPill: "Open Source · MIT · Rust + CDP",
-    heroTitle: "Unlimited Drawings & Ad-Free TradingView",
+    heroTitleTop: "Unlimited Drawings & Ad-Free",
+    heroTitleAccent: "TradingView",
     heroSub: "Local client-side <canvas> overlay for TradingView Desktop & Web. Bypass the 30-drawing cap, block ads & upgrade popups, and save everything locally.",
     ctaDownload: "Download Latest Release",
     ctaGithub: "View on GitHub",
@@ -53,7 +54,8 @@ const i18n = {
     navDownload: "Tải về",
     navCta: "Tải về",
     heroPill: "Mã nguồn mở · MIT · Rust + CDP",
-    heroTitle: "Vẽ Không Giới Hạn & Chặn Quảng Cáo TradingView",
+    heroTitleTop: "Vẽ Không Giới Hạn & Chặn Quảng Cáo",
+    heroTitleAccent: "TradingView",
     heroSub: "Lớp phủ <canvas> cục bộ cho TradingView Desktop & Web. Vượt giới hạn 30 hình vẽ, chặn quảng cáo & popup nâng cấp, lưu toàn bộ trên ổ cứng.",
     ctaDownload: "Tải bản mới nhất",
     ctaGithub: "Xem trên GitHub",
@@ -92,84 +94,3 @@ const i18n = {
     footerDisclaimer: "Công cụ lớp phủ canvas cục bộ không chính thức, không liên kết với TradingView."
   }
 };
-
-const picker = document.getElementById("langPicker");
-const trigger = document.getElementById("langTrigger");
-const currentLabel = document.getElementById("langCurrent");
-const options = document.querySelectorAll(".lang-option");
-
-function applyLang(lang) {
-  document.documentElement.lang = lang;
-  currentLabel.textContent = i18n[lang].label;
-  options.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.lang === lang);
-  });
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const key = el.getAttribute("data-i18n");
-    if (i18n[lang][key]) {
-      el.textContent = i18n[lang][key];
-    }
-  });
-}
-
-trigger.addEventListener("click", (e) => {
-  e.stopPropagation();
-  picker.classList.toggle("open");
-});
-
-options.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    applyLang(btn.dataset.lang);
-    picker.classList.remove("open");
-  });
-});
-
-document.addEventListener("click", (e) => {
-  if (!picker.contains(e.target)) {
-    picker.classList.remove("open");
-  }
-});
-
-function drawMiniChart() {
-  const canvas = document.getElementById("miniChart");
-  if (!canvas) return;
-  const rect = canvas.parentElement.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  const w = rect.width;
-  const h = rect.height;
-  ctx.clearRect(0, 0, w, h);
-
-  const candles = [
-    [130, 120, 136, 114], [120, 126, 130, 112], [126, 108, 128, 102],
-    [108, 114, 118, 104], [114, 96, 116, 90], [96, 102, 106, 92],
-    [102, 82, 105, 78], [82, 88, 92, 76], [88, 68, 90, 62],
-    [68, 74, 78, 60], [74, 52, 76, 46], [52, 58, 64, 48]
-  ];
-  const step = (w - 40) / candles.length;
-  candles.forEach((c, i) => {
-    const x = 20 + i * step + step * 0.5;
-    const up = c[1] < c[0];
-    ctx.strokeStyle = up ? "#089981" : "#f23645";
-    ctx.fillStyle = up ? "#089981" : "#f23645";
-    ctx.beginPath();
-    ctx.moveTo(x, c[2]);
-    ctx.lineTo(x, c[3]);
-    ctx.stroke();
-    ctx.fillRect(x - 3.5, Math.min(c[0], c[1]), 7, Math.max(4, Math.abs(c[1] - c[0])));
-  });
-
-  ctx.strokeStyle = "#2962ff";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(24, 138);
-  ctx.lineTo(w - 24, 44);
-  ctx.stroke();
-}
-
-window.addEventListener("resize", drawMiniChart);
-drawMiniChart();
