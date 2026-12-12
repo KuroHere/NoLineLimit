@@ -555,3 +555,11 @@ footer p + p { margin-top: 6px; }
   border: 1px solid var(--border);
   color: var(--muted);
 }
+
+.hero-chart-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 16px;
+  border: 1px solid var(--border-bright);
+}
