@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { LiquidMetal } from "@paper-design/shaders-react";
 import { i18n } from "./i18n.js";
 
 function AmbientChartBg() {
@@ -312,6 +313,21 @@ export default function App() {
                 rel="noopener"
                 className="btn btn-liquid"
               >
+                <LiquidMetal
+                  colorBack="#5f3dff"
+                  colorTint="#dcd0ff"
+                  speed={1}
+                  scale={0.6}
+                  repetition={2}
+                  contour={0.4}
+                  distortion={0.07}
+                  softness={0.1}
+                  angle={70}
+                  shiftRed={0.3}
+                  shiftBlue={0.3}
+                  shape="none"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+                />
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                 <span>{t.ctaDownload}</span>
               </motion.a>

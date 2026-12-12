@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@paper-design/shaders-react": "^0.0.84",
     "motion": "^15.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
