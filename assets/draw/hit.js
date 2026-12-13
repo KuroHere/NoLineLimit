@@ -1,3 +1,13 @@
+  function hitRadius(base) {
+    const mobile =
+      Boolean(window.__TV_DRAW_MOBILE__) ||
+      (typeof navigator !== "undefined" &&
+        navigator.maxTouchPoints > 0 &&
+        window.matchMedia &&
+        window.matchMedia("(pointer: coarse)").matches);
+    return mobile ? base + 10 : base;
+  }
+
   function setLineDash(style) {
     if (style === "dash") ctx.setLineDash([6, 4]);
     else if (style === "dot") ctx.setLineDash([2, 3]);
@@ -38,13 +48,13 @@
   function hitTestBoxHandle(shape, sx, sy) {
     if (shape.tool === "table" && shape._tableHandles) {
       for (const h of shape._tableHandles) {
-        if (Math.hypot(sx - h.x, sy - h.y) <= 10) return h;
+        if (Math.hypot(sx - h.x, sy - h.y) <= hitRadius(10)) return h;
       }
       return null;
     }
     if (!BOX_HANDLE_TOOLS.has(shape.tool)) return null;
     for (const h of getBoxHandleDefs(shape)) {
-      if (Math.hypot(sx - h.x, sy - h.y) <= 10) return h;
+      if (Math.hypot(sx - h.x, sy - h.y) <= hitRadius(10)) return h;
     }
     return null;
   }
@@ -65,9 +75,9 @@
 
   function getLongShortBounds(a, b, rrRatio, isLong) {
     const x = Math.min(a.x, b.x);
-    const w = Math.max(Math.abs(b.x - a.x), 50);
-    const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-    const tpPx = riskPx * (rrRatio || 2);
+    const w = Math.max(Math.abs(b.x - a.x), 2);
+    const riskPx = Math.max(Math.abs(b.y - a.y), 1);
+    const tpPx = riskPx * (rrRatio || 1);
     const topY = isLong ? a.y - tpPx : a.y - riskPx;
     const botY = isLong ? a.y + riskPx : a.y + tpPx;
     return { x, w, riskPx, tpPx, topY, botY };
@@ -96,29 +106,30 @@
     if (shape.tool === "regression" && shape._regHandles) {
       for (let i = 0; i < shape._regHandles.length; i++) {
         const hp = shape._regHandles[i];
-        if (Math.hypot(sx - hp.x, sy - hp.y) <= 12) return i;
+        if (Math.hypot(sx - hp.x, sy - hp.y) <= hitRadius(12)) return i;
       }
       return -1;
     }
     if (shape.tool === "sector" && shape._sectorHandles) {
       for (let i = 0; i < shape._sectorHandles.length; i++) {
         const hp = shape._sectorHandles[i];
-        if (Math.hypot(sx - hp.x, sy - hp.y) <= 12) return i;
+        if (Math.hypot(sx - hp.x, sy - hp.y) <= hitRadius(12)) return i;
       }
       return -1;
     }
     const pts = shape.pts.map(toScreenPt);
+    const ptR = hitRadius(10);
     if (["channel", "flatchannel", "disjointchannel", "fibchannel"].includes(shape.tool) && pts.length >= 3) {
       const a = pts[0], b = pts[1], c = pts[2];
       const { p2a, p2b, m1, m2 } = getChannelGeometry(shape, a, b, c);
       if (shape.tool === "channel" || shape.tool === "fibchannel") {
-        if (Math.hypot(sx - m1.x, sy - m1.y) <= 10) return "m1";
-        if (Math.hypot(sx - m2.x, sy - m2.y) <= 10) return "m2";
+        if (Math.hypot(sx - m1.x, sy - m1.y) <= ptR) return "m1";
+        if (Math.hypot(sx - m2.x, sy - m2.y) <= ptR) return "m2";
       }
-      if (Math.hypot(sx - a.x, sy - a.y) <= 10) return 0;
-      if (Math.hypot(sx - b.x, sy - b.y) <= 10) return 1;
-      if (Math.hypot(sx - p2a.x, sy - p2a.y) <= 10) return "p2a";
-      if (Math.hypot(sx - p2b.x, sy - p2b.y) <= 10) return "p2b";
+      if (Math.hypot(sx - a.x, sy - a.y) <= ptR) return 0;
+      if (Math.hypot(sx - b.x, sy - b.y) <= ptR) return 1;
+      if (Math.hypot(sx - p2a.x, sy - p2a.y) <= ptR) return "p2a";
+      if (Math.hypot(sx - p2b.x, sy - p2b.y) <= ptR) return "p2b";
       return -1;
     }
     if (shape.tool === "long" || shape.tool === "short") {
@@ -128,14 +139,25 @@
       const isLong = shape.tool === "long";
       const tpY = isLong ? a.y - tpPx : a.y + tpPx;
       const slY = isLong ? a.y + riskPx : a.y - riskPx;
-      if (Math.hypot(sx - a.x, sy - a.y) <= 10) return 0;
-      if (Math.hypot(sx - a.x, sy - slY) <= 10) return "sl";
-      if (Math.hypot(sx - a.x, sy - tpY) <= 10) return "tp";
-      if (Math.hypot(sx - (x + w), sy - a.y) <= 10) return "lsWidth";
-      return -1;
+      const candidates = [
+        { key: 0, hx: a.x, hy: a.y },
+        { key: "sl", hx: a.x, hy: slY },
+        { key: "tp", hx: a.x, hy: tpY },
+        { key: "lsWidth", hx: x + w, hy: a.y },
+      ];
+      let bestKey = -1;
+      let bestDist = ptR;
+      for (const c of candidates) {
+        const d = Math.hypot(sx - c.hx, sy - c.hy);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestKey = c.key;
+        }
+      }
+      return bestKey;
     }
     for (let i = 0; i < pts.length; i++) {
-      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= 10) return i;
+      if (Math.hypot(sx - pts[i].x, sy - pts[i].y) <= ptR) return i;
     }
     return -1;
   }

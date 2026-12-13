@@ -231,9 +231,9 @@
     const { a, b, lineOp, isHovered, isDrafting } = rc;
     const isLong = shape.tool === "long";
     const x = Math.min(a.x, b.x);
-    const w = Math.max(Math.abs(b.x - a.x), 50);
-    const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-    const rr = shape.rrRatio || 2;
+    const w = Math.max(Math.abs(b.x - a.x), 2);
+    const riskPx = Math.max(Math.abs(b.y - a.y), 1);
+    const rr = shape.rrRatio || 1;
     const tpPx = riskPx * rr;
     const tpY = isLong ? a.y - tpPx : a.y;
     const slY = isLong ? a.y : a.y - riskPx;
@@ -389,17 +389,25 @@
     }
     if (shape.tool === "long" || shape.tool === "short") {
       const x = Math.min(a.x, b.x);
-      const w = Math.max(Math.abs(b.x - a.x), 50);
-      const riskPx = Math.max(Math.abs(b.y - a.y), 14);
-      const tpPx = riskPx * (shape.rrRatio || 2);
+      const w = Math.max(Math.abs(b.x - a.x), 2);
+      const riskPx = Math.max(Math.abs(b.y - a.y), 1);
+      const tpPx = riskPx * (shape.rrRatio || 1);
       const isLong = shape.tool === "long";
       const tpY = isLong ? a.y - tpPx : a.y + tpPx;
       const slY = isLong ? a.y + riskPx : a.y - riskPx;
-      handlePts.length = 0;
-      handlePts.push({ x: a.x, y: a.y });
-      handlePts.push({ x: a.x, y: slY });
-      handlePts.push({ x: a.x, y: tpY });
-      handlePts.push({ x: x + w, y: a.y });
+      const r = isSelected ? 4.5 : 3.5;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const sq = isSelected ? 4.5 : 3.5;
+      for (const hp of [{ x: a.x, y: slY }, { x: a.x, y: tpY }, { x: x + w, y: a.y }]) {
+        ctx.beginPath();
+        ctx.roundRect(hp.x - sq, hp.y - sq, sq * 2, sq * 2, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
     }
     for (const p of handlePts) {
       ctx.beginPath();

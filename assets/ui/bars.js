@@ -17,7 +17,7 @@
   const modeSwitchBtn = document.createElement("button");
   modeSwitchBtn.className = "tvd-prop-btn";
   modeSwitchBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 7px;height:22px;border-radius:4px;";
-  modeSwitchBtn.title = "Switch between Local Overlay (unlimited) and TradingView Native tools";
+  modeSwitchBtn.title = tr("modeSwitchTip");
   modeSwitchBtn.onclick = () => {
     state.nativeTvMode = !state.nativeTvMode;
     if (state.nativeTvMode) {
@@ -40,7 +40,7 @@
   const pillMagBtn = document.createElement("button");
   pillMagBtn.className = "tvd-btn";
   pillMagBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v7a7 7 0 0 0 14 0V5"/><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4"/><line x1="5" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="19" y2="9"/></svg>`;
-  pillMagBtn.title = "Magnet (Off / Weak / Strong)";
+  pillMagBtn.title = tr("magnetTip");
   pillMagBtn.onclick = () => {
     if (!state.magnet) {
       state.magnet = true;
@@ -65,13 +65,26 @@
   };
   statusPill.appendChild(stayToggleBtn);
 
+  const EYE_OPEN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+  const EYE_OFF_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+  const pillHideBtn = document.createElement("button");
+  pillHideBtn.className = "tvd-btn";
+  pillHideBtn.innerHTML = EYE_OPEN_SVG;
+  pillHideBtn.title = tr("hideDrawings");
+  pillHideBtn.onclick = () => {
+    state.drawingsHidden = !state.drawingsHidden;
+    refreshStatus();
+    refreshPropBar();
+  };
+  statusPill.appendChild(pillHideBtn);
+
   const sep2 = mkSep();
   statusPill.appendChild(sep2);
 
   const pillUndo = document.createElement("button");
   pillUndo.className = "tvd-btn";
   pillUndo.innerHTML = ICONS.undo;
-  pillUndo.title = "Undo (Ctrl+Z)";
+  pillUndo.title = tr("undoTip");
   pillUndo.onclick = () => {
     undoAction();
   };
@@ -80,7 +93,7 @@
   const pillRedo = document.createElement("button");
   pillRedo.className = "tvd-btn";
   pillRedo.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg>`;
-  pillRedo.title = "Redo (Ctrl+Y)";
+  pillRedo.title = tr("redoTip");
   pillRedo.onclick = () => {
     redoAction();
   };
@@ -281,7 +294,7 @@
 
   const pillCollapseBtn = document.createElement("button");
   pillCollapseBtn.className = "tvd-btn";
-  pillCollapseBtn.title = "Collapse Toolbar";
+  pillCollapseBtn.title = tr("collapseToolbar");
   pillCollapseBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
   statusPill.appendChild(pillCollapseBtn);
 
@@ -532,13 +545,13 @@
   const propTplBtn = document.createElement("button");
   propTplBtn.className = "tvd-btn";
   propTplBtn.innerHTML = ICONS.template;
-  propTplBtn.title = "Templates";
+  propTplBtn.title = tr("templatesTitle");
   propBar.appendChild(propTplBtn);
 
   const propColorBtn = document.createElement("button");
   propColorBtn.className = "tvd-prop-btn";
   propColorBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
-  propColorBtn.title = "Line Color";
+  propColorBtn.title = tr("lineColorTitle");
   const propColorIcon = document.createElement("span");
   propColorIcon.innerHTML = ICONS.pencil;
   propColorIcon.style.lineHeight = "1";
@@ -551,7 +564,7 @@
   const propFillBtn = document.createElement("button");
   propFillBtn.className = "tvd-prop-btn";
   propFillBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
-  propFillBtn.title = "Background Color";
+  propFillBtn.title = tr("bgColorTitle");
   const propFillIcon = document.createElement("span");
   propFillIcon.innerHTML = ICONS.bucket;
   propFillIcon.style.lineHeight = "1";
@@ -564,7 +577,7 @@
   const propTextBtn = document.createElement("button");
   propTextBtn.className = "tvd-prop-btn";
   propTextBtn.style.cssText = "flex-direction:column;gap:1px;padding:2px 6px;height:28px;";
-  propTextBtn.title = "Text Color";
+  propTextBtn.title = tr("textColorTitle");
   const propTextIcon = document.createElement("span");
   propTextIcon.innerHTML = ICONS.textBtn;
   propTextIcon.style.lineHeight = "1";
@@ -576,12 +589,12 @@
 
   const propWidthBtn = document.createElement("button");
   propWidthBtn.className = "tvd-prop-btn";
-  propWidthBtn.title = "Line Width";
+  propWidthBtn.title = tr("lineWidthTitle");
   propBar.appendChild(propWidthBtn);
 
   const propStyleBtn = document.createElement("button");
   propStyleBtn.className = "tvd-prop-btn";
-  propStyleBtn.title = "Line Style";
+  propStyleBtn.title = tr("lineStyleTitle");
   propBar.appendChild(propStyleBtn);
 
   const propSep = document.createElement("div");
@@ -591,7 +604,7 @@
   const propCfgBtn = document.createElement("button");
   propCfgBtn.className = "tvd-btn";
   propCfgBtn.innerHTML = ICONS.settings;
-  propCfgBtn.title = "Settings";
+  propCfgBtn.title = tr("settingsBtnTitle");
   propCfgBtn.onclick = () => {
     const s = getSelectedShape();
     if (s) openSettingsModal(s);
@@ -601,7 +614,7 @@
   const propCloneBtn = document.createElement("button");
   propCloneBtn.className = "tvd-btn";
   propCloneBtn.innerHTML = ICONS.clone;
-  propCloneBtn.title = "Clone";
+  propCloneBtn.title = tr("cloneTitle");
   propCloneBtn.onclick = () => {
     const selected = getSelectedShapes();
     if (!selected.length) return;
@@ -628,7 +641,7 @@
   const propLockBtn = document.createElement("button");
   propLockBtn.className = "tvd-btn";
   propLockBtn.innerHTML = ICONS.lock;
-  propLockBtn.title = "Lock";
+  propLockBtn.title = tr("lockTitle");
   propLockBtn.onclick = () => {
     const selected = getSelectedShapes();
     if (!selected.length) return;
@@ -642,7 +655,7 @@
   const propDelBtn = document.createElement("button");
   propDelBtn.className = "tvd-btn danger";
   propDelBtn.innerHTML = ICONS.trash;
-  propDelBtn.title = "Remove (Del)";
+  propDelBtn.title = tr("removeDelTitle");
   propDelBtn.onclick = () => {
     const selected = getSelectedShapes();
     if (!selected.length) return;
@@ -1414,7 +1427,7 @@
     const txtInp = document.createElement("input");
     txtInp.type = "text";
     txtInp.className = "tvd-input";
-    txtInp.placeholder = "Add / edit text...";
+    txtInp.placeholder = tr("addEditTextPlaceholder");
     txtInp.style.cssText = "width:100%;font-size:12px;";
     txtInp.value = s.text || "";
     const preSnap = JSON.stringify(getShapes());
@@ -1495,9 +1508,9 @@
     const s = selected[0];
     popover.innerHTML = "";
     const styles = [
-      { id: "solid", label: "Line", border: "solid" },
-      { id: "dash", label: "Dashed", border: "dashed" },
-      { id: "dot", label: "Dotted", border: "dotted" },
+      { id: "solid", label: tr("solid"), border: "solid" },
+      { id: "dash", label: tr("dashed"), border: "dashed" },
+      { id: "dot", label: tr("dotted"), border: "dotted" },
     ];
     for (const st of styles) {
       const item = document.createElement("div");
@@ -1654,7 +1667,7 @@
   const replayIndiBtn = document.createElement("button");
   replayIndiBtn.className = "tvd-prop-btn";
   replayIndiBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 7px;height:22px;border-radius:4px;";
-  replayIndiBtn.textContent = "Indi";
+  replayIndiBtn.textContent = tr("replayIndiBadge");
   replayIndiBtn.title = tr("replayHideIndi");
   replayIndiBtn.onclick = () => {
     state.replay.hideIndicators = !state.replay.hideIndicators;
