@@ -820,6 +820,7 @@ impl NoLineLimitApp {
         let win_w = (screen.width() - 28.0).clamp(300.0, 404.0);
         let win_h = (screen.height() - 44.0).clamp(300.0, 440.0);
         egui::Window::new(tr(vi, "Release Notes & Updates", "Nhật ký thay đổi & Cập nhật"))
+            .order(egui::Order::Foreground)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
