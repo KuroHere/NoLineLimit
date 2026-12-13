@@ -127,6 +127,33 @@
       margin-left: 1px;
       animation: tvdCaretBlink 1s step-end infinite;
     }
+    @keyframes tvdQrScan {
+      0% { transform: translateY(8px); opacity: 0; }
+      12% { opacity: 1; }
+      50% { transform: translateY(184px); opacity: 1; }
+      62% { opacity: 0.9; }
+      100% { transform: translateY(8px); opacity: 0; }
+    }
+    @keyframes tvdQrCornerPulse {
+      0%, 100% { opacity: 0.68; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .tvd-qr-corner {
+      animation: tvdQrCornerPulse 2.4s ease-in-out infinite;
+    }
+    .tvd-qr-scan-line {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 0;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, transparent 0%, rgba(91,108,246,0.92) 20%, rgba(139,154,255,1) 50%, rgba(91,108,246,0.92) 80%, transparent 100%);
+      box-shadow: 0 0 10px 2px rgba(91,108,246,0.45), 0 6px 14px rgba(91,108,246,0.22);
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: tvdQrScan 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    }
     .tvd-drag {
       cursor: grab;
       padding: 4px 3px;

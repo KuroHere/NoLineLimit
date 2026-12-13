@@ -18,6 +18,8 @@ const OVERLAY_JS: &str = concat!(
     "\n",
     include_str!("../assets/core/anchor.js"),
     "\n",
+    include_str!("../assets/core/qr.js"),
+    "\n",
     include_str!("../assets/ui/styles.js"),
     "\n",
     include_str!("../assets/ui/bars.js"),

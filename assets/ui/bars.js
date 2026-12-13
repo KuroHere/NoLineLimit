@@ -19,13 +19,16 @@
   modeSwitchBtn.style.cssText = "font-size:11px;font-weight:600;padding:0 7px;height:22px;border-radius:4px;";
   modeSwitchBtn.title = tr("modeSwitchTip");
   modeSwitchBtn.onclick = () => {
-    state.nativeTvMode = !state.nativeTvMode;
-    if (state.nativeTvMode) {
-      selectTool("cursor");
-      state.selectedId = null;
-      refreshPropBar();
+    if (typeof setNativeTvMode === "function") setNativeTvMode(!state.nativeTvMode);
+    else {
+      state.nativeTvMode = !state.nativeTvMode;
+      if (state.nativeTvMode) {
+        selectTool("cursor");
+        state.selectedId = null;
+        refreshPropBar();
+      }
+      refreshStatus();
     }
-    refreshStatus();
   };
   statusPill.appendChild(modeSwitchBtn);
 
@@ -285,6 +288,23 @@
   };
   statusPill.appendChild(pillCamBtn);
 
+  const pillQrBtn = document.createElement("button");
+  pillQrBtn.className = "tvd-btn";
+  pillQrBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M14 20h3"/><path d="M20 14v3"/></svg>`;
+  pillQrBtn.title = tr("qrShareBtn");
+  pillQrBtn.onclick = () => {
+    if (typeof openQrShareModal === "function") openQrShareModal();
+  };
+  statusPill.appendChild(pillQrBtn);
+
+  const pillSyncBackBtn = document.createElement("button");
+  pillSyncBackBtn.className = "tvd-prop-btn";
+  pillSyncBackBtn.style.cssText = "display:none;font-size:11px;font-weight:600;padding:0 8px;height:22px;border-radius:5px;color:#26c281;background:rgba(8,153,129,0.16);border:1px solid rgba(8,153,129,0.3);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+  pillSyncBackBtn.onclick = () => {
+    if (typeof backToSyncChart === "function") backToSyncChart();
+  };
+  statusPill.appendChild(pillSyncBackBtn);
+
   const pillCfg = document.createElement("button");
   pillCfg.className = "tvd-btn";
   pillCfg.innerHTML = ICONS.settings;
@@ -303,31 +323,41 @@
   pillLogoBtn.title = tr("openApp");
   pillLogoBtn.innerHTML = ICONS.logo;
   pillLogoBtn.style.display = "none";
-  statusPill.appendChild(pillLogoBtn);
+  statusPill.insertBefore(pillLogoBtn, pillDrag.nextSibling);
 
   const favBar = document.createElement("div");
   favBar.id = "tv-draw-favbar";
   favBar.className = "tvd-bar";
   favBar.style.cssText = "display:none;padding:6px 10px;gap:4px;";
+  const favDrag = document.createElement("div");
+  favDrag.className = "tvd-drag";
+  favDrag.innerHTML = ICONS.drag;
   document.body.appendChild(favBar);
 
   let favOpen = !!uiSaved.favOpen;
+  let favHasCustomPos = !!(uiSaved.favLeft && uiSaved.favTop);
+  if (favHasCustomPos) {
+    favBar.style.left = uiSaved.favLeft;
+    favBar.style.top = uiSaved.favTop;
+  }
   let pillCollapsed = uiSaved.pillCollapsed !== undefined ? !!uiSaved.pillCollapsed : !state.config.autoStartExpanded;
-  const pillExpandedChildren = [pillDrag, pillText, modeSwitchBtn, sep1, pillMagBtn, stayToggleBtn, sep2, pillUndo, pillRedo, pillTrash, sep3, pillStarBtn, pillCamBtn, pillCfg, pillCollapseBtn];
+  const pillExpandedChildren = [pillText, modeSwitchBtn, sep1, pillMagBtn, stayToggleBtn, sep2, pillUndo, pillRedo, pillTrash, sep3, pillReplayBtn, pillCamBtn, pillQrBtn, pillCollapseBtn];
 
   function positionFavBar() {
-    if (!favOpen || pillCollapsed) {
+    if (!favOpen) {
       favBar.style.display = "none";
       return;
     }
-    const r = statusPill.getBoundingClientRect();
     favBar.style.display = "flex";
+    if (favHasCustomPos) return;
+    const r = statusPill.getBoundingClientRect();
     favBar.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 320))}px`;
     favBar.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 44)}px`;
   }
 
   function refreshFavBar() {
     favBar.innerHTML = "";
+    favBar.appendChild(favDrag);
     const favs = Array.isArray(state.config.favorites) ? state.config.favorites : [];
     let suppressFavClick = false;
     for (const tid of favs) {
@@ -457,6 +487,11 @@
       el.style.display = collapsed ? "none" : "";
     }
     pillLogoBtn.style.display = collapsed ? "inline-flex" : "none";
+    pillDrag.style.order = collapsed ? "0" : "";
+    pillLogoBtn.style.order = collapsed ? "1" : "";
+    pillCfg.style.order = collapsed ? "2" : "";
+    pillStarBtn.style.order = collapsed ? "3" : "";
+    pillHideBtn.style.order = collapsed ? "4" : "";
     statusPill.style.padding = collapsed ? "2px" : "4px 8px";
     statusPill.style.borderRadius = collapsed ? "11px" : "8px";
     positionFavBar();
@@ -523,11 +558,13 @@
       if (!dragInfo) return;
       dragInfo = null;
       if (saveKeyPrefix) {
+        if (saveKeyPrefix === "fav") favHasCustomPos = true;
         saveUiState({ [`${saveKeyPrefix}Left`]: boxEl.style.left, [`${saveKeyPrefix}Top`]: boxEl.style.top });
       }
     });
   }
   makeDraggable(pillDrag, statusPill, "pill");
+  makeDraggable(favDrag, favBar, "fav");
 
   const propBar = document.createElement("div");
   propBar.id = "tv-draw-propbar";

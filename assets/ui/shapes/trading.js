@@ -58,14 +58,14 @@
     ctx.addRow(tr("ticksLabel"), (ctrl) => {
       const tVal = tpAbs != null ? Math.round(tpAbs * 4) : "";
       ctrl.appendChild(mkNum(tVal, "1", (v) => {
-        if (riskAbs && riskAbs > 0 && v > 0) s.rrRatio = Number(((v / 4) / riskAbs).toFixed(2));
+        if (riskAbs && riskAbs > 0 && v > 0) s.rrRatio = Math.max(0.01, (v / 4) / riskAbs);
       }));
     });
     ctx.addRow(tr("priceLabel"), (ctrl) => {
       ctrl.appendChild(mkNum(tpP != null ? Number(tpP.toFixed(2)) : "", "any", (v) => {
         if (entryP != null && riskAbs && riskAbs > 0) {
           const dist = isLong ? v - entryP : entryP - v;
-          if (dist > 0) s.rrRatio = Number((dist / riskAbs).toFixed(2));
+          if (dist > 0) s.rrRatio = Math.max(0.01, dist / riskAbs);
         }
       }));
     });
@@ -254,7 +254,28 @@
   };
   SHAPE_STYLE_PANELS.forecast = (ctx, s) => {
     ctx.addBorderOrLineRow(false);
-    ctx.addCheckRow(tr("showInfoBadgesLabel"), s.showStats !== false, (v) => { s.showStats = v; });
+    const baseCol = s.color || "#2962ff";
+    const addFcColor = (label, key, fallback) => {
+      ctx.addRow(label, (ctrl) => {
+        ctx.addColorInput(ctrl, s[key] || fallback, undefined, (c) => { s[key] = c; });
+      });
+    };
+    addFcColor(tr("fcSourceText"), "sourceTextColor", "#ffffff");
+    addFcColor(tr("fcSourceBg"), "sourceBgColor", baseCol);
+    addFcColor(tr("fcSourceBorder"), "sourceBorderColor", baseCol);
+    addFcColor(tr("fcTargetText"), "targetTextColor", "#ffffff");
+    addFcColor(tr("fcTargetBg"), "targetBgColor", baseCol);
+    addFcColor(tr("fcTargetBorder"), "targetBorderColor", baseCol);
+    addFcColor(tr("fcSuccessText"), "successTextColor", "#ffffff");
+    addFcColor(tr("fcSuccessBg"), "successBgColor", "#089981");
+    addFcColor(tr("fcFailureText"), "failureTextColor", "#ffffff");
+    addFcColor(tr("fcFailureBg"), "failureBgColor", "#f23645");
+    ctx.addCheckRow(tr("fcShowArrow"), s.showForecastArrow !== false, (v) => { s.showForecastArrow = v; });
+    ctx.addCheckRow(tr("fcShowChange"), s.showForecastChange !== false, (v) => { s.showForecastChange = v; });
+    ctx.addCheckRow(tr("fcShowDuration"), s.showForecastDuration !== false, (v) => { s.showForecastDuration = v; });
+    ctx.addCheckRow(tr("fcShowPrice"), s.showForecastPrice !== false, (v) => { s.showForecastPrice = v; });
+    ctx.addCheckRow(tr("fcShowTime"), s.showForecastTime !== false, (v) => { s.showForecastTime = v; });
+    ctx.addCheckRow(tr("fcShowStatus"), s.showForecastStatus !== false, (v) => { s.showForecastStatus = v; });
   };
   SHAPE_STYLE_PANELS.sector = renderRangePanel;
   SHAPE_STYLE_PANELS.frvp = renderVolumeProfileStyle;

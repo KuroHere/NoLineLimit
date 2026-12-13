@@ -9,3 +9,5 @@ drawings.json
 launcher_config.json
 .DS_Store
 Thumbs.db
+.idea
+tv-draw-injector.iml

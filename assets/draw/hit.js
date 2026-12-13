@@ -211,13 +211,15 @@
       return sx >= bb.minX - 10 && sx <= bb.maxX + 10 && sy >= bb.minY - 10 && sy <= bb.maxY + 10;
     }
     if (shape.tool === "forecast") {
-      const cp = { x: b.x, y: a.y };
+      const kappa = 0.5522847498;
+      const cp1 = { x: a.x + (b.x - a.x) * kappa, y: a.y };
+      const cp2 = { x: b.x, y: b.y + (a.y - b.y) * kappa };
       let px = a.x, py = a.y;
-      for (let t = 1; t <= 12; t++) {
-        const u = t / 12;
+      for (let t = 1; t <= 16; t++) {
+        const u = t / 16;
         const m = 1 - u;
-        const nx = m * m * a.x + 2 * m * u * cp.x + u * u * b.x;
-        const ny = m * m * a.y + 2 * m * u * cp.y + u * u * b.y;
+        const nx = m * m * m * a.x + 3 * m * m * u * cp1.x + 3 * m * u * u * cp2.x + u * u * u * b.x;
+        const ny = m * m * m * a.y + 3 * m * m * u * cp1.y + 3 * m * u * u * cp2.y + u * u * u * b.y;
         if (distToSegment(sx, sy, px, py, nx, ny) < 12) return true;
         px = nx;
         py = ny;
