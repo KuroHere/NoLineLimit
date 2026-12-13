@@ -704,7 +704,7 @@ window.addEventListener(
             startX: rawX,
             startY: rawY,
             preDragSnap: JSON.stringify(shapes),
-            origAll: movingShapes.map((sh) => ({ shape: sh, origScreenPts: sh.pts.map(toScreenPt) })),
+            origAll: movingShapes.map((sh) => ({ shape: sh, origScreenPts: toShapeScreenPts(sh) })),
           };
         }
         return;

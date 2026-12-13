@@ -418,7 +418,7 @@
   }
 
   function drawShape(shape, isSelected, isHovered) {
-    const pts = shape.pts.map(toScreenPt);
+    const pts = toShapeScreenPts(shape);
     if (!pts.length) return;
     shape._hitRects = null;
     shape._textEditRect = null;
