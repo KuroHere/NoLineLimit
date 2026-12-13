@@ -350,6 +350,59 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!disable3dTilt || typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
+      return;
+    }
+    let active = true;
+    let listening = false;
+    let baseBeta = null;
+    let baseGamma = null;
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    const onOrientation = (ev) => {
+      if (!active || ev.beta == null || ev.gamma == null) return;
+      if (baseBeta === null) baseBeta = ev.beta;
+      if (baseGamma === null) baseGamma = ev.gamma;
+      const dx = clamp((ev.gamma - baseGamma) / 48, -0.5, 0.5);
+      const dy = clamp((ev.beta - baseBeta) / 48, -0.5, 0.5);
+      mouseX.set(dx);
+      mouseY.set(dy);
+    };
+
+    const startListening = () => {
+      if (!active || listening) return;
+      listening = true;
+      window.addEventListener("deviceorientation", onOrientation, true);
+    };
+
+    const reqPerm = window.DeviceOrientationEvent.requestPermission;
+    const onFirstGesture = () => {
+      if (typeof reqPerm !== "function") return;
+      reqPerm()
+        .then((res) => {
+          if (res === "granted") startListening();
+        })
+        .catch(() => {});
+    };
+
+    if (typeof reqPerm === "function") {
+      window.addEventListener("touchend", onFirstGesture, { once: true, passive: true });
+      window.addEventListener("click", onFirstGesture, { once: true, passive: true });
+    } else {
+      startListening();
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener("touchend", onFirstGesture);
+      window.removeEventListener("click", onFirstGesture);
+      if (listening) window.removeEventListener("deviceorientation", onOrientation, true);
+      mouseX.set(0);
+      mouseY.set(0);
+    };
+  }, [disable3dTilt, mouseX, mouseY]);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
 
@@ -774,7 +827,10 @@ export default function App() {
                 className="hero-chart-wrap"
                 style={
                   disable3dTilt
-                    ? undefined
+                    ? {
+                        x: chartTranslateX,
+                        y: chartTranslateY
+                      }
                     : {
                         rotateY: chartRotateY,
                         rotateX: chartRotateX,
@@ -833,7 +889,10 @@ export default function App() {
                 className="hero-float-wrap"
                 style={
                   disable3dTilt
-                    ? undefined
+                    ? {
+                        x: panelTranslateX,
+                        y: panelTranslateY
+                      }
                     : {
                         rotateY: panelRotateY,
                         rotateX: panelRotateX,
