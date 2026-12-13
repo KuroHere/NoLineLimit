@@ -4,24 +4,10 @@ import { GlobalSettingsModal, ShapeSettingsModal } from "./ShowcaseModals.jsx";
 import { AppIcon, ToolSvg } from "./AppIcons.jsx";
 
 const DATASETS = {
-  "MNQ1!": {
-    desc: "Micro E-mini Nasdaq-100 Index Futures · 4h · CME",
-    base: 25100,
-    step: 110,
-    candles: [
-      [28, 22, 31, 19], [22, 26, 29, 20], [26, 20, 28, 17], [20, 29, 32, 18], [29, 24, 31, 21],
-      [24, 21, 26, 17], [21, 16, 23, 14], [16, 19, 22, 13], [19, 14, 21, 12], [14, 18, 21, 13],
-      [18, 23, 25, 16], [23, 27, 30, 21], [27, 22, 29, 20], [22, 25, 27, 20], [25, 19, 26, 16],
-      [19, 14, 21, 12], [14, 9, 16, 7], [9, 4, 12, 1], [4, 11, 13, 3], [11, 16, 19, 9],
-      [16, 22, 25, 14], [22, 25, 27, 19], [25, 18, 26, 16], [18, 13, 20, 11], [13, 8, 15, 5],
-      [8, 12, 14, 6], [12, 17, 19, 10], [17, 11, 18, 9], [11, 15, 17, 9], [15, 21, 23, 13],
-      [21, 16, 22, 14], [16, 20, 22, 14], [20, 24, 26, 18], [24, 19, 25, 17], [19, 12, 21, 10],
-      [12, 6, 14, 4], [6, 10, 12, 5], [10, 15, 18, 8], [15, 19, 21, 13], [19, 14, 20, 12],
-      [14, 9, 16, 7], [9, 13, 15, 8], [13, 11, 15, 9]
-    ]
-  },
   BTCUSDT: {
-    desc: "Bitcoin / TetherUS · 4h · BINANCE",
+    label: "Bitcoin / TetherUS",
+    exchange: "BINANCE",
+    binanceSymbol: "BTCUSDT",
     base: 91800,
     step: 160,
     candles: [
@@ -35,13 +21,53 @@ const DATASETS = {
       [34, 31, 36, 29], [31, 28, 33, 26], [28, 32, 34, 26], [32, 35, 38, 30], [35, 32, 37, 30],
       [32, 36, 39, 31], [36, 33, 38, 31], [33, 37, 40, 32]
     ]
+  },
+  ETHUSDT: {
+    label: "Ethereum / TetherUS",
+    exchange: "BINANCE",
+    binanceSymbol: "ETHUSDT",
+    base: 3120,
+    step: 14,
+    candles: [
+      [14, 18, 21, 12], [18, 15, 20, 13], [15, 20, 22, 14], [20, 24, 26, 18], [24, 19, 25, 17],
+      [19, 23, 25, 17], [23, 27, 30, 21], [27, 24, 29, 22], [24, 20, 26, 18], [20, 24, 26, 18],
+      [24, 29, 31, 22], [29, 26, 30, 23], [26, 31, 34, 24], [31, 28, 33, 26], [28, 23, 29, 21],
+      [23, 20, 25, 18], [20, 25, 27, 19], [25, 29, 31, 23], [29, 26, 31, 24], [26, 30, 33, 24],
+      [30, 34, 37, 28], [34, 29, 35, 27], [29, 32, 34, 27], [32, 28, 33, 26], [28, 25, 30, 23],
+      [25, 29, 31, 23], [29, 33, 35, 27], [33, 30, 35, 28], [30, 26, 32, 24], [26, 31, 34, 24]
+    ]
+  },
+  "MNQ1!": {
+    label: "Micro E-mini Nasdaq-100 Index Futures",
+    exchange: "CME",
+    binanceSymbol: null,
+    base: 25100,
+    step: 110,
+    candles: [
+      [28, 22, 31, 19], [22, 26, 29, 20], [26, 20, 28, 17], [20, 29, 32, 18], [29, 24, 31, 21],
+      [24, 21, 26, 17], [21, 16, 23, 14], [16, 19, 22, 13], [19, 14, 21, 12], [14, 18, 21, 13],
+      [18, 23, 25, 16], [23, 27, 30, 21], [27, 22, 29, 20], [22, 25, 27, 20], [25, 19, 26, 16],
+      [19, 14, 21, 12], [14, 9, 16, 7], [9, 4, 12, 1], [4, 11, 13, 3], [11, 16, 19, 9],
+      [16, 22, 25, 14], [22, 25, 27, 19], [25, 18, 26, 16], [18, 13, 20, 11], [13, 8, 15, 5],
+      [8, 12, 14, 6], [12, 17, 19, 10], [17, 11, 18, 9], [11, 15, 17, 9], [15, 21, 23, 13],
+      [21, 16, 22, 14], [16, 20, 22, 14], [20, 24, 26, 18], [24, 19, 25, 17], [19, 12, 21, 10],
+      [12, 6, 14, 4], [6, 10, 12, 5], [10, 15, 18, 8], [15, 19, 21, 13], [19, 14, 20, 12],
+      [14, 9, 16, 7], [9, 13, 15, 8], [13, 11, 15, 9]
+    ]
   }
 };
 
 const INITIAL_DRAWINGS = {
-  "MNQ1!": [],
-  BTCUSDT: []
+  BTCUSDT: [],
+  ETHUSDT: [],
+  "MNQ1!": []
 };
+
+function toBinanceInterval(tf) {
+  if (tf === "D") return "1d";
+  if (tf === "W") return "1w";
+  return tf;
+}
 
 const DEFAULT_CONFIG = {
   autoStartExpanded: true,
@@ -120,7 +146,7 @@ function matchesShortcut(e, combo) {
 }
 
 export default function ShowcaseSandbox({ t, lang }) {
-  const [symbol, setSymbol] = useState("MNQ1!");
+  const [symbol, setSymbol] = useState("BTCUSDT");
   const [tf, setTf] = useState("4h");
   const [rangeTf, setRangeTf] = useState("1M");
   const [chartTheme, setChartTheme] = useState("gray");
@@ -166,7 +192,113 @@ export default function ShowcaseSandbox({ t, lang }) {
   const wrapRef = useRef(null);
   const idSeqRef = useRef(100);
 
-  const fullOhlc = useMemo(() => buildOhlc(symbol, tf), [symbol, tf]);
+  const [liveCandles, setLiveCandles] = useState(() => buildOhlc("BTCUSDT", "4h"));
+  const [feedMode, setFeedMode] = useState("sim");
+
+  useEffect(() => {
+    const ds = DATASETS[symbol];
+    const fallback = buildOhlc(symbol, tf);
+    setLiveCandles(fallback);
+
+    let simTimer = null;
+    const startSimTicks = () => {
+      setFeedMode("sim");
+      if (simTimer) clearInterval(simTimer);
+      simTimer = setInterval(() => {
+        setLiveCandles((prev) => {
+          if (!prev.length) return prev;
+          const next = prev.slice();
+          const last = next[next.length - 1];
+          const step = (last.h - last.l || ds.step * 0.4) * 0.12;
+          const c = +(last.c + (Math.random() - 0.48) * step).toFixed(2);
+          next[next.length - 1] = {
+            ...last,
+            c,
+            h: Math.max(last.h, c),
+            l: Math.min(last.l, c)
+          };
+          return next;
+        });
+      }, 1400);
+    };
+
+    if (!ds.binanceSymbol) {
+      startSimTicks();
+      return () => {
+        if (simTimer) clearInterval(simTimer);
+      };
+    }
+
+    const ctrl = new AbortController();
+    const interval = toBinanceInterval(tf);
+    let ws = null;
+    let disposed = false;
+
+    setFeedMode("loading");
+    fetch(
+      `https://data-api.binance.vision/api/v3/klines?symbol=${ds.binanceSymbol}&interval=${interval}&limit=80`,
+      { signal: ctrl.signal }
+    )
+      .then((res) => {
+        if (!res.ok) throw new Error("klines failed");
+        return res.json();
+      })
+      .then((rows) => {
+        if (disposed || !Array.isArray(rows) || rows.length === 0) return;
+        const parsed = rows.map((r) => ({
+          o: parseFloat(r[1]),
+          h: parseFloat(r[2]),
+          l: parseFloat(r[3]),
+          c: parseFloat(r[4])
+        }));
+        setLiveCandles(parsed);
+        setFeedMode("live");
+
+        ws = new WebSocket(
+          `wss://data-stream.binance.vision/ws/${ds.binanceSymbol.toLowerCase()}@kline_${interval}`
+        );
+        ws.onmessage = (ev) => {
+          if (disposed) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            const k = msg && msg.k;
+            if (!k) return;
+            const candle = {
+              o: parseFloat(k.o),
+              h: parseFloat(k.h),
+              l: parseFloat(k.l),
+              c: parseFloat(k.c)
+            };
+            setLiveCandles((prev) => {
+              if (!prev.length) return [candle];
+              if (k.x) {
+                return [...prev.slice(-79), candle];
+              }
+              const next = prev.slice();
+              next[next.length - 1] = candle;
+              return next;
+            });
+          } catch {}
+        };
+        ws.onerror = () => {
+          if (!disposed) startSimTicks();
+        };
+      })
+      .catch(() => {
+        if (!disposed && !ctrl.signal.aborted) {
+          startSimTicks();
+        }
+      });
+
+    return () => {
+      disposed = true;
+      ctrl.abort();
+      if (ws) ws.close();
+      if (simTimer) clearInterval(simTimer);
+    };
+  }, [symbol, tf]);
+
+  const fullOhlc = liveCandles;
   const ohlc = useMemo(
     () => (replayCount !== null ? fullOhlc.slice(0, Math.max(8, replayCount)) : fullOhlc),
     [fullOhlc, replayCount]
@@ -1227,7 +1359,7 @@ export default function ShowcaseSandbox({ t, lang }) {
       <div className="tv-win-topbar">
         <div className="tv-top-group">
           <div className="tv-ticker-switch">
-            {["MNQ1!", "BTCUSDT"].map((sym) => (
+            {["BTCUSDT", "ETHUSDT", "MNQ1!"].map((sym) => (
               <button
                 key={sym}
                 type="button"
@@ -1335,7 +1467,13 @@ export default function ShowcaseSandbox({ t, lang }) {
 
         <div className="tv-center-stage" ref={wrapRef}>
           <div className={`tv-ohlc-overlay${chartTheme === "gray" ? " gray" : ""}`}>
-            <span className="tv-ohlc-title">{DATASETS[symbol].desc}</span>
+            <span className="tv-ohlc-title">
+              {DATASETS[symbol].label} · {tf} · {DATASETS[symbol].exchange}
+            </span>
+            <span className={`tv-feed-pill ${feedMode}`}>
+              <span className="tv-feed-dot" />
+              {feedMode === "live" ? "LIVE" : feedMode === "loading" ? "SYNC" : "SIM"}
+            </span>
             <span className="tv-ohlc-vals">
               O{lastCandle.o.toFixed(2)} H{lastCandle.h.toFixed(2)} L{lastCandle.l.toFixed(2)} C{lastCandle.c.toFixed(2)}
             </span>
