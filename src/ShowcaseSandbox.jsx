@@ -63,10 +63,52 @@ const INITIAL_DRAWINGS = {
   "MNQ1!": []
 };
 
+const MNQ_PROXY_URL = import.meta.env.VITE_MNQ_PROXY_URL || "";
+
 function toBinanceInterval(tf) {
   if (tf === "D") return "1d";
   if (tf === "W") return "1w";
   return tf;
+}
+
+function toYahooParams(tf) {
+  if (tf === "1m") return { interval: "1m", range: "1d", group: 1 };
+  if (tf === "3m") return { interval: "1m", range: "1d", group: 3 };
+  if (tf === "5m") return { interval: "5m", range: "5d", group: 1 };
+  if (tf === "15m") return { interval: "15m", range: "5d", group: 1 };
+  if (tf === "30m") return { interval: "30m", range: "1mo", group: 1 };
+  if (tf === "1h") return { interval: "1h", range: "1mo", group: 1 };
+  if (tf === "4h") return { interval: "1h", range: "1mo", group: 4 };
+  if (tf === "D") return { interval: "1d", range: "6mo", group: 1 };
+  return { interval: "1wk", range: "2y", group: 1 };
+}
+
+function parseYahooCandles(payload, groupSize) {
+  const result = payload && payload.chart && payload.chart.result && payload.chart.result[0];
+  const q = result && result.indicators && result.indicators.quote && result.indicators.quote[0];
+  if (!q || !Array.isArray(q.open)) return [];
+  const raw = [];
+  for (let i = 0; i < q.open.length; i++) {
+    const o = q.open[i];
+    const h = q.high[i];
+    const l = q.low[i];
+    const c = q.close[i];
+    if (o != null && h != null && l != null && c != null) {
+      raw.push({ o, h, l, c });
+    }
+  }
+  if (groupSize <= 1) return raw.slice(-80);
+  const grouped = [];
+  for (let i = 0; i < raw.length; i += groupSize) {
+    const slice = raw.slice(i, i + groupSize);
+    grouped.push({
+      o: slice[0].o,
+      h: Math.max(...slice.map((x) => x.h)),
+      l: Math.min(...slice.map((x) => x.l)),
+      c: slice[slice.length - 1].c
+    });
+  }
+  return grouped.slice(-80);
 }
 
 const DEFAULT_CONFIG = {
@@ -223,8 +265,55 @@ export default function ShowcaseSandbox({ t, lang }) {
     };
 
     if (!ds.binanceSymbol) {
-      startSimTicks();
+      if (!MNQ_PROXY_URL) {
+        startSimTicks();
+        return () => {
+          if (simTimer) clearInterval(simTimer);
+        };
+      }
+
+      const y = toYahooParams(tf);
+      let disposed = false;
+      let pollTimer = null;
+      let activeCtrl = null;
+
+      const fetchMnq = () => {
+        if (activeCtrl) activeCtrl.abort();
+        activeCtrl = new AbortController();
+        const sep = MNQ_PROXY_URL.includes("?") ? "&" : "?";
+        fetch(`${MNQ_PROXY_URL}${sep}symbol=MNQ=F&interval=${y.interval}&range=${y.range}`, {
+          signal: activeCtrl.signal
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error("mnq proxy failed");
+            return res.json();
+          })
+          .then((json) => {
+            if (disposed) return;
+            const parsed = parseYahooCandles(json, y.group);
+            if (!parsed.length) throw new Error("empty mnq candles");
+            setLiveCandles(parsed);
+            setFeedMode("live");
+          })
+          .catch(() => {
+            if (!disposed && !(activeCtrl && activeCtrl.signal.aborted)) {
+              if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+              }
+              startSimTicks();
+            }
+          });
+      };
+
+      setFeedMode("loading");
+      fetchMnq();
+      pollTimer = setInterval(fetchMnq, 5000);
+
       return () => {
+        disposed = true;
+        if (activeCtrl) activeCtrl.abort();
+        if (pollTimer) clearInterval(pollTimer);
         if (simTimer) clearInterval(simTimer);
       };
     }
