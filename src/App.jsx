@@ -315,6 +315,10 @@ export default function App() {
   const [panelEnabled, setPanelEnabled] = useState(true);
   const [panelChecks, setPanelChecks] = useState([true, true, true, true]);
   const [chartPopups, setChartPopups] = useState([]);
+  const [disable3dTilt, setDisable3dTilt] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 960px), (hover: none), (pointer: coarse)").matches
+  );
   const popupIdRef = useRef(1);
   const pickerRef = useRef(null);
   const t = i18n[lang];
@@ -336,6 +340,14 @@ export default function App() {
   const panelRotateX = useTransform(smoothY, [-0.5, 0.5], [7, 1]);
   const panelTranslateX = useTransform(smoothX, [-0.5, 0.5], [-16, 16]);
   const panelTranslateY = useTransform(smoothY, [-0.5, 0.5], [-12, 12]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 960px), (hover: none), (pointer: coarse)");
+    const update = () => setDisable3dTilt(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -760,13 +772,17 @@ export default function App() {
               <div className="hero-ambient-aura" aria-hidden="true" />
               <motion.div
                 className="hero-chart-wrap"
-                style={{
-                  rotateY: chartRotateY,
-                  rotateX: chartRotateX,
-                  x: chartTranslateX,
-                  y: chartTranslateY,
-                  transformPerspective: 950
-                }}
+                style={
+                  disable3dTilt
+                    ? undefined
+                    : {
+                        rotateY: chartRotateY,
+                        rotateX: chartRotateX,
+                        x: chartTranslateX,
+                        y: chartTranslateY,
+                        transformPerspective: 950
+                      }
+                }
               >
                 <motion.img
                   src="hero-chart.jpg"
@@ -815,13 +831,17 @@ export default function App() {
 
               <motion.div
                 className="hero-float-wrap"
-                style={{
-                  rotateY: panelRotateY,
-                  rotateX: panelRotateX,
-                  x: panelTranslateX,
-                  y: panelTranslateY,
-                  transformPerspective: 950
-                }}
+                style={
+                  disable3dTilt
+                    ? undefined
+                    : {
+                        rotateY: panelRotateY,
+                        rotateX: panelRotateX,
+                        x: panelTranslateX,
+                        y: panelTranslateY,
+                        transformPerspective: 950
+                      }
+                }
               >
                 <motion.div
                   className="hero-float-panel"

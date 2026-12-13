@@ -953,13 +953,19 @@ footer p + p { margin-top: 6px; }
   .hero-left { align-items: center; text-align: center; }
   .hero-sub { margin-left: auto; margin-right: auto; }
   .hero-cta, .trust-row { justify-content: center; }
-  .hero-visual { padding: 0; }
+  .hero-visual { padding: 0; isolation: isolate; overflow: hidden; }
   .hero-title-line { white-space: normal; }
-  .hero-chart-wrap { width: 100%; }
-  .hero-float-wrap { right: 12px; bottom: 12px; }
+  .hero-chart-wrap { width: 100%; transform-style: flat; will-change: auto; }
+  .hero-float-wrap { right: 12px; bottom: 12px; will-change: auto; }
+  .wave-ribbon-sweep, .wave-ribbon-under { transform: none; }
   .features-grid { grid-template-columns: repeat(2, 1fr); }
   .bento-3 { grid-template-columns: 1fr; }
   .nav-links { display: none; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hero-chart-wrap { transform-style: flat; will-change: auto; }
+  .hero-float-wrap { will-change: auto; }
 }
 
 @media (max-width: 600px) {
