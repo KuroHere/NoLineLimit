@@ -1,0 +1,12 @@
+{
+	"name": "nolinelimit-downloads",
+	"main": "worker.js",
+	"compatibility_date": "2026-01-01",
+	"kv_namespaces": [
+		{
+			"binding": "DOWNLOADS_KV",
+			"id": "81c76eb7b7b140cf8891a28bede64040",
+			"remote": true
+		}
+	]
+}

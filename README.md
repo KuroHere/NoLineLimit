@@ -4,7 +4,7 @@
 
 **Local client-side canvas drawing overlay for TradingView Desktop & Web via CDP.**
 
-[![Downloads](https://img.shields.io/github/downloads/KuroHere/NoLineLimit/total?style=for-the-badge&logo=github&label=Downloads&color=089981)](https://github.com/KuroHere/NoLineLimit/releases)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fnolinelimit-downloads.tv-draw-injector.workers.dev%2Fbadge&style=for-the-badge&logo=github&color=089981)](https://github.com/KuroHere/NoLineLimit/releases)
 [![Latest Release](https://img.shields.io/github/v/release/KuroHere/NoLineLimit?style=for-the-badge&logo=github&label=Release&color=2962FF)](https://github.com/KuroHere/NoLineLimit/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-2962FF?style=for-the-badge)
 

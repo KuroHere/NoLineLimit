@@ -77,13 +77,29 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Upload binaries to GitHub Release
+      - name: Archive download count & upload binaries to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKER_URL: ${{ secrets.DOWNLOAD_WORKER_URL }}
+          ARCHIVE_SECRET: ${{ secrets.DOWNLOAD_ARCHIVE_SECRET }}
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
           else
             TAG="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
           fi
-          gh release upload "$TAG" dist/* --clobber -R "${{ github.repository }}"
+
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            if [ -n "$WORKER_URL" ] && [ -n "$ARCHIVE_SECRET" ]; then
+              OLD_TAG_DL=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '[.assets[].download_count] | add // 0' 2>/dev/null || echo 0)
+              if [ "$OLD_TAG_DL" -gt 0 ] 2>/dev/null; then
+                curl -fsS -X POST "${WORKER_URL%/}/archive" \
+                  -H "Authorization: Bearer $ARCHIVE_SECRET" \
+                  -H "Content-Type: application/json" \
+                  -d "{\"add\": $OLD_TAG_DL, \"tag\": \"$TAG\"}" || true
+              fi
+            fi
+            gh release upload "$TAG" dist/* --clobber -R "${{ github.repository }}"
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes -R "${{ github.repository }}"
+          fi
