@@ -63,7 +63,7 @@ const INITIAL_DRAWINGS = {
   "MNQ1!": []
 };
 
-const MNQ_PROXY_URL = import.meta.env.VITE_MNQ_PROXY_URL || "";
+const MNQ_PROXY_URL = import.meta.env.VITE_MNQ_PROXY_URL || "https://mnq-proxy.tv-draw-injector.workers.dev";
 
 function toBinanceInterval(tf) {
   if (tf === "D") return "1d";
