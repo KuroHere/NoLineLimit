@@ -356,13 +356,13 @@ fn find_tradingview_aumid() -> Option<String> {
         .args([
             "-NoProfile",
             "-Command",
-            "$apps = @(Get-StartApps *TradingView*); $pick = $apps | Where-Object { $_.AppID -like 'TradingView.Desktop*' } | Select-Object -First 1; if (-not $pick) { $pick = $apps | Where-Object { $_.AppID -notmatch '^(Chrome|MSEdge|Brave|Firefox|Opera)' } | Select-Object -First 1 }; if ($pick) { $pick.AppID }",
+            "$pkg = Get-AppxPackage *TradingView* | Select-Object -First 1; if ($pkg) { $id = @((Get-AppxPackageManifest $pkg).Package.Applications.Application.Id)[0]; if ($id) { \"$($pkg.PackageFamilyName)!$id\"; exit } }; $apps = @(Get-StartApps *TradingView* | Where-Object { $_.AppID -like '*!*' }); $pick = $apps | Where-Object { $_.AppID -like 'TradingView.Desktop*' -or $_.AppID -like '*TradingViewInc*' } | Select-Object -First 1; if (-not $pick) { $pick = $apps | Where-Object { $_.AppID -notmatch '^(Chrome|MSEdge|Brave|Firefox|Opera)' } | Select-Object -First 1 }; if ($pick) { $pick.AppID }",
         ])
         .output()
     {
         if out.status.success() {
             let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !id.is_empty() {
+            if !id.is_empty() && id.contains('!') {
                 return Some(id);
             }
         }
