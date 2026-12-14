@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useScroll, useSpring, useTransform } from "motion/react";
 import { i18n } from "./i18n.js";
 import ShowcaseSandbox from "./ShowcaseSandbox.jsx";
+import DownloadPage from "./DownloadPage.jsx";
 
 function CssPurpleWaves() {
   return (
@@ -310,7 +311,8 @@ export default function App() {
   const [lang, setLang] = useState("en");
   const [menuOpen, setMenuOpen] = useState(false);
   const [releaseTag, setReleaseTag] = useState("");
-  const [activeNav, setActiveNav] = useState("home");
+  const [page, setPage] = useState(() => (window.location.hash === "#download" ? "download" : "home"));
+  const [activeNav, setActiveNav] = useState(() => (window.location.hash === "#download" ? "download" : "home"));
   const [openFaq, setOpenFaq] = useState(0);
   const [panelEnabled, setPanelEnabled] = useState(true);
   const [panelChecks, setPanelChecks] = useState([true, true, true, true]);
@@ -432,7 +434,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const sections = ["features", "showcase", "faq", "download"];
+    function onHashChange() {
+      if (window.location.hash === "#download") {
+        setPage("download");
+        setActiveNav("download");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setPage("home");
+        if (!window.location.hash) setActiveNav("home");
+      }
+    }
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (page !== "home") return;
+    const sections = ["features", "showcase", "faq"];
     let cached = [];
     let ticking = false;
     let currentNav = "home";
@@ -476,19 +494,47 @@ export default function App() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", measure);
     };
-  }, [lang]);
+  }, [lang, page]);
+
+  function openDownloadPage(e) {
+    if (e) e.preventDefault();
+    setPage("download");
+    setActiveNav("download");
+    if (window.location.hash !== "#download") {
+      window.history.pushState(null, "", "#download");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function navigateTo(e, id, navKey) {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    if (id === "download" || navKey === "download") {
+      openDownloadPage();
+      return;
+    }
+    const wasDownload = page === "download";
+    if (wasDownload) {
+      setPage("home");
+      if (window.location.hash === "#download") {
+        window.history.pushState(null, "", window.location.pathname + window.location.search);
+      }
+    }
     if (navKey) setActiveNav(navKey);
     if (!id) {
       setActiveNav("home");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    const target = document.getElementById(id);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    const scrollToTarget = () => {
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+    if (wasDownload) {
+      requestAnimationFrame(() => requestAnimationFrame(scrollToTarget));
+    } else {
+      scrollToTarget();
     }
   }
 
@@ -736,13 +782,21 @@ export default function App() {
 
       <AnimatePresence mode="wait">
         <motion.main
-          key={lang}
+          key={`${page}-${lang}`}
           className="container"
           initial={{ opacity: 0.68, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0.68, y: -4 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
+          {page === "download" ? (
+            <DownloadPage
+              t={t}
+              releaseTag={releaseTag}
+              onBack={(e) => navigateTo(e, null, "home")}
+            />
+          ) : (
+            <>
           <motion.section
             className="hero"
             initial="hidden"
@@ -770,9 +824,8 @@ export default function App() {
                 <motion.a
                   whileHover={{ scale: 1.03, y: -1 }}
                   whileTap={{ scale: 0.97 }}
-                  href="https://github.com/KuroHere/NoLineLimit/releases/latest"
-                  target="_blank"
-                  rel="noopener"
+                  href="#download"
+                  onClick={openDownloadPage}
                   className="btn btn-liquid"
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -1133,31 +1186,8 @@ export default function App() {
               })}
             </div>
           </motion.section>
-
-          <motion.section id="download" initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.2 }} variants={fadeUp}>
-            <div className="dl-card glass">
-              <h2 className="section-title" style={{ marginBottom: "16px" }}>{t.dlTitle}</h2>
-              <div className="bento-3">
-                <motion.div className="glass dl-os-card" whileHover={{ y: -3 }} transition={{ duration: 0.2 }} style={{ padding: "16px", borderRadius: "12px" }}>
-                  <h4>Windows</h4>
-                  <p style={{ margin: "6px 0 10px" }}><code>NoLineLimit.exe</code></p>
-                  <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" className="dl-link">{t.dlBtn}</a>
-                </motion.div>
-                <motion.div className="glass dl-os-card" whileHover={{ y: -3 }} transition={{ duration: 0.2 }} style={{ padding: "16px", borderRadius: "12px" }}>
-                  <h4>macOS</h4>
-                  <p style={{ margin: "6px 0 10px" }}><code>arm64</code> / <code>x86_64</code></p>
-                  <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" className="dl-link">{t.dlBtn}</a>
-                </motion.div>
-                <motion.div className="glass dl-os-card" whileHover={{ y: -3 }} transition={{ duration: 0.2 }} style={{ padding: "16px", borderRadius: "12px" }}>
-                  <h4>Linux</h4>
-                  <p style={{ margin: "6px 0 10px" }}><code>NoLineLimit-linux-x86_64</code></p>
-                  <a href="https://github.com/KuroHere/NoLineLimit/releases/latest" target="_blank" rel="noopener" className="dl-link">{t.dlBtn}</a>
-                </motion.div>
-              </div>
-              <p style={{ color: "var(--muted)", fontSize: "0.88rem", marginTop: "16px" }}>{t.dlSource}</p>
-              <div className="code-block">cargo run --release</div>
-            </div>
-          </motion.section>
+            </>
+          )}
         </motion.main>
       </AnimatePresence>
 
