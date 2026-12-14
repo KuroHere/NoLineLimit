@@ -297,14 +297,13 @@ function applyMagnet(x, y, forceMagnet) {
   if (ohlc) {
     const d = Math.hypot(ohlc.x - x, ohlc.y - y);
     if (isStrong || d <= 32) {
-      bestX = ohlc.x;
-      bestY = ohlc.y;
-      snapped = true;
+      return { x: ohlc.x, y: ohlc.y, snapped: true };
     }
   }
   let bestPtDist = isStrong ? 28 : 18;
   for (const s of getShapes()) {
     if (state.drag && s === state.drag.shape) continue;
+    if (state.draft && s === state.draft.shape) continue;
     for (const p of s.pts) {
       const sp = toScreenPt(p);
       const d = Math.hypot(sp.x - x, sp.y - y);
