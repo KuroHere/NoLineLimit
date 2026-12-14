@@ -4,6 +4,12 @@ import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
+let appVersion = "0.1.3";
+try {
+  const cargoToml = fs.readFileSync(path.join(rootDir, "..", "Cargo.toml"), "utf8");
+  const m = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+  if (m && m[1]) appVersion = m[1];
+} catch {}
 
 const FILES = [
   "src/core/state.js",
@@ -44,6 +50,7 @@ const wrapped = `(() => {
 
   function startOverlay() {
     if (window.__TV_DRAW_PRO__) return;
+    const NLL_VERSION = "v${appVersion}";
 ${body}
   }
 

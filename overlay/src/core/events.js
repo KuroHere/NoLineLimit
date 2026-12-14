@@ -1440,14 +1440,14 @@ window.addEventListener(
     true
   );
 
-  function refineHorizontalOffset(tctx, targetCanvas, dx, dy, dw, dh) {
-    if (!chartPane) return dx;
+  function refineCanvasOffset(tctx, targetCanvas, dx, dy, dw, dh) {
+    if (!chartPane) return { dx, dy };
     let cctx = null;
     try { cctx = chartPane.getContext("2d"); } catch {}
-    if (!cctx || !chartPane.width || !chartPane.height) return dx;
+    if (!cctx || !chartPane.width || !chartPane.height) return { dx, dy };
     const ratioX = dw / chartPane.width;
     const ratioY = dh / chartPane.height;
-    if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return dx;
+    if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return { dx, dy };
     const pw = 48;
     const ph = 48;
     let bestSrc = null;
@@ -1469,50 +1469,76 @@ window.addEventListener(
             bestSrc = { sx, sy, data };
           }
         } catch {
-          return dx;
+          return { dx, dy };
         }
       }
     }
-    if (!bestSrc || bestScore < 400) return dx;
+    if (!bestSrc || bestScore < 400) return { dx, dy };
     const estX = Math.round(dx + bestSrc.sx * ratioX);
     const estY = Math.round(dy + bestSrc.sy * ratioY);
-    const searchX = 16;
-    const x0 = Math.max(0, estX - searchX);
-    const x1 = Math.min(targetCanvas.width - pw, estX + searchX);
-    if (x1 <= x0 || estY < 0 || estY + ph > targetCanvas.height) return dx;
+    const searchR = 48;
+    const x0 = Math.max(0, estX - searchR);
+    const x1 = Math.min(targetCanvas.width - pw, estX + searchR);
+    const y0 = Math.max(0, estY - searchR);
+    const y1 = Math.min(targetCanvas.height - ph, estY + searchR);
+    if (x1 <= x0 || y1 <= y0) return { dx, dy };
     let tData = null;
     const tw = x1 - x0 + pw;
+    const th = y1 - y0 + ph;
     try {
-      tData = tctx.getImageData(x0, estY, tw, ph).data;
+      tData = tctx.getImageData(x0, y0, tw, th).data;
     } catch {
-      return dx;
+      return { dx, dy };
     }
-    let bestSad = Infinity;
-    let bestOx = 0;
     const sData = bestSrc.data;
-    for (let cx = x0; cx <= x1; cx++) {
+    const evalSad = (cx, cy, step, limit) => {
       let sad = 0;
       const ox = cx - x0;
-      for (let py = 0; py < ph; py += 2) {
+      const oy = cy - y0;
+      for (let py = 0; py < ph; py += step) {
         const sRow = py * pw;
-        const tRow = py * tw + ox;
-        for (let px = 0; px < pw; px += 2) {
+        const tRow = (oy + py) * tw + ox;
+        for (let px = 0; px < pw; px += step) {
           const si = (sRow + px) * 4;
           const ti = (tRow + px) * 4;
           sad +=
             Math.abs(sData[si] - tData[ti]) +
             Math.abs(sData[si + 1] - tData[ti + 1]) +
             Math.abs(sData[si + 2] - tData[ti + 2]);
-          if (sad >= bestSad) break;
+          if (sad >= limit) return sad;
         }
-        if (sad >= bestSad) break;
       }
-      if (sad < bestSad) {
-        bestSad = sad;
-        bestOx = cx - estX;
+      return sad;
+    };
+    let bestSad = Infinity;
+    let bestCx = estX;
+    let bestCy = estY;
+    for (let cy = y0; cy <= y1; cy += 4) {
+      for (let cx = x0; cx <= x1; cx += 4) {
+        const sad = evalSad(cx, cy, 4, bestSad);
+        if (sad < bestSad) {
+          bestSad = sad;
+          bestCx = cx;
+          bestCy = cy;
+        }
       }
     }
-    return dx + bestOx;
+    const fx0 = Math.max(x0, bestCx - 4);
+    const fx1 = Math.min(x1, bestCx + 4);
+    const fy0 = Math.max(y0, bestCy - 4);
+    const fy1 = Math.min(y1, bestCy + 4);
+    bestSad = Infinity;
+    for (let cy = fy0; cy <= fy1; cy++) {
+      for (let cx = fx0; cx <= fx1; cx++) {
+        const sad = evalSad(cx, cy, 2, bestSad);
+        if (sad < bestSad) {
+          bestSad = sad;
+          bestCx = cx;
+          bestCy = cy;
+        }
+      }
+    }
+    return { dx: dx + (bestCx - estX), dy: dy + (bestCy - estY) };
   }
 
   function compositeOverlayOnto(targetCanvas) {
@@ -1573,16 +1599,29 @@ window.addEventListener(
         }
       } catch {}
     }
-    const dx = refineHorizontalOffset(tctx, targetCanvas, leftAxisWidth * scale, (oRect.top - topPaneTop) * scale + topOffsetPx, oRect.width * scale, oRect.height * scale);
-    const dy = (oRect.top - topPaneTop) * scale + topOffsetPx;
+    if (typeof renderOverlayNow === "function") {
+      try { renderOverlayNow(); } catch {}
+    }
+    const baseDx = leftAxisWidth * scale;
+    const baseDy = (oRect.top - topPaneTop) * scale + topOffsetPx;
     const dw = oRect.width * scale;
     const dh = oRect.height * scale;
+    const refined = refineCanvasOffset(tctx, targetCanvas, baseDx, baseDy, dw, dh);
     try {
       tctx.save();
       tctx.setTransform(1, 0, 0, 1, 0, 0);
-      tctx.drawImage(overlay, dx, dy, dw, dh);
+      tctx.drawImage(overlay, refined.dx, refined.dy, dw, dh);
+      if (typeof drawNllWatermark === "function") {
+        if (topOffsetPx >= 18 * scale) {
+          drawNllWatermark(tctx, targetCanvas.width - 10 * scale, topOffsetPx / 2, scale, "rgba(178, 181, 190, 0.78)", false);
+        } else {
+          drawNllWatermark(tctx, refined.dx + dw - 8 * scale, refined.dy + dh - 12 * scale, scale, "rgba(120, 123, 134, 0.65)", true);
+        }
+      }
       tctx.restore();
       targetCanvas.__nllComposited = true;
+      snapshotPendingUntil = 0;
+      snapshotMenuOpenUntil = 0;
     } catch {}
   }
 
@@ -1876,14 +1915,13 @@ function drawReplayMask() {
 
 let wasOverlayCleared = false;
 
-function frame() {
+function renderOverlayNow() {
   if (!state.visible || state.drawingsHidden) {
     if (!wasOverlayCleared) {
       ctx.clearRect(0, 0, chartRect.width, chartRect.height);
       if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
       wasOverlayCleared = true;
     }
-    requestAnimationFrame(frame);
     return;
   }
   wasOverlayCleared = false;
@@ -1926,6 +1964,10 @@ function frame() {
     ctx.restore();
   }
   frameTv = null;
+}
+
+function frame() {
+  renderOverlayNow();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

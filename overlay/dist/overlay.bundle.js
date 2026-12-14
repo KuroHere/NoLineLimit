@@ -5,6 +5,7 @@
   }
   function startOverlay() {
     if (window.__TV_DRAW_PRO__) return;
+    const NLL_VERSION = "v0.1.3";
     const STORAGE_KEY = "tv_draw_pro_v1";
     const UI_STORAGE_KEY = "tv_draw_ui_v1";
     const CONFIG_STORAGE_KEY = "tv_draw_cfg_v1";
@@ -4120,21 +4121,180 @@
       else startReplayPick();
     };
     statusPill.appendChild(pillReplayBtn);
+    function drawNllLogoIcon(tctx, x, y, size) {
+      const s = size / 28;
+      tctx.save();
+      tctx.translate(x, y);
+      tctx.scale(s, s);
+      const grad = tctx.createLinearGradient(0, 0, 28, 28);
+      grad.addColorStop(0, "#3b82f6");
+      grad.addColorStop(1, "#1d4ed8");
+      tctx.fillStyle = grad;
+      tctx.beginPath();
+      tctx.roundRect(2, 2, 24, 24, 7);
+      tctx.fill();
+      tctx.strokeStyle = "#ffffff";
+      tctx.lineWidth = 2;
+      tctx.lineCap = "round";
+      tctx.lineJoin = "round";
+      tctx.beginPath();
+      tctx.moveTo(7.5, 19.5);
+      tctx.lineTo(11.5, 11.5);
+      tctx.lineTo(16, 16.5);
+      tctx.lineTo(20.5, 8.5);
+      tctx.stroke();
+      const pts = [
+        [7.5, 19.5, 2.1],
+        [11.5, 11.5, 2],
+        [16, 16.5, 2],
+        [20.5, 8.5, 2.1]
+      ];
+      tctx.fillStyle = "#1d4ed8";
+      tctx.lineWidth = 1.3;
+      for (const [px, py, pr] of pts) {
+        tctx.beginPath();
+        tctx.arc(px, py, pr, 0, Math.PI * 2);
+        tctx.fill();
+        tctx.stroke();
+      }
+      tctx.restore();
+    }
+    function drawNllWatermark(tctx, rightX, centerY, scale, color, compact) {
+      const ver = typeof NLL_VERSION === "string" && NLL_VERSION ? ` ${NLL_VERSION}` : "";
+      const label = compact ? `NoLineLimit${ver}` : `NoLineLimit${ver} · github.com/KuroHere/NoLineLimit`;
+      const fontSize = Math.round(10 * scale);
+      const iconSize = Math.round(14 * scale);
+      const gap = Math.round(5 * scale);
+      tctx.save();
+      tctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif`;
+      tctx.fillStyle = color;
+      tctx.textAlign = "right";
+      tctx.textBaseline = "middle";
+      const textW = tctx.measureText(label).width;
+      tctx.fillText(label, rightX, centerY);
+      drawNllLogoIcon(tctx, rightX - textW - gap - iconSize, centerY - iconSize / 2, iconSize);
+      tctx.restore();
+    }
+    function drawCaptureDomText(octx, rootEl, cRect, dpr, offsetY) {
+      if (!rootEl) return;
+      const skipBtnSel = '[data-name="legend-more-action"], [data-name="legend-settings-action"], [data-name="legend-delete-action"], [data-name="legend-hide-action"], [data-name="legend-source-action"], [class*="buttons-"], [class*="toggler-"], [class*="collapse"], [class*="status-"]';
+      const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      let node;
+      while (node = walker.nextNode()) {
+        const txt = node.nodeValue;
+        if (!txt || !txt.trim()) continue;
+        const el = node.parentElement;
+        if (!el || el.closest("#tvd-root") || el.closest(skipBtnSel)) continue;
+        const st = getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.05) continue;
+        range.selectNodeContents(node);
+        const r = range.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.right < cRect.left || r.left > cRect.right || r.bottom < cRect.top || r.top > cRect.bottom) continue;
+        const fontSize = parseFloat(st.fontSize) || 12;
+        octx.save();
+        octx.font = `${st.fontStyle || "normal"} ${st.fontWeight || "400"} ${fontSize * dpr}px ${st.fontFamily || "-apple-system, BlinkMacSystemFont, sans-serif"}`;
+        octx.fillStyle = st.color || "#d1d4dc";
+        octx.textBaseline = "top";
+        octx.fillText(txt.replace(/\s+/g, " "), (r.left - cRect.left) * dpr, (r.top - cRect.top) * dpr + offsetY);
+        octx.restore();
+      }
+    }
+    function drawCaptureDomOverlays(octx, container, cRect, dpr, offsetY) {
+      const legendRoots = container.querySelectorAll('[data-name="legend"], [class*="legend-"]');
+      const drawnRoots = [];
+      for (const el of legendRoots) {
+        if (el.closest("#tvd-root")) continue;
+        if (drawnRoots.some((p) => p.contains(el))) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 20 || r.height < 10) continue;
+        if (r.left - cRect.left > cRect.width * 0.6) continue;
+        drawnRoots.push(el);
+        drawCaptureDomText(octx, el, cRect, dpr, offsetY);
+      }
+      const badgeSelectors = '[class*="currency-"], [class*="unit-"], [data-name="price-axis-currency"], [class*="price-axis-top"] button, [class*="price-axis-top"] div';
+      const badges = container.querySelectorAll(badgeSelectors);
+      const drawnBadges = [];
+      for (const el of badges) {
+        if (el.closest("#tvd-root")) continue;
+        if (drawnBadges.some((p) => p.contains(el))) continue;
+        const txt = (el.textContent || "").trim();
+        if (!txt || txt.length > 12) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 14 || r.height < 12 || r.width > 120 || r.height > 40) continue;
+        if (r.left < cRect.right - 140 || r.top > cRect.top + 80) continue;
+        const st = getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.05) continue;
+        drawnBadges.push(el);
+        const bx = (r.left - cRect.left) * dpr;
+        const by = (r.top - cRect.top) * dpr + offsetY;
+        const bw = r.width * dpr;
+        const bh = r.height * dpr;
+        if (st.backgroundColor && st.backgroundColor !== "rgba(0, 0, 0, 0)" && st.backgroundColor !== "transparent") {
+          octx.save();
+          octx.fillStyle = st.backgroundColor;
+          const rad = (parseFloat(st.borderRadius) || 3) * dpr;
+          octx.beginPath();
+          octx.roundRect(bx, by, bw, bh, rad);
+          octx.fill();
+          octx.restore();
+        }
+        drawCaptureDomText(octx, el, cRect, dpr, offsetY);
+      }
+    }
     function captureChartCanvas() {
+      if (typeof renderOverlayNow === "function") {
+        try {
+          renderOverlayNow();
+        } catch {
+        }
+      }
       const container = document.querySelector(".layout__area--center") || document.querySelector(".chart-container") || overlay.parentElement || document.body;
       const cRect = container.getBoundingClientRect();
       if (!cRect.width || !cRect.height) return null;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const headerH = 26;
+      const headerPx = Math.round(headerH * dpr);
       const out = document.createElement("canvas");
+      out.__nllComposited = true;
       out.width = Math.round(cRect.width * dpr);
-      out.height = Math.round(cRect.height * dpr);
+      out.height = Math.round(cRect.height * dpr) + headerPx;
       const octx = out.getContext("2d");
       if (!octx) return null;
       const bg1 = getComputedStyle(container).backgroundColor;
       const bg2 = getComputedStyle(document.body).backgroundColor;
-      octx.fillStyle = bg1 && bg1 !== "rgba(0, 0, 0, 0)" && bg1 !== "transparent" ? bg1 : bg2 && bg2 !== "rgba(0, 0, 0, 0)" ? bg2 : "#131722";
+      const baseBg = bg1 && bg1 !== "rgba(0, 0, 0, 0)" && bg1 !== "transparent" ? bg1 : bg2 && bg2 !== "rgba(0, 0, 0, 0)" ? bg2 : "#131722";
+      octx.fillStyle = baseBg;
       octx.fillRect(0, 0, out.width, out.height);
-      const canvases = Array.from(container.querySelectorAll("canvas")).filter((c) => c !== overlay);
+      octx.save();
+      octx.fillStyle = "#131722";
+      octx.fillRect(0, 0, out.width, headerPx);
+      const now = /* @__PURE__ */ new Date();
+      const tzOffMin = -now.getTimezoneOffset();
+      const tzSign = tzOffMin >= 0 ? "+" : "-";
+      const tzH = Math.floor(Math.abs(tzOffMin) / 60);
+      const tzM = Math.abs(tzOffMin) % 60;
+      const tzStr = `UTC${tzSign}${tzH}${tzM ? ":" + String(tzM).padStart(2, "0") : ""}`;
+      const dateStr = now.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      });
+      const tv = typeof tvChart === "function" ? tvChart() : null;
+      const resStr = tv && tv.c && tv.c.resolution ? String(tv.c.resolution() || "") : "";
+      const symStr = String(state.ticker || "").trim();
+      const headerText = [symStr, resStr, `${dateStr} ${tzStr}`].filter(Boolean).join(" · ");
+      octx.font = `500 ${11 * dpr}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif`;
+      octx.fillStyle = "#b2b5be";
+      octx.textBaseline = "middle";
+      octx.fillText(headerText, 10 * dpr, headerPx / 2);
+      drawNllWatermark(octx, out.width - 10 * dpr, headerPx / 2, dpr, "#787b86", false);
+      octx.restore();
+      const canvases = Array.from(container.querySelectorAll("canvas")).filter((c) => c !== overlay && c !== axisOverlay);
       for (const c of canvases) {
         const r = c.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0 || !c.width || !c.height) continue;
@@ -4142,7 +4302,7 @@
           octx.drawImage(
             c,
             (r.left - cRect.left) * dpr,
-            (r.top - cRect.top) * dpr,
+            (r.top - cRect.top) * dpr + headerPx,
             r.width * dpr,
             r.height * dpr
           );
@@ -4155,12 +4315,31 @@
           octx.drawImage(
             overlay,
             (oRect.left - cRect.left) * dpr,
-            (oRect.top - cRect.top) * dpr,
+            (oRect.top - cRect.top) * dpr + headerPx,
             oRect.width * dpr,
             oRect.height * dpr
           );
         } catch {
         }
+      }
+      if (axisOverlay && axisOverlay.width && axisOverlay.height) {
+        const aRect = axisOverlay.getBoundingClientRect();
+        if (aRect.width > 0 && aRect.height > 0) {
+          try {
+            octx.drawImage(
+              axisOverlay,
+              (aRect.left - cRect.left) * dpr,
+              (aRect.top - cRect.top) * dpr + headerPx,
+              aRect.width * dpr,
+              aRect.height * dpr
+            );
+          } catch {
+          }
+        }
+      }
+      try {
+        drawCaptureDomOverlays(octx, container, cRect, dpr, headerPx);
+      } catch {
       }
       return out;
     }
@@ -13735,17 +13914,17 @@
         },
         true
       );
-      function refineHorizontalOffset(tctx, targetCanvas, dx, dy, dw, dh) {
-        if (!chartPane) return dx;
+      function refineCanvasOffset(tctx, targetCanvas, dx, dy, dw, dh) {
+        if (!chartPane) return { dx, dy };
         let cctx = null;
         try {
           cctx = chartPane.getContext("2d");
         } catch {
         }
-        if (!cctx || !chartPane.width || !chartPane.height) return dx;
+        if (!cctx || !chartPane.width || !chartPane.height) return { dx, dy };
         const ratioX = dw / chartPane.width;
         const ratioY = dh / chartPane.height;
-        if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return dx;
+        if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return { dx, dy };
         const pw = 48;
         const ph = 48;
         let bestSrc = null;
@@ -13767,47 +13946,73 @@
                 bestSrc = { sx, sy, data };
               }
             } catch {
-              return dx;
+              return { dx, dy };
             }
           }
         }
-        if (!bestSrc || bestScore < 400) return dx;
+        if (!bestSrc || bestScore < 400) return { dx, dy };
         const estX = Math.round(dx + bestSrc.sx * ratioX);
         const estY = Math.round(dy + bestSrc.sy * ratioY);
-        const searchX = 16;
-        const x0 = Math.max(0, estX - searchX);
-        const x1 = Math.min(targetCanvas.width - pw, estX + searchX);
-        if (x1 <= x0 || estY < 0 || estY + ph > targetCanvas.height) return dx;
+        const searchR = 48;
+        const x0 = Math.max(0, estX - searchR);
+        const x1 = Math.min(targetCanvas.width - pw, estX + searchR);
+        const y0 = Math.max(0, estY - searchR);
+        const y1 = Math.min(targetCanvas.height - ph, estY + searchR);
+        if (x1 <= x0 || y1 <= y0) return { dx, dy };
         let tData = null;
         const tw = x1 - x0 + pw;
+        const th = y1 - y0 + ph;
         try {
-          tData = tctx.getImageData(x0, estY, tw, ph).data;
+          tData = tctx.getImageData(x0, y0, tw, th).data;
         } catch {
-          return dx;
+          return { dx, dy };
         }
-        let bestSad = Infinity;
-        let bestOx = 0;
         const sData = bestSrc.data;
-        for (let cx = x0; cx <= x1; cx++) {
+        const evalSad = (cx, cy, step, limit) => {
           let sad = 0;
           const ox = cx - x0;
-          for (let py = 0; py < ph; py += 2) {
+          const oy = cy - y0;
+          for (let py = 0; py < ph; py += step) {
             const sRow = py * pw;
-            const tRow = py * tw + ox;
-            for (let px = 0; px < pw; px += 2) {
+            const tRow = (oy + py) * tw + ox;
+            for (let px = 0; px < pw; px += step) {
               const si = (sRow + px) * 4;
               const ti = (tRow + px) * 4;
               sad += Math.abs(sData[si] - tData[ti]) + Math.abs(sData[si + 1] - tData[ti + 1]) + Math.abs(sData[si + 2] - tData[ti + 2]);
-              if (sad >= bestSad) break;
+              if (sad >= limit) return sad;
             }
-            if (sad >= bestSad) break;
           }
-          if (sad < bestSad) {
-            bestSad = sad;
-            bestOx = cx - estX;
+          return sad;
+        };
+        let bestSad = Infinity;
+        let bestCx = estX;
+        let bestCy = estY;
+        for (let cy = y0; cy <= y1; cy += 4) {
+          for (let cx = x0; cx <= x1; cx += 4) {
+            const sad = evalSad(cx, cy, 4, bestSad);
+            if (sad < bestSad) {
+              bestSad = sad;
+              bestCx = cx;
+              bestCy = cy;
+            }
           }
         }
-        return dx + bestOx;
+        const fx0 = Math.max(x0, bestCx - 4);
+        const fx1 = Math.min(x1, bestCx + 4);
+        const fy0 = Math.max(y0, bestCy - 4);
+        const fy1 = Math.min(y1, bestCy + 4);
+        bestSad = Infinity;
+        for (let cy = fy0; cy <= fy1; cy++) {
+          for (let cx = fx0; cx <= fx1; cx++) {
+            const sad = evalSad(cx, cy, 2, bestSad);
+            if (sad < bestSad) {
+              bestSad = sad;
+              bestCx = cx;
+              bestCy = cy;
+            }
+          }
+        }
+        return { dx: dx + (bestCx - estX), dy: dy + (bestCy - estY) };
       }
       function compositeOverlayOnto(targetCanvas) {
         if (!state.visible || state.drawingsHidden) return;
@@ -13862,16 +14067,32 @@
           } catch {
           }
         }
-        const dx = refineHorizontalOffset(tctx, targetCanvas, leftAxisWidth * scale, (oRect.top - topPaneTop) * scale + topOffsetPx, oRect.width * scale, oRect.height * scale);
-        const dy = (oRect.top - topPaneTop) * scale + topOffsetPx;
+        if (typeof renderOverlayNow === "function") {
+          try {
+            renderOverlayNow();
+          } catch {
+          }
+        }
+        const baseDx = leftAxisWidth * scale;
+        const baseDy = (oRect.top - topPaneTop) * scale + topOffsetPx;
         const dw = oRect.width * scale;
         const dh = oRect.height * scale;
+        const refined = refineCanvasOffset(tctx, targetCanvas, baseDx, baseDy, dw, dh);
         try {
           tctx.save();
           tctx.setTransform(1, 0, 0, 1, 0, 0);
-          tctx.drawImage(overlay, dx, dy, dw, dh);
+          tctx.drawImage(overlay, refined.dx, refined.dy, dw, dh);
+          if (typeof drawNllWatermark === "function") {
+            if (topOffsetPx >= 18 * scale) {
+              drawNllWatermark(tctx, targetCanvas.width - 10 * scale, topOffsetPx / 2, scale, "rgba(178, 181, 190, 0.78)", false);
+            } else {
+              drawNllWatermark(tctx, refined.dx + dw - 8 * scale, refined.dy + dh - 12 * scale, scale, "rgba(120, 123, 134, 0.65)", true);
+            }
+          }
           tctx.restore();
           targetCanvas.__nllComposited = true;
+          snapshotPendingUntil = 0;
+          snapshotMenuOpenUntil = 0;
         } catch {
         }
       }
@@ -14151,14 +14372,13 @@
       ctx.restore();
     }
     let wasOverlayCleared = false;
-    function frame() {
+    function renderOverlayNow() {
       if (!state.visible || state.drawingsHidden) {
         if (!wasOverlayCleared) {
           ctx.clearRect(0, 0, chartRect.width, chartRect.height);
           if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
           wasOverlayCleared = true;
         }
-        requestAnimationFrame(frame);
         return;
       }
       wasOverlayCleared = false;
@@ -14207,6 +14427,9 @@
         ctx.restore();
       }
       frameTv = null;
+    }
+    function frame() {
+      renderOverlayNow();
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
