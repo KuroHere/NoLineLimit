@@ -1,6 +1,7 @@
 /target/
 .agent/
 .wrangler/
+overlay/node_modules/
 **/*.rs.bk
 *.exe
 *.pdb

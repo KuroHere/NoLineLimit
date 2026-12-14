@@ -1,9 +1,7 @@
-use crate::state::{save_launcher_config, PushCommitInfo, ReleaseInfo, SharedState};
-#[cfg(target_os = "windows")]
-use crate::state::hidden_cmd;
+use crate::config::save_launcher_config;
+use crate::platform::{apply_binary_update, show_notification};
+use crate::state::{LogLevel, PushCommitInfo, ReleaseInfo, SharedState};
 use serde_json::Value;
-#[cfg(not(target_os = "windows"))]
-use std::process::Command;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -244,45 +242,7 @@ fn notify_update_available(tag: &str, vi: bool) {
         format!("New version {tag} is available. Open NoLineLimit to update.")
     };
 
-    #[cfg(target_os = "windows")]
-    {
-        let safe_title = title.replace('\'', "''");
-        let safe_body = body.replace('\'', "''");
-        let exe_path = std::env::current_exe()
-            .map(|p| p.to_string_lossy().replace('\'', "''"))
-            .unwrap_or_default();
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
-            $n = New-Object System.Windows.Forms.NotifyIcon; \
-            $p = '{exe_path}'; \
-            if ($p -and (Test-Path $p)) {{ $n.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($p) }} else {{ $n.Icon = [System.Drawing.SystemIcons]::Information }}; \
-            $n.BalloonTipTitle = '{safe_title}'; \
-            $n.BalloonTipText = '{safe_body}'; \
-            $n.Text = 'NoLineLimit'; \
-            $n.Visible = $true; \
-            $n.ShowBalloonTip(6000); \
-            Start-Sleep -Seconds 7; \
-            $n.Dispose()"
-        );
-        let _ = hidden_cmd("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
-            .spawn();
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        let safe_title = title.replace('"', "\\\"");
-        let safe_body = body.replace('"', "\\\"");
-        let script = format!("display notification \"{safe_body}\" with title \"{safe_title}\"");
-        let _ = Command::new("osascript").args(["-e", &script]).spawn();
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let _ = Command::new("notify-send")
-            .args(["--app-name=NoLineLimit", title, &body])
-            .spawn();
-    }
+    show_notification(title, &body);
 }
 
 pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
@@ -296,9 +256,9 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
         st.update_checking = true;
         st.update_error = None;
         if manual {
-            st.push_log("Checking GitHub Releases for updates...");
+            st.log(LogLevel::Info, "UPD", "Checking GitHub Releases for updates...");
         } else {
-            st.wake_ui();
+            st.log(LogLevel::Debug, "UPD", "Background update check started");
         }
         st.config.last_release_stamp.clone()
     };
@@ -407,21 +367,22 @@ pub fn spawn_check_updates(shared: Arc<StdMutex<SharedState>>, manual: bool) {
                         } else {
                             info.tag_name.clone()
                         };
-                        st.push_log(format!("Update available: {ver_label}"));
+                        st.log(LogLevel::Success, "UPD", format!("Update available: {ver_label}"));
                         if !manual {
                             let vi = st.config.language == "vi";
                             notify_update_available(&ver_label, vi);
                         }
                     } else if manual {
-                        st.push_log(format!("Up to date ({})", info.tag_name));
+                        st.log(LogLevel::Success, "UPD", format!("Up to date ({})", info.tag_name));
+                    } else {
+                        st.log(LogLevel::Debug, "UPD", format!("Background check: up to date ({})", info.tag_name));
                     }
                     st.update_info = Some(info);
                 }
                 Err(e) => {
                     st.update_error = Some(e.clone());
-                    if manual {
-                        st.push_log(format!("Update check failed: {e}"));
-                    }
+                    let lvl = if manual { LogLevel::Error } else { LogLevel::Debug };
+                    st.log(lvl, "UPD", format!("Update check failed: {e}"));
                 }
             }
             st.wake_ui();
@@ -443,7 +404,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
         st.update_downloading = true;
         st.update_progress = Some(0.0);
         st.update_error = None;
-        st.push_log("Downloading update...");
+        st.log(LogLevel::Info, "UPD", format!("Downloading update from {asset_url}..."));
     }
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
@@ -492,38 +453,14 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
             std::io::Write::flush(&mut file).map_err(|e| e.to_string())?;
 
             if let Ok(mut st) = sh_inner.lock() {
+                st.log(LogLevel::Success, "UPD", format!("Downloaded update ({downloaded} bytes), applying..."));
                 if !asset_stamp.is_empty() {
                     st.config.last_release_stamp = asset_stamp.clone();
                     save_launcher_config(&st.config);
                 }
             }
 
-            #[cfg(target_os = "windows")]
-            {
-                let cur_s = cur_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
-                let new_s = new_exe.to_string_lossy().trim_start_matches(r"\\?\").to_string().replace('\'', "''");
-                let ps_script = format!(
-                    "for ($i=0; $i -lt 20; $i++) {{ try {{ Move-Item -Force '{new_s}' '{cur_s}' -ErrorAction Stop; Start-Process '{cur_s}'; break }} catch {{ Start-Sleep -Milliseconds 250 }} }}"
-                );
-                hidden_cmd("powershell")
-                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-                std::process::exit(0);
-            }
-
-            #[cfg(not(target_os = "windows"))]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mut perms = std::fs::metadata(&new_exe).map_err(|e| e.to_string())?.permissions();
-                perms.set_mode(0o755);
-                std::fs::set_permissions(&new_exe, perms).map_err(|e| e.to_string())?;
-                std::fs::rename(&new_exe, &cur_exe).map_err(|e| e.to_string())?;
-                Command::new(&cur_exe).spawn().map_err(|e| e.to_string())?;
-                std::process::exit(0);
-            }
-
-            #[allow(unreachable_code)]
+            apply_binary_update(&cur_exe, &new_exe)?;
             Ok(())
         });
 
@@ -532,7 +469,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
                 st.update_downloading = false;
                 st.update_progress = None;
                 st.update_error = Some(e.clone());
-                st.push_log(format!("Update failed: {e}"));
+                st.log(LogLevel::Error, "UPD", format!("Update failed: {e}"));
             }
         }
     });

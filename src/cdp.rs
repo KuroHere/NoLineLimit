@@ -1,5 +1,7 @@
-use crate::launcher::{is_tradingview_process_running, spawn_launch_tradingview, web_cdp_port};
-use crate::state::{storage_path, SharedState};
+use crate::config::storage_path;
+use crate::launcher::{spawn_launch_tradingview, web_cdp_port};
+use crate::platform::is_tradingview_process_running;
+use crate::state::{LogLevel, SharedState};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -9,37 +11,9 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-const OVERLAY_JS: &str = concat!(
-    include_str!("../assets/core/state.js"),
-    "\n",
-    include_str!("../assets/i18n/en.js"),
-    "\n",
-    include_str!("../assets/i18n/vi.js"),
-    "\n",
-    include_str!("../assets/core/anchor.js"),
-    "\n",
-    include_str!("../assets/core/qr.js"),
-    "\n",
-    include_str!("../assets/ui/styles.js"),
-    "\n",
-    include_str!("../assets/ui/bars.js"),
-    "\n",
-    include_str!("../assets/ui/shapes/lines.js"),
-    "\n",
-    include_str!("../assets/ui/shapes/geometry.js"),
-    "\n",
-    include_str!("../assets/ui/shapes/fib.js"),
-    "\n",
-    include_str!("../assets/ui/shapes/trading.js"),
-    "\n",
-    include_str!("../assets/ui/modal.js"),
-    "\n",
-    include_str!("../assets/draw/hit.js"),
-    "\n",
-    include_str!("../assets/draw/render.js"),
-    "\n",
-    include_str!("../assets/core/events.js"),
-);
+const OVERLAY_CSS: &str = include_str!("../overlay/src/ui/styles.css");
+
+const OVERLAY_JS: &str = include_str!("../overlay/dist/overlay.bundle.js");
 
 #[derive(Debug, Deserialize)]
 pub struct CdpTarget {
@@ -67,16 +41,20 @@ pub fn is_tradingview_target(t: &CdpTarget) -> bool {
 
 static DISK_WRITE_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
-async fn write_drawings_atomic(payload: &str) {
+async fn write_drawings_atomic(payload: &str) -> Result<usize, String> {
     let _guard = DISK_WRITE_LOCK.get_or_init(|| Mutex::new(())).lock().await;
     let target = storage_path();
     let tmp = target.with_extension("json.tmp");
-    if tokio::fs::write(&tmp, payload).await.is_ok()
-        && tokio::fs::rename(&tmp, &target).await.is_err()
-    {
-        let _ = tokio::fs::write(&target, payload).await;
+    if let Err(e) = tokio::fs::write(&tmp, payload).await {
+        return Err(format!("write tmp failed: {e}"));
+    }
+    if tokio::fs::rename(&tmp, &target).await.is_err() {
+        tokio::fs::write(&target, payload)
+            .await
+            .map_err(|e| format!("fallback write failed: {e}"))?;
         let _ = tokio::fs::remove_file(&tmp).await;
     }
+    Ok(payload.len())
 }
 
 async fn attach_and_inject(
@@ -85,13 +63,22 @@ async fn attach_and_inject(
     active_ids: Arc<Mutex<HashSet<String>>>,
 ) {
     let Some(ws_url) = target.ws_url else {
+        if let Ok(mut st) = shared.lock() {
+            st.log(LogLevel::Warn, "CDP", format!("Skipped target without WS URL: {}", target.title));
+        }
         active_ids.lock().await.remove(&target.id);
         return;
     };
 
-    let Ok((ws_stream, _)) = connect_async(&ws_url).await else {
-        active_ids.lock().await.remove(&target.id);
-        return;
+    let ws_stream = match connect_async(&ws_url).await {
+        Ok((stream, _)) => stream,
+        Err(e) => {
+            if let Ok(mut st) = shared.lock() {
+                st.log(LogLevel::Error, "CDP", format!("WS connect failed ({}): {e}", target.title));
+            }
+            active_ids.lock().await.remove(&target.id);
+            return;
+        }
     };
 
     let (mut write, mut read) = ws_stream.split();
@@ -102,15 +89,29 @@ async fn attach_and_inject(
         .unwrap_or_else(|_| "{}".to_string());
     let seed_json = {
         let trimmed = saved_json.trim();
-        if trimmed.is_empty() || serde_json::from_str::<Value>(trimmed).is_err() {
+        if trimmed.is_empty() {
+            "{}"
+        } else if serde_json::from_str::<Value>(trimmed).is_err() {
+            if let Ok(mut st) = shared.lock() {
+                st.log(LogLevel::Warn, "DISK", "drawings.json is invalid JSON; seeding empty object");
+            }
             "{}"
         } else {
             trimmed
         }
     };
+    if let Ok(mut st) = shared.lock() {
+        st.log(
+            LogLevel::Debug,
+            "DISK",
+            format!("Loaded drawings seed ({} bytes) for {}", seed_json.len(), target.title),
+        );
+    }
+    let css_json = serde_json::to_string(OVERLAY_CSS).unwrap_or_else(|_| "\"\"".to_string());
     let bootstrap = format!(
-        "window.__TV_DRAW_DISK_SEED__ = {};\n{}",
+        "window.__TV_DRAW_DISK_SEED__ = {};\nwindow.__TV_DRAW_CSS__ = {};\n{}",
         seed_json,
+        css_json,
         OVERLAY_JS
     );
 
@@ -128,7 +129,10 @@ async fn attach_and_inject(
     next_id += 5;
 
     for cmd in init_cmds {
-        if write.send(Message::Text(cmd.to_string())).await.is_err() {
+        if let Err(e) = write.send(Message::Text(cmd.to_string())).await {
+            if let Ok(mut st) = shared.lock() {
+                st.log(LogLevel::Error, "CDP", format!("Init command failed ({}): {e}", target.title));
+            }
             active_ids.lock().await.remove(&target.id);
             return;
         }
@@ -142,19 +146,29 @@ async fn attach_and_inject(
             "includeCommandLineAPI": false
         }
     });
-    if write.send(Message::Text(eval_cmd.to_string())).await.is_err() {
+    if let Err(e) = write.send(Message::Text(eval_cmd.to_string())).await {
+        if let Ok(mut st) = shared.lock() {
+            st.log(LogLevel::Error, "CDP", format!("Runtime.evaluate failed ({}): {e}", target.title));
+        }
         active_ids.lock().await.remove(&target.id);
         return;
     }
 
     if let Ok(mut st) = shared.lock() {
         st.connected_count += 1;
-        st.push_log(format!("Injected: {} ({})", target.title, target.url));
+        st.log(LogLevel::Success, "CDP", format!("Injected: {} ({})", target.title, target.url));
     }
 
     while let Some(msg) = read.next().await {
-        let Ok(Message::Text(txt)) = msg else {
-            continue;
+        let txt = match msg {
+            Ok(Message::Text(t)) => t,
+            Ok(_) => continue,
+            Err(e) => {
+                if let Ok(mut st) = shared.lock() {
+                    st.log(LogLevel::Debug, "CDP", format!("WS closed ({}): {e}", target.title));
+                }
+                break;
+            }
         };
         let Ok(val) = serde_json::from_str::<Value>(&txt) else {
             continue;
@@ -164,12 +178,23 @@ async fn attach_and_inject(
             let bname = params.get("name").and_then(|n| n.as_str());
             if bname == Some("tvDrawBridge") {
                 if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
-                    write_drawings_atomic(payload).await;
+                    match write_drawings_atomic(payload).await {
+                        Ok(bytes) => {
+                            if let Ok(mut st) = shared.lock() {
+                                st.log(LogLevel::Debug, "DISK", format!("Saved drawings.json ({bytes} bytes)"));
+                            }
+                        }
+                        Err(e) => {
+                            if let Ok(mut st) = shared.lock() {
+                                st.log(LogLevel::Error, "DISK", format!("Failed to save drawings.json: {e}"));
+                            }
+                        }
+                    }
                 }
             } else if bname == Some("tvDrawLog") {
                 if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
                     if let Ok(mut st) = shared.lock() {
-                        st.push_log(payload.to_string());
+                        st.push_overlay_log(payload);
                     }
                 }
             }
@@ -179,7 +204,7 @@ async fn attach_and_inject(
     active_ids.lock().await.remove(&target.id);
     if let Ok(mut st) = shared.lock() {
         st.connected_count = st.connected_count.saturating_sub(1);
-        st.push_log(format!("Detached: {}", target.title));
+        st.log(LogLevel::Warn, "CDP", format!("Detached: {}", target.title));
     }
 }
 
@@ -224,7 +249,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                         if let Ok(mut st) = shared.lock() {
                             if !st.cdp_reachable {
                                 st.cdp_reachable = true;
-                                st.push_log(format!("CDP port {port} connected"));
+                                st.log(LogLevel::Success, "CDP", format!("CDP port {port} connected"));
                             }
                         }
                         if auto_inject {
@@ -269,7 +294,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                     if let Ok(mut st) = shared.lock() {
                         if st.cdp_reachable {
                             st.cdp_reachable = false;
-                            st.push_log(format!("CDP port {port} disconnected"));
+                            st.log(LogLevel::Warn, "CDP", format!("CDP port {port} disconnected"));
                         }
                     }
                     if !tv_running {

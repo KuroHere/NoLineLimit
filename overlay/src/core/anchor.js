@@ -385,9 +385,7 @@
       saveDb();
       refreshStatus();
       refreshPropBar();
-      if (typeof window.tvDrawLog === "function") {
-        window.tvDrawLog(`Imported ${imported} drawing(s) from TradingView`);
-      }
+      overlayLog("success", "IMPORT", `Imported ${imported} drawing(s) from TradingView (skipped ${skipped})`);
     }
     return { imported, skipped };
   }

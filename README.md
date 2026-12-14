@@ -8,11 +8,15 @@
 [![Latest Release](https://img.shields.io/github/v/release/KuroHere/NoLineLimit?style=for-the-badge&logo=github&label=Release&color=2962FF)](https://github.com/KuroHere/NoLineLimit/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-2962FF?style=for-the-badge)
 
-![Rust](https://img.shields.io/badge/Rust-Stable-000000?style=flat-square&logo=rust&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
-![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=flat-square&logo=googlechrome&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-Stable-CE422B?style=flat-square&logo=rust&logoColor=CE422B)
+![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=flat-square&logo=javascript&logoColor=F7DF1E)
+![esbuild](https://img.shields.io/badge/esbuild-Bundler-FFCF00?style=flat-square&logo=esbuild&logoColor=FFCF00)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20KV-F38020?style=flat-square&logo=cloudflareworkers&logoColor=F38020)
+![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=flat-square&logo=googlechrome&logoColor=60A5FA)
 ![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTAgMy40NDlMOS43NSAyLjF2OS40NTFIMG0xMC45NDktOS42MDJMMjQgMHYxMS40SDEwLjk0OU0wIDEyLjZoOS43NXY5LjQ1MUwwIDIwLjY5OU0xMC45NDkgMTIuNkgyNFYyNGwtMTIuOS0xLjgwMSIvPjwvc3ZnPg==)
+![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
 
 
 </div>
@@ -50,15 +54,20 @@ https://github.com/user-attachments/assets/0ef28c39-309e-409c-8c5a-af0e3975793a
    - **Windows**: `NoLineLimit.exe`
    - **macOS (Apple Silicon / Intel)**: `NoLineLimit-macos-arm64` / `NoLineLimit-macos-x86_64`
    - **Linux**: `NoLineLimit-linux-x86_64`
-2. Run `NoLineLimit` (on Windows, if TradingView Desktop was already open without remote debugging, click **Restart (Debug)** once inside the launcher).
+2. Run `NoLineLimit` (on Windows, if TradingView Desktop was already open without remote debugging, click **Restart App** once inside the launcher).
 
 ### Option 2: Build from Source
 1. Install Rust via [rustup.rs](https://rustup.rs) (or `winget install Rustlang.Rustup` on Windows).
-2. Build and run:
+2. Build and run (uses the prebuilt `overlay/dist/overlay.bundle.js`):
    ```powershell
    cargo run --release
    ```
-3. Optional — launch Chrome/Edge manually with CDP enabled for TradingView Web:
+3. Optional — if you modify files in `overlay/src/`, install Node.js and rebuild the overlay bundle first:
+   ```powershell
+   npm --prefix overlay ci
+   npm --prefix overlay run build
+   ```
+4. Optional — launch Chrome/Edge manually with CDP enabled for TradingView Web:
    ```powershell
    & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\NoLineLimit_Chrome" "https://www.tradingview.com/chart/"
    ```

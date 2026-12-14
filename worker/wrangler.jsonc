@@ -1,6 +1,6 @@
 {
 	"name": "nolinelimit-downloads",
-	"main": "worker.js",
+	"main": "src/index.js",
 	"compatibility_date": "2026-01-01",
 	"kv_namespaces": [
 		{

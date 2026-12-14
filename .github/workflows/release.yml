@@ -45,6 +45,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev
 
+      - name: Setup Node.js & build overlay bundle
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build overlay bundle
+        run: npm --prefix overlay ci && npm --prefix overlay run build
+
       - name: Install Rust target
         uses: dtolnay/rust-toolchain@stable
         with:

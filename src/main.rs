@@ -1,15 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cdp;
+mod config;
 mod i18n;
 mod launcher;
+mod platform;
 mod state;
 mod ui;
 mod updater;
 
 use cdp::start_cdp_watcher;
+use config::load_launcher_config;
 use eframe::egui;
-use state::{acquire_single_instance, load_launcher_config, LogEntry, SharedState};
+use platform::acquire_single_instance;
+use state::{LogLevel, SharedState};
 use std::sync::{Arc, Mutex as StdMutex};
 use ui::NoLineLimitApp;
 use updater::spawn_check_updates;
@@ -21,15 +25,13 @@ fn main() -> eframe::Result<()> {
     };
     let cfg = load_launcher_config();
     let init_port = cfg.cdp_port;
-    let shared = Arc::new(StdMutex::new(SharedState {
+    let init_auto_inject = cfg.auto_inject;
+    let init_auto_launch = cfg.auto_launch_tv;
+    let mut initial_state = SharedState {
         config: cfg,
         cdp_reachable: false,
         connected_count: 0,
-        logs: vec![LogEntry::new(format!(
-            "NoLineLimit v{} started (CDP port {})",
-            env!("CARGO_PKG_VERSION"),
-            init_port
-        ))],
+        logs: Vec::new(),
         launching: false,
         update_checking: false,
         update_downloading: false,
@@ -37,7 +39,20 @@ fn main() -> eframe::Result<()> {
         update_info: None,
         update_error: None,
         egui_ctx: None,
-    }));
+    };
+    initial_state.log(
+        LogLevel::Info,
+        "APP",
+        format!(
+            "NoLineLimit v{} started (port={}, bg={}, auto_inject={}, auto_launch={})",
+            env!("CARGO_PKG_VERSION"),
+            init_port,
+            start_hidden,
+            init_auto_inject,
+            init_auto_launch
+        ),
+    );
+    let shared = Arc::new(StdMutex::new(initial_state));
     start_cdp_watcher(Arc::clone(&shared), start_hidden);
     spawn_check_updates(Arc::clone(&shared), false);
 
@@ -65,6 +80,8 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use crate::cdp::{is_tradingview_target, CdpTarget};
+    use crate::config::LauncherConfig;
+    use crate::state::LogLevel;
     use crate::updater::parse_semver;
 
     #[test]
@@ -100,5 +117,37 @@ mod tests {
         assert!(is_tradingview_target(&valid));
         assert!(!is_tradingview_target(&splash));
         assert!(!is_tradingview_target(&worker));
+    }
+
+    #[test]
+    fn launcher_config_partial_json_uses_defaults() {
+        let cfg: LauncherConfig = serde_json::from_str(r#"{"cdp_port": 9333}"#).unwrap();
+        assert_eq!(cfg.cdp_port, 9333);
+        assert_eq!(cfg.language, "vi");
+        assert!(cfg.auto_inject);
+    }
+
+    #[test]
+    fn log_level_classifies_messages() {
+        assert_eq!(LogLevel::classify("Update failed: timeout"), LogLevel::Error);
+        assert_eq!(LogLevel::classify("CDP port 9222 disconnected"), LogLevel::Warn);
+        assert_eq!(LogLevel::classify("Injected: BTCUSDT"), LogLevel::Success);
+        assert_eq!(LogLevel::classify("Checking GitHub Releases..."), LogLevel::Info);
+    }
+
+    #[test]
+    fn overlay_log_payload_parses_structured_and_plain() {
+        let structured = crate::state::LogEntry::from_overlay_payload(
+            r#"{"level":"error","tag":"sync","msg":"Create room failed: HTTP 500"}"#,
+        );
+        assert_eq!(structured.level, LogLevel::Error);
+        assert_eq!(structured.tag, "SYNC");
+        assert_eq!(structured.message, "Create room failed: HTTP 500");
+        assert!(structured.format_line().contains("[ERROR] [SYNC] Create room failed: HTTP 500"));
+
+        let plain = crate::state::LogEntry::from_overlay_payload("Imported 3 drawing(s)");
+        assert_eq!(plain.level, LogLevel::Info);
+        assert_eq!(plain.tag, "OVERLAY");
+        assert_eq!(plain.message, "Imported 3 drawing(s)");
     }
 }

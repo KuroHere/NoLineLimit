@@ -408,11 +408,14 @@ function isTvSidebarToggleAt(clientX, clientY) {
   return false;
 }
 function isUiTarget(target) {
-  if (target && target.closest && target.closest(".tvd-inline-ta")) return true;
+  if (target && target.closest && target.closest(".tvd-inline-ta, .tvd-bar")) return true;
   return (
     statusPill.contains(target) ||
+    favBar.contains(target) ||
     propBar.contains(target) ||
     popover.contains(target) ||
+    ctxMenu.contains(target) ||
+    ctxSubmenu.contains(target) ||
     modalBackdrop.contains(target)
   );
 }
@@ -642,8 +645,12 @@ overlay.addEventListener("dblclick", () => {
 window.addEventListener(
   "mousedown",
   (e) => {
+    if (state.draggingUiBar) return;
     if (popover.style.display === "block" && !popover.contains(e.target)) {
       closePopover();
+    }
+    if (ctxMenu.style.display === "block" && !ctxMenu.contains(e.target) && !ctxSubmenu.contains(e.target)) {
+      closeShapeContextMenu();
     }
     if (!state.nativeTvMode && state.tool !== "cursor" && !isUiTarget(e.target) && !isInsideChart(e.clientX, e.clientY) && !mapTvControl(e.target, e.clientX)) {
       selectTool("cursor");
@@ -671,7 +678,9 @@ window.addEventListener(
     if (isCtrl) {
       e.stopPropagation();
       e.preventDefault();
+      const curRes = getCurrentResolution();
       for (let i = shapes.length - 1; i >= 0; i--) {
+        if (!isShapeVisible(shapes[i], curRes)) continue;
         if (hitTest(shapes[i], rawX, rawY)) {
           const id = shapes[i].id;
           if (state.selectedIds.has(id)) {
@@ -691,8 +700,9 @@ window.addEventListener(
       return;
     }
 
+    const curRes = getCurrentResolution();
     const sel = getSelectedShape();
-    if (sel && state.selectedIds.size <= 1 && tryStartHandleOrPointDrag(sel, rawX, rawY, shapes, false)) {
+    if (sel && isShapeVisible(sel, curRes) && state.selectedIds.size <= 1 && tryStartHandleOrPointDrag(sel, rawX, rawY, shapes, false)) {
       e.stopPropagation();
       e.preventDefault();
       return;
@@ -701,6 +711,7 @@ window.addEventListener(
     const INLINE_TEXT_HINT_TOOLS = ["trend", "infoline", "box", "circle", "ellipse", "triangle", "channel", "flatchannel", "disjointchannel", "hline", "hray", "vline"];
     for (let i = shapes.length - 1; i >= 0; i--) {
       const hit = shapes[i];
+      if (!isShapeVisible(hit, curRes)) continue;
       if (tryStartHandleOrPointDrag(hit, rawX, rawY, shapes, true)) {
         e.stopPropagation();
         e.preventDefault();
@@ -828,8 +839,9 @@ function getPointCursor(shape, ptIdx) {
 }
 
 function resolveHoverState(shapes, sx, sy) {
+  const curRes = getCurrentResolution();
   const sel = getSelectedShape();
-  if (sel && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
+  if (sel && isShapeVisible(sel, curRes) && state.selectedIds.size <= 1 && !sel.locked && !state.config.lockAll) {
     const bh = hitTestBoxHandle(sel, sx, sy);
     if (bh) return { hoverId: sel.id, cursor: getBoxHandleCursor(bh.key) };
     const ptIdx = hitTestPoint(sel, sx, sy);
@@ -837,6 +849,7 @@ function resolveHoverState(shapes, sx, sy) {
   }
   for (let i = shapes.length - 1; i >= 0; i--) {
     const sh = shapes[i];
+    if (!isShapeVisible(sh, curRes)) continue;
     if (!sh.locked && !state.config.lockAll) {
       const bh = hitTestBoxHandle(sh, sx, sy);
       if (bh) return { hoverId: sh.id, cursor: getBoxHandleCursor(bh.key) };
@@ -857,6 +870,12 @@ function resolveHoverState(shapes, sx, sy) {
 window.addEventListener(
   "mousemove",
   (e) => {
+    if (state.draggingUiBar) {
+      state.hoverId = null;
+      state.magnetSnap = null;
+      setChartCursor("");
+      return;
+    }
     const raw = localXY(e);
     const rawX = raw.x;
     const rawY = raw.y;
@@ -1187,9 +1206,45 @@ window.addEventListener(
 );
 
 window.addEventListener(
+  "contextmenu",
+  (e) => {
+    if (state.nativeTvMode || state.tool !== "cursor" || !state.visible || state.drawingsHidden) return;
+    if (isUiTarget(e.target) || !isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) {
+      closeShapeContextMenu();
+      return;
+    }
+    const { x: rawX, y: rawY } = localXY(e);
+    const shapes = getShapes();
+    const curRes = getCurrentResolution();
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const hit = shapes[i];
+      if (!isShapeVisible(hit, curRes)) continue;
+      if (hitTest(hit, rawX, rawY)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (!state.selectedIds.has(hit.id)) {
+          setSingleSelection(hit.id);
+          refreshPropBar();
+        }
+        openShapeContextMenu(e.clientX, e.clientY);
+        return;
+      }
+    }
+    closeShapeContextMenu();
+  },
+  true
+);
+
+window.addEventListener(
   "keydown",
   (e) => {
     if (!e.isTrusted) return;
+    if (e.key === "Escape") {
+      if (ctxMenu.style.display === "block") closeShapeContextMenu();
+      if (typeof closeObjectTreeModal === "function" && objectTreeOpen) closeObjectTreeModal();
+      if (typeof closeAlertModal === "function" && alertModalOpen) closeAlertModal();
+    }
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) {
       if (e.key === "Escape" && modalCtx) closeSettingsModal(false);
       return;
@@ -1292,17 +1347,34 @@ window.addEventListener(
     if ((matchSc("deleteSelected") || e.key === "Backspace") && (state.selectedId || state.selectedIds.size)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      const delSet = new Set(getSelectedShapes().map((s) => s.id));
-      if (delSet.size) {
-        pushHistory();
-        state.db[state.ticker] = getShapes().filter((x) => !delSet.has(x.id));
-        clearSelection();
-        saveDb();
-        refreshStatus();
-        refreshPropBar();
-        nllLog("Deleted 1 shape(s)");
-      }
+      deleteSelectedShapes();
       return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+      const sel = getSelectedShape();
+      if (sel && isAlertSupportedTool(sel.tool) && typeof openAlertModal === "function") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openAlertModal(sel);
+        return;
+      }
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      const ck = e.key.toLowerCase();
+      if (ck === "c" && (state.selectedId || state.selectedIds.size)) {
+        if (copySelectedShapes()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+      }
+      if (ck === "v" && Array.isArray(state.clipboard) && state.clipboard.length) {
+        if (pasteClipboardShapes()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+      }
     }
     if (matchSc("undo")) {
       e.preventDefault();
@@ -1814,12 +1886,17 @@ function frame() {
   }
   wasOverlayCleared = false;
   frameTv = tvChart();
+  if (frameTv) {
+    try { evaluateShapeAlerts(frameTv); } catch {}
+  }
   if (!legacyMigrated && frameTv) legacyMigrated = migrateLegacyShapes();
   syncOverlayBounds();
   ctx.clearRect(0, 0, chartRect.width, chartRect.height);
   if (axisRect.width > 0) axisCtx.clearRect(0, 0, axisRect.width, axisRect.height);
   try { drawReplayMask(); } catch {}
+  const frameRes = frameTv && frameTv.c && frameTv.c.resolution ? String(frameTv.c.resolution() || "").toUpperCase() : "";
   for (const s of getShapes()) {
+    if (!isShapeVisible(s, frameRes)) continue;
     drawShape(s, s.id === state.selectedId || state.selectedIds.has(s.id), s.id === state.hoverId);
   }
   if (state.magnetSnap) {
@@ -1947,201 +2024,4 @@ window.__TV_DRAW_PRO__ = {
     count: getShapes().length,
   }),
 };
-
-(() => {
-  let touchSession = null;
-  let lastTap = { time: 0, x: 0, y: 0 };
-
-  function emitMouse(target, type, clientX, clientY) {
-    const evt = new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX,
-      clientY,
-      button: 0,
-      buttons: type === "mouseup" ? 0 : 1,
-    });
-    target.dispatchEvent(evt);
-  }
-
-  function hasInteractiveShapeAt(clientX, clientY) {
-    const rect = overlay.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
-    const shapes = getShapes();
-    const sel = getSelectedShape();
-    if (sel && !sel.locked && !state.config.lockAll) {
-      if (hitTestBoxHandle(sel, sx, sy) || hitTestPoint(sel, sx, sy) !== -1) return sel;
-    }
-    for (let i = shapes.length - 1; i >= 0; i--) {
-      const sh = shapes[i];
-      if (!sh.locked && !state.config.lockAll) {
-        if (hitTestBoxHandle(sh, sx, sy) || hitTestPoint(sh, sx, sy) !== -1) return sh;
-      }
-      if (hitTest(sh, sx, sy)) return sh;
-    }
-    return null;
-  }
-
-  function clearTouchTimers() {
-    if (touchSession && touchSession.longPressTimer) {
-      clearTimeout(touchSession.longPressTimer);
-      touchSession.longPressTimer = null;
-    }
-  }
-
-  let savedTouchCss = null;
-
-  function lockTouchScroll() {
-    if (savedTouchCss) return;
-    const docEl = document.documentElement;
-    savedTouchCss = {
-      touchAction: docEl.style.touchAction,
-      overscrollBehavior: docEl.style.overscrollBehavior,
-    };
-    docEl.style.touchAction = "none";
-    docEl.style.overscrollBehavior = "none";
-  }
-
-  function unlockTouchScroll() {
-    if (!savedTouchCss) return;
-    const docEl = document.documentElement;
-    docEl.style.touchAction = savedTouchCss.touchAction;
-    docEl.style.overscrollBehavior = savedTouchCss.overscrollBehavior;
-    savedTouchCss = null;
-  }
-
-  function cancelTouchSession() {
-    if (!touchSession) return;
-    clearTouchTimers();
-    unlockTouchScroll();
-    if (touchSession.captured && !(touchSession.isDrawMode && state.draft)) {
-      emitMouse(window, "mouseup", touchSession.lastX, touchSession.lastY);
-    }
-    touchSession = null;
-  }
-
-  window.addEventListener(
-    "touchstart",
-    (e) => {
-      if (state.nativeTvMode || !state.visible || state.drawingsHidden) return;
-      if (modalCtx || popover.contains(e.target) || isUiTarget(e.target)) return;
-      if (e.touches.length > 1) {
-        cancelTouchSession();
-        return;
-      }
-      const t = e.touches[0];
-      if (!t || !isChartAreaTarget(e.target) || !isInsideChart(t.clientX, t.clientY)) return;
-
-      const isDrawMode = state.tool !== "cursor";
-      const hitShape = isDrawMode ? null : hasInteractiveShapeAt(t.clientX, t.clientY);
-      const shouldCapture = isDrawMode || Boolean(hitShape);
-
-      touchSession = {
-        id: t.identifier,
-        startX: t.clientX,
-        startY: t.clientY,
-        lastX: t.clientX,
-        lastY: t.clientY,
-        startTime: Date.now(),
-        moved: false,
-        captured: shouldCapture,
-        isDrawMode,
-        hitShape,
-        longPressed: false,
-        longPressTimer: null,
-      };
-
-      if (shouldCapture) {
-        lockTouchScroll();
-        e.preventDefault();
-        e.stopPropagation();
-        emitMouse(isDrawMode ? overlay : window, "mousedown", t.clientX, t.clientY);
-        if (state.pathDraft || hitShape) {
-          touchSession.longPressTimer = setTimeout(() => {
-            if (!touchSession || touchSession.moved) return;
-            touchSession.longPressed = true;
-            if (state.pathDraft) {
-              emitMouse(overlay, "dblclick", touchSession.lastX, touchSession.lastY);
-            } else if (touchSession.hitShape) {
-              setSingleSelection(touchSession.hitShape.id);
-              refreshPropBar();
-              openSettingsModal(touchSession.hitShape);
-            }
-          }, 480);
-        }
-      }
-    },
-    { passive: false, capture: true }
-  );
-
-  window.addEventListener(
-    "touchmove",
-    (e) => {
-      if (!touchSession) return;
-      if (e.touches.length > 1) {
-        cancelTouchSession();
-        return;
-      }
-      const t = Array.from(e.touches).find((item) => item.identifier === touchSession.id) || e.touches[0];
-      if (!t) return;
-      touchSession.lastX = t.clientX;
-      touchSession.lastY = t.clientY;
-      if (Math.hypot(t.clientX - touchSession.startX, t.clientY - touchSession.startY) > 8) {
-        touchSession.moved = true;
-        clearTouchTimers();
-      }
-      if (touchSession.captured) {
-        e.preventDefault();
-        e.stopPropagation();
-        emitMouse(window, "mousemove", t.clientX, t.clientY);
-      }
-    },
-    { passive: false, capture: true }
-  );
-
-  window.addEventListener(
-    "touchend",
-    (e) => {
-      if (!touchSession) return;
-      const session = touchSession;
-      clearTouchTimers();
-      unlockTouchScroll();
-      touchSession = null;
-
-      if (session.captured) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!session.longPressed) {
-          emitMouse(window, "mouseup", session.lastX, session.lastY);
-          if (!session.isDrawMode && !session.moved) {
-            const now = Date.now();
-            if (now - lastTap.time < 320 && Math.hypot(session.lastX - lastTap.x, session.lastY - lastTap.y) < 24) {
-              emitMouse(window, "dblclick", session.lastX, session.lastY);
-              lastTap.time = 0;
-            } else {
-              lastTap = { time: now, x: session.lastX, y: session.lastY };
-            }
-          }
-        }
-      } else if (!session.moved && Date.now() - session.startTime < 260) {
-        if (state.selectedId || state.selectedIds.size) {
-          clearSelection();
-          refreshPropBar();
-        }
-      }
-    },
-    { passive: false, capture: true }
-  );
-
-  window.addEventListener("touchcancel", cancelTouchSession, { capture: true });
-})();
-  }
-
-if (document.body && document.head) {
-  startOverlay();
-} else {
-  window.addEventListener("DOMContentLoaded", startOverlay, { once: true });
-}
-}) ();
 

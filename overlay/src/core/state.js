@@ -1,0 +1,510 @@
+  const STORAGE_KEY = "tv_draw_pro_v1";
+  const UI_STORAGE_KEY = "tv_draw_ui_v1";
+  const CONFIG_STORAGE_KEY = "tv_draw_cfg_v1";
+  const PRESETS_STORAGE_KEY = "tv_draw_tool_presets_v1";
+  const UI_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, 'Segoe UI', sans-serif";
+
+  function overlayLog(level, tag, msg) {
+    try {
+      if (typeof window.tvDrawLog === "function") {
+        window.tvDrawLog(JSON.stringify({ level, tag, msg: String(msg) }));
+      }
+    } catch {}
+  }
+
+  window.addEventListener("error", (ev) => {
+    const loc = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
+    overlayLog("error", "OVERLAY", `Uncaught error: ${ev.message || "unknown"}${loc}`);
+  });
+
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || "unknown");
+    overlayLog("error", "OVERLAY", `Unhandled rejection: ${reason}`);
+  });
+
+  function formatShortcutCombo(e) {
+    const k = e.key;
+    if (["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
+    const parts = [];
+    if (e.ctrlKey) parts.push("Ctrl");
+    if (e.altKey) parts.push("Alt");
+    if (e.shiftKey) parts.push("Shift");
+    if (e.metaKey) parts.push("Meta");
+    parts.push(k.length === 1 ? k.toUpperCase() : k);
+    return parts.join("+");
+  }
+
+  const DEFAULT_SHORTCUTS = {
+    toggleMode: "Alt+Q",
+    undo: "Ctrl+Z",
+    redo: "Ctrl+Y",
+    duplicate: "Ctrl+D",
+    deleteSelected: "Delete",
+    cancelDraw: "Escape",
+    toggleStay: "",
+    toggleMagnet: "",
+    toggleLockAll: "",
+    toggleHideAll: "",
+    openSettings: "",
+  };
+
+  const GENERAL_SHORTCUT_IDS = Object.keys(DEFAULT_SHORTCUTS);
+
+  const DEFAULT_CONFIG = {
+    language: "en",
+    autoStartExpanded: true,
+    defaultMode: "overlay",
+    color: "#2962ff",
+    fillColor: "#2962ff",
+    fillOpacity: 0.16,
+    lineOpacity: 1.0,
+    lineStyle: "solid",
+    lineWidth: 2,
+    rrRatio: 1.0,
+    fontSize: 14,
+    textColor: "#d1d4dc",
+    boldText: false,
+    extendLeft: false,
+    extendRight: false,
+    showMidline: true,
+    showFibPrices: true,
+    fibLevels: [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1],
+    stayInDrawingMode: false,
+    lockAll: false,
+    showPriceLabels: true,
+    blockTvAds: true,
+    favorites: ["trend", "hline", "fibo", "box", "channel", "long", "short", "text"],
+    shortcuts: { ...DEFAULT_SHORTCUTS },
+  };
+
+  const I18N = {};
+
+  function tr(key) {
+    const lang = state.config.language === "vi" ? "vi" : "en";
+    return (I18N[lang] && I18N[lang][key]) || (I18N.en && I18N.en[key]) || key;
+  }
+
+  function trTool(id) {
+    const k = `tool_${id}`;
+    const v = tr(k);
+    return v !== k ? v : (TOOL_NAMES[id] || id);
+  }
+
+  function loadConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || "{}");
+      const cfg = Object.assign({}, DEFAULT_CONFIG, saved);
+      cfg.shortcuts = Object.assign({}, DEFAULT_SHORTCUTS, saved.shortcuts || {});
+      cfg.stayInDrawingMode = false;
+      return cfg;
+    } catch {
+      return { ...DEFAULT_CONFIG, shortcuts: { ...DEFAULT_SHORTCUTS } };
+    }
+  }
+
+  function saveConfig() {
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(state.config));
+    } catch {}
+  }
+
+  function loadUiState() {
+    try {
+      return JSON.parse(localStorage.getItem(UI_STORAGE_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  function saveUiState(patch) {
+    try {
+      const cur = loadUiState();
+      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(Object.assign(cur, patch)));
+    } catch {}
+  }
+
+  const state = {
+    visible: true,
+    nativeTvMode: loadConfig().defaultMode === "tv",
+    drawingsHidden: false,
+    magnet: false,
+    tool: "cursor",
+    config: loadConfig(),
+    toolPresets: {},
+    ticker: "DEFAULT",
+    timeframe: "",
+    tfMinutes: null,
+    db: {},
+    history: {},
+    redoStack: {},
+    selectedId: null,
+    selectedIds: new Set(),
+    clipboard: null,
+    selectBox: null,
+    hoverId: null,
+    drag: null,
+    draft: null,
+    pathDraft: null,
+    replay: {
+      active: false,
+      picking: false,
+      playing: false,
+      cutTime: null,
+      hoverIdx: null,
+      speedIdx: 1,
+      hideIndicators: true,
+      timer: null,
+    },
+  };
+
+  if (state.config.blockTvAds !== false) {
+    try { localStorage.setItem("forcefeaturetoggle.tvd_paid_only_access", "false"); } catch {}
+  }
+
+  function loadDb() {
+    try {
+      const disk = window.__TV_DRAW_DISK_SEED__;
+      const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      state.db = Object.assign({}, disk || {}, local || {});
+    } catch {
+      state.db = {};
+    }
+  }
+
+  function pushHistory(customSnap) {
+    const t = state.ticker;
+    if (!state.history[t]) state.history[t] = [];
+    const snap = customSnap || JSON.stringify(getShapes());
+    const h = state.history[t];
+    if (h.length && h[h.length - 1] === snap) return;
+    h.push(snap);
+    if (h.length > 60) h.shift();
+    state.redoStack[t] = [];
+  }
+
+  function applyHistorySnapshot(snap) {
+    try {
+      const parsed = JSON.parse(snap);
+      if (!Array.isArray(parsed)) return;
+      state.db[state.ticker] = parsed;
+      const validIds = new Set(parsed.map((s) => s.id));
+      if (state.selectedId && !validIds.has(state.selectedId)) state.selectedId = null;
+      state.selectedIds = new Set(Array.from(state.selectedIds).filter((id) => validIds.has(id)));
+      saveDb();
+      if (typeof refreshStatus === "function") refreshStatus();
+      if (typeof refreshPropBar === "function") refreshPropBar();
+    } catch {}
+  }
+
+  function undoAction() {
+    const t = state.ticker;
+    const h = state.history[t];
+    if (!h || !h.length) return false;
+    if (!state.redoStack[t]) state.redoStack[t] = [];
+    state.redoStack[t].push(JSON.stringify(getShapes()));
+    applyHistorySnapshot(h.pop());
+    nllLog(`Undo (${getShapes().length} shapes)`);
+    return true;
+  }
+
+  function redoAction() {
+    const t = state.ticker;
+    const r = state.redoStack[t];
+    if (!r || !r.length) return false;
+    if (!state.history[t]) state.history[t] = [];
+    state.history[t].push(JSON.stringify(getShapes()));
+    applyHistorySnapshot(r.pop());
+    nllLog(`Redo (${getShapes().length} shapes)`);
+    return true;
+  }
+
+
+  const PRESET_SKIP_KEYS = new Set(["id", "tool", "pts", "text", "locked", "visible", "timeframes", "name"]);
+
+  function clonePresetVal(v) {
+    if (Array.isArray(v)) return v.map(clonePresetVal);
+    if (v && typeof v === "object") {
+      const out = {};
+      for (const k of Object.keys(v)) out[k] = clonePresetVal(v[k]);
+      return out;
+    }
+    return v;
+  }
+
+  function rememberToolPreset(shape) {
+    if (!shape || !shape.tool) return;
+    const p = Object.assign({}, state.toolPresets[shape.tool] || {});
+    for (const k of Object.keys(shape)) {
+      if (PRESET_SKIP_KEYS.has(k) || shape[k] === undefined) continue;
+      p[k] = clonePresetVal(shape[k]);
+    }
+    state.toolPresets[shape.tool] = p;
+    try {
+      localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(state.toolPresets));
+    } catch {}
+  }
+
+  const ANNOTATION_DEFAULTS = {
+    text: { color: "#707070", fillColor: "#2962ff", fillOpacity: 0.25, fillBackground: false, drawBorder: false, fontSize: 16, textColor: "#d1d4dc", wordWrap: false, wordWrapWidth: 220 },
+    textnote: { color: "#787b86", fillColor: "#ffffff", fillOpacity: 1, drawBackground: true, drawBorder: false, borderColor: "#ebebeb", textColor: "#131722", fontSize: 14, lineWidth: 1 },
+    pricenote: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 13, lineWidth: 1 },
+    note: { color: "#2962ff", fillColor: "#ffffff", fillOpacity: 1, drawBackground: true, drawBorder: false, borderColor: "#ebebeb", textColor: "#131722", fontSize: 14 },
+    table: { color: "#dbdbdb", fillColor: "#ffffff", fillOpacity: 1, textColor: "#131722", fontSize: 14, rowsCount: 3, colsCount: 3, horzAlign: "left" },
+    callout: { color: "#0097a7", fillColor: "#0097a7", fillOpacity: 0.7, textColor: "#ffffff", fontSize: 14, lineWidth: 2, wordWrap: false, wordWrapWidth: 220 },
+    comment: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 15 },
+    pricelabel: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1, textColor: "#ffffff", fontSize: 14, boldText: true },
+    signpost: { color: "#2962ff", fillColor: "#ffffff", fillOpacity: 1, textColor: "#131722", fontSize: 13 },
+    flag: { color: "#2962ff", fillColor: "#2962ff", fillOpacity: 1 },
+  };
+
+  function buildShapeFromPreset(tool, pts, extra) {
+    const p = clonePresetVal(state.toolPresets[tool] || {});
+    const td = ANNOTATION_DEFAULTS[tool] || {};
+    const s = Object.assign({}, td, p, {
+      id: Date.now() + Math.random(),
+      tool,
+      color: p.color || td.color || state.config.color,
+      fillColor: p.fillColor || td.fillColor || state.config.fillColor,
+      fillOpacity: p.fillOpacity ?? td.fillOpacity ?? state.config.fillOpacity,
+      lineOpacity: p.lineOpacity ?? state.config.lineOpacity,
+      lineStyle: p.lineStyle || state.config.lineStyle,
+      lineWidth: p.lineWidth || td.lineWidth || state.config.lineWidth,
+      extendLeft: p.extendLeft ?? state.config.extendLeft,
+      extendRight: p.extendRight ?? state.config.extendRight,
+      showMidline: p.showMidline ?? state.config.showMidline,
+      rrRatio: p.rrRatio || state.config.rrRatio,
+      fontSize: p.fontSize || td.fontSize || state.config.fontSize,
+      textColor: p.textColor || td.textColor || state.config.textColor,
+      pts,
+    });
+    if (tool === "table" && !Array.isArray(s.cells)) {
+      const rows = s.rowsCount || 3;
+      const cols = s.colsCount || 3;
+      s.cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
+      s.columnWidths = Array.from({ length: cols }, () => 96);
+      s.rowHeights = Array.from({ length: rows }, () => 0);
+    }
+    if (extra) Object.assign(s, extra);
+    return s;
+  }
+
+  let saveDbTimer = null;
+
+  function saveDb() {
+    if (saveDbTimer) {
+      clearTimeout(saveDbTimer);
+      saveDbTimer = null;
+    }
+    const raw = JSON.stringify(state.db);
+    try {
+      localStorage.setItem(STORAGE_KEY, raw);
+    } catch (e) {
+      overlayLog("warn", "DISK", `localStorage save failed: ${e && e.message ? e.message : e}`);
+    }
+    if (typeof window.tvDrawBridge === "function") {
+      try {
+        window.tvDrawBridge(raw);
+      } catch (e) {
+        overlayLog("error", "DISK", `tvDrawBridge call failed: ${e && e.message ? e.message : e}`);
+      }
+    }
+    if (typeof scheduleSyncPush === "function") {
+      try {
+        scheduleSyncPush();
+      } catch {}
+    }
+  }
+
+  function scheduleSaveDb(delayMs = 120) {
+    if (saveDbTimer) clearTimeout(saveDbTimer);
+    saveDbTimer = setTimeout(() => {
+      saveDbTimer = null;
+      saveDb();
+    }, delayMs);
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (saveDbTimer) saveDb();
+  });
+
+  function getShapes() {
+    if (!Array.isArray(state.db[state.ticker])) state.db[state.ticker] = [];
+    return state.db[state.ticker];
+  }
+
+  function getSelectedShape() {
+    if (!state.selectedId) return null;
+    return getShapes().find((s) => s.id === state.selectedId) || null;
+  }
+
+  function getSelectedShapes() {
+    const shapes = getShapes();
+    if (state.selectedIds.size > 0) {
+      return shapes.filter((s) => state.selectedIds.has(s.id));
+    }
+    return state.selectedId ? shapes.filter((s) => s.id === state.selectedId) : [];
+  }
+
+  function clearSelection() {
+    state.selectedId = null;
+    state.selectedIds.clear();
+  }
+
+  function setSingleSelection(id) {
+    state.selectedId = id;
+    state.selectedIds.clear();
+    if (id !== null && id !== undefined) state.selectedIds.add(id);
+  }
+
+  function getCurrentResolution() {
+    try {
+      const tv = typeof tvChart === "function" ? tvChart() : null;
+      return tv && tv.c && tv.c.resolution ? String(tv.c.resolution() || "").toUpperCase() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function isShapeVisible(s, currentRes) {
+    if (!s || s.hidden) return false;
+    if (s.visAllTimeframes === false) {
+      const res = currentRes !== undefined ? currentRes : getCurrentResolution();
+      if (!Array.isArray(s.visIntervals) || !s.visIntervals.length) return false;
+      return !!res && s.visIntervals.includes(res);
+    }
+    return true;
+  }
+
+  function cloneSelectedShapes() {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    pushHistory();
+    const newIds = [];
+    for (const s of selected) {
+      const copy = JSON.parse(JSON.stringify(s));
+      copy.id = Date.now() + Math.random();
+      copy.pts = copy.pts.map((p) => {
+        const sp = toScreenPt(p);
+        return toChartPt(sp.x + 18, sp.y + 16);
+      });
+      getShapes().push(copy);
+      newIds.push(copy.id);
+    }
+    state.selectedIds = new Set(newIds);
+    state.selectedId = newIds[0] || null;
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+  }
+
+  function copySelectedShapes() {
+    const selected = getSelectedShapes();
+    if (!selected.length) return false;
+    state.clipboard = selected.map((s) => JSON.parse(JSON.stringify(s)));
+    return true;
+  }
+
+  function pasteClipboardShapes() {
+    if (!Array.isArray(state.clipboard) || !state.clipboard.length) return false;
+    pushHistory();
+    const newIds = [];
+    for (const src of state.clipboard) {
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = Date.now() + Math.random();
+      delete copy.hidden;
+      copy.pts = copy.pts.map((p) => {
+        const sp = toScreenPt(p);
+        return toChartPt(sp.x + 18, sp.y + 16);
+      });
+      getShapes().push(copy);
+      newIds.push(copy.id);
+    }
+    state.selectedIds = new Set(newIds);
+    state.selectedId = newIds[0] || null;
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+    return true;
+  }
+
+  function toggleLockSelectedShapes() {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    const nextLocked = !selected.every((x) => x.locked);
+    for (const s of selected) s.locked = nextLocked;
+    saveDb();
+    refreshPropBar();
+  }
+
+  function hideSelectedShapes() {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    pushHistory();
+    for (const s of selected) s.hidden = true;
+    clearSelection();
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+  }
+
+  function deleteSelectedShapes() {
+    const selected = getSelectedShapes();
+    if (!selected.length) return;
+    pushHistory();
+    const delSet = new Set(selected.map((s) => s.id));
+    state.db[state.ticker] = getShapes().filter((x) => !delSet.has(x.id));
+    clearSelection();
+    saveDb();
+    refreshStatus();
+    refreshPropBar();
+    nllLog(`Deleted ${delSet.size} shape(s)`);
+  }
+
+  function getVisualOrderState(shapes, selectedSet) {
+    if (!shapes.length || !selectedSet.size) return { canFront: false, canBack: false };
+    const n = selectedSet.size;
+    const atFront = shapes.slice(-n).every((s) => selectedSet.has(s.id));
+    const atBack = shapes.slice(0, n).every((s) => selectedSet.has(s.id));
+    return { canFront: !atFront, canBack: !atBack };
+  }
+
+  function reorderSelectedShapes(direction, targetIds) {
+    const shapes = getShapes();
+    const selectedSet = targetIds ? new Set(targetIds) : new Set(getSelectedShapes().map((s) => s.id));
+    if (!shapes.length || !selectedSet.size) return false;
+    const ord = getVisualOrderState(shapes, selectedSet);
+    if ((direction === "front" || direction === "forward") && !ord.canFront) return false;
+    if ((direction === "back" || direction === "backward") && !ord.canBack) return false;
+    pushHistory();
+    if (direction === "front") {
+      state.db[state.ticker] = [
+        ...shapes.filter((s) => !selectedSet.has(s.id)),
+        ...shapes.filter((s) => selectedSet.has(s.id)),
+      ];
+    } else if (direction === "back") {
+      state.db[state.ticker] = [
+        ...shapes.filter((s) => selectedSet.has(s.id)),
+        ...shapes.filter((s) => !selectedSet.has(s.id)),
+      ];
+    } else if (direction === "forward") {
+      for (let i = shapes.length - 2; i >= 0; i--) {
+        if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i + 1].id)) {
+          const tmp = shapes[i];
+          shapes[i] = shapes[i + 1];
+          shapes[i + 1] = tmp;
+        }
+      }
+    } else if (direction === "backward") {
+      for (let i = 1; i < shapes.length; i++) {
+        if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i - 1].id)) {
+          const tmp = shapes[i];
+          shapes[i] = shapes[i - 1];
+          shapes[i - 1] = tmp;
+        }
+      }
+    }
+    saveDb();
+    refreshPropBar();
+    return true;
+  }
+
