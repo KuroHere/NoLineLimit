@@ -1,6 +1,9 @@
 use crate::platform::set_os_autostart;
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -13,6 +16,8 @@ pub struct LauncherConfig {
     pub language: String,
     pub custom_tv_path: String,
     pub last_release_stamp: String,
+    pub install_id: String,
+    pub install_reported: bool,
 }
 
 impl Default for LauncherConfig {
@@ -26,8 +31,25 @@ impl Default for LauncherConfig {
             language: "vi".to_string(),
             custom_tv_path: String::new(),
             last_release_stamp: String::new(),
+            install_id: String::new(),
+            install_reported: false,
         }
     }
+}
+
+pub fn generate_install_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let mut h1 = RandomState::new().build_hasher();
+    h1.write_u128(nanos);
+    h1.write_u32(pid);
+    let mut h2 = RandomState::new().build_hasher();
+    h2.write_u64(h1.finish());
+    h2.write_u128(nanos.wrapping_add(1));
+    format!("{:016x}{:016x}", h1.finish(), h2.finish())
 }
 
 pub fn app_data_dir() -> PathBuf {

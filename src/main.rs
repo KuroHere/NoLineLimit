@@ -16,7 +16,7 @@ use platform::acquire_single_instance;
 use state::{LogLevel, SharedState};
 use std::sync::{Arc, Mutex as StdMutex};
 use ui::NoLineLimitApp;
-use updater::spawn_check_updates;
+use updater::{spawn_check_updates, spawn_report_install};
 
 fn main() -> eframe::Result<()> {
     let start_hidden = std::env::args().any(|a| a == "--background");
@@ -54,6 +54,7 @@ fn main() -> eframe::Result<()> {
     );
     let shared = Arc::new(StdMutex::new(initial_state));
     start_cdp_watcher(Arc::clone(&shared), start_hidden);
+    spawn_report_install(Arc::clone(&shared));
     spawn_check_updates(Arc::clone(&shared), false);
 
     let mut viewport = egui::ViewportBuilder::default()

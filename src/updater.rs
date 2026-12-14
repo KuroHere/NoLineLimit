@@ -1,9 +1,61 @@
-use crate::config::save_launcher_config;
+use crate::config::{generate_install_id, save_launcher_config};
 use crate::platform::{apply_binary_update, show_notification};
 use crate::state::{LogLevel, PushCommitInfo, ReleaseInfo, SharedState};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
+
+const WORKER_BASE_URL: &str = "https://nolinelimit-downloads.tv-draw-injector.workers.dev";
+
+pub fn spawn_report_install(shared: Arc<StdMutex<SharedState>>) {
+    let install_id = {
+        let Ok(mut st) = shared.lock() else {
+            return;
+        };
+        if st.config.install_reported {
+            return;
+        }
+        if st.config.install_id.is_empty() {
+            st.config.install_id = generate_install_id();
+            save_launcher_config(&st.config);
+        }
+        st.config.install_id.clone()
+    };
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            return;
+        };
+        let reported = rt.block_on(async move {
+            let Ok(client) = reqwest::Client::builder()
+                .timeout(Duration::from_secs(5))
+                .build()
+            else {
+                return false;
+            };
+            let payload = json!({
+                "id": install_id,
+                "os": std::env::consts::OS,
+                "version": env!("CARGO_PKG_VERSION"),
+            });
+            match client
+                .post(format!("{WORKER_BASE_URL}/install"))
+                .header("User-Agent", "NoLineLimit")
+                .json(&payload)
+                .send()
+                .await
+            {
+                Ok(resp) => resp.status().is_success(),
+                Err(_) => false,
+            }
+        });
+        if reported {
+            if let Ok(mut st) = shared.lock() {
+                st.config.install_reported = true;
+                save_launcher_config(&st.config);
+            }
+        }
+    });
+}
 
 pub fn parse_semver(tag: &str) -> (u64, u64, u64) {
     let clean = tag.trim().trim_start_matches('v');
@@ -394,7 +446,7 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
     if asset_url.is_empty() {
         return;
     }
-    {
+    let install_id = {
         let Ok(mut st) = shared.lock() else {
             return;
         };
@@ -405,7 +457,12 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
         st.update_progress = Some(0.0);
         st.update_error = None;
         st.log(LogLevel::Info, "UPD", format!("Downloading update from {asset_url}..."));
-    }
+        if st.config.install_id.is_empty() {
+            st.config.install_id = generate_install_id();
+            save_launcher_config(&st.config);
+        }
+        st.config.install_id.clone()
+    };
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
             return;
@@ -458,6 +515,22 @@ pub fn spawn_apply_update(shared: Arc<StdMutex<SharedState>>, asset_url: String,
                     st.config.last_release_stamp = asset_stamp.clone();
                     save_launcher_config(&st.config);
                 }
+            }
+
+            if let Ok(ping_client) = reqwest::Client::builder()
+                .timeout(Duration::from_secs(3))
+                .build()
+            {
+                let payload = json!({
+                    "id": install_id,
+                    "stamp": asset_stamp,
+                });
+                let _ = ping_client
+                    .post(format!("{WORKER_BASE_URL}/update-hit"))
+                    .header("User-Agent", "NoLineLimit")
+                    .json(&payload)
+                    .send()
+                    .await;
             }
 
             apply_binary_update(&cur_exe, &new_exe)?;

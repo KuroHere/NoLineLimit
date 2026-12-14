@@ -104,7 +104,7 @@ jobs:
                 curl -fsS -X POST "${WORKER_URL%/}/archive" \
                   -H "Authorization: Bearer $ARCHIVE_SECRET" \
                   -H "Content-Type: application/json" \
-                  -d "{\"add\": $OLD_TAG_DL, \"tag\": \"$TAG\"}" || true
+                  -d "{\"add\": $OLD_TAG_DL, \"tag\": \"$TAG\", \"runId\": \"${{ github.run_id }}\"}" || true
               fi
             fi
             gh release upload "$TAG" dist/* --clobber -R "${{ github.repository }}"
