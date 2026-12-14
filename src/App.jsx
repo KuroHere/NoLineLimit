@@ -466,6 +466,7 @@ export default function App() {
 
     function updateNav() {
       ticking = false;
+      if (cached.length === 0) measure();
       const offset = window.scrollY + 180;
       let next = "home";
       for (let i = 0; i < cached.length; i++) {
@@ -488,9 +489,14 @@ export default function App() {
 
     measure();
     updateNav();
+    const remeasureTimer = setTimeout(() => {
+      measure();
+      updateNav();
+    }, 320);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", measure, { passive: true });
     return () => {
+      clearTimeout(remeasureTimer);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", measure);
     };
