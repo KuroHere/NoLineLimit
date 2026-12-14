@@ -100,12 +100,19 @@ jobs:
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
             if [ -n "$WORKER_URL" ] && [ -n "$ARCHIVE_SECRET" ]; then
               OLD_TAG_DL=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '[.assets[].download_count] | add // 0' 2>/dev/null || echo 0)
+              echo "Archiving $OLD_TAG_DL downloads for $TAG..."
               if [ "$OLD_TAG_DL" -gt 0 ] 2>/dev/null; then
-                curl -fsS -X POST "${WORKER_URL%/}/archive" \
+                HTTP_CODE=$(curl -sS -o /tmp/archive_resp.txt -w "%{http_code}" -X POST "${WORKER_URL%/}/archive" \
                   -H "Authorization: Bearer $ARCHIVE_SECRET" \
                   -H "Content-Type: application/json" \
-                  -d "{\"add\": $OLD_TAG_DL, \"tag\": \"$TAG\", \"runId\": \"${{ github.run_id }}\"}" || true
+                  -d "{\"add\": $OLD_TAG_DL, \"tag\": \"$TAG\", \"runId\": \"${{ github.run_id }}\"}")
+                echo "Archive response ($HTTP_CODE): $(cat /tmp/archive_resp.txt)"
+                if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+                  echo "::warning::Failed to archive downloads (HTTP $HTTP_CODE)"
+                fi
               fi
+            else
+              echo "::warning::DOWNLOAD_WORKER_URL or DOWNLOAD_ARCHIVE_SECRET is not set; skipping archive"
             fi
             gh release upload "$TAG" dist/* --clobber -R "${{ github.repository }}"
           else
