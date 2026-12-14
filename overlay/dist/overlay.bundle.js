@@ -12366,7 +12366,7 @@
     function mapTvControl(el, clientX) {
       if (!el || typeof el.closest !== "function") return null;
       if (!el.closest('[data-name="menu-inner"], [role="menu"]')) {
-        if (el.closest('[data-name="arrow"], [data-role="arrow"], [class*="arrow" i], [class*="Arrow"]')) return null;
+        if (el.closest('[data-name="arrow"], [data-role="arrow"], [class*="arrow" i], [class*="Arrow"], [aria-haspopup], [aria-expanded]')) return null;
       }
       if (el.closest('[data-name="menu-inner"], [role="menu"]') && el.closest('[class*="favorite" i], [class*="star" i]')) {
         if (typeof syncTvFavorites === "function") {
@@ -12384,7 +12384,7 @@
       if (!inLeftToolbar && !inPopupOrFav) return null;
       if (inLeftToolbar && typeof clientX === "number") {
         const r = btn.getBoundingClientRect();
-        if (r.width <= 18 || r.width > 20 && clientX >= r.right - 14) return null;
+        if (r.width <= 22 || clientX >= r.right - 14) return null;
         const ltRect = leftToolbar.getBoundingClientRect();
         if (clientX >= ltRect.right - 12) return null;
       }
@@ -12709,10 +12709,10 @@
         return { x: snapXToCandle(sx), y: sy, snapped: false };
       }
     }
-    function applyShiftSnap(anchor, rawX, rawY, mag2, shiftKey, tool) {
-      const mx = mag2 ? mag2.x : rawX;
-      const my = mag2 ? mag2.y : rawY;
-      const mSnapped = !!(mag2 && mag2.snapped);
+    function applyShiftSnap(anchor, rawX, rawY, mag, shiftKey, tool) {
+      const mx = mag ? mag.x : rawX;
+      const my = mag ? mag.y : rawY;
+      const mSnapped = !!(mag && mag.snapped);
       if (!shiftKey || !["trend", "ray", "ext", "arrow", "infoline", "trendangle", "channel", "flatchannel", "disjointchannel", "fibchannel"].includes(tool)) {
         const fx = shiftKey && !mSnapped ? snapXToCandle(mx) : mx;
         return { x: fx, y: my, snapPt: mSnapped ? { x: fx, y: my } : null };
@@ -12737,19 +12737,18 @@
     function isChartAreaTarget(target) {
       if (!target || isUiTarget(target)) return false;
       if (target.closest(
-        '[data-name="left-toolbar"], .layout__area--left, .layout__area--right, .layout__area--top, .layout__area--bottom, [data-name="menu-inner"], [role="menu"], [role="dialog"], [class*="floating-toolbar"], [class*="menuWrap"], [class*="popup"], [class*="toast"], [data-name="legend"], [class*="toggleButton" i], [data-name*="toggle" i], [aria-label*="drawing toolbar" i], [data-tooltip*="drawing toolbar" i]'
+        'button, [role="button"], [data-name="left-toolbar"], .layout__area--left, .layout__area--right, .layout__area--top, .layout__area--bottom, [data-name="menu-inner"], [role="menu"], [role="dialog"], [class*="floating-toolbar"], [class*="menuWrap"], [class*="popup"], [class*="toast"], [data-name*="legend" i], [class*="legend" i], [class*="sourcesWrapper" i], [class*="toggleButton" i], [data-name*="toggle" i], [aria-label*="drawing toolbar" i], [data-tooltip*="drawing toolbar" i]'
       )) {
         return false;
       }
       return true;
     }
     function isTvSidebarToggleAt(clientX, clientY) {
-      if (clientX > chartRect.left + 28) return false;
       const els = document.elementsFromPoint(clientX, clientY);
       for (const el of els) {
         if (!el || el === overlay || el === axisOverlay || !el.closest || isUiTarget(el)) continue;
         if (el.closest(
-          '[class*="toggleButton" i], [data-name*="toggle-left" i], [aria-label*="drawing toolbar" i], [data-tooltip*="drawing toolbar" i], [data-name="left-toolbar"], .layout__area--left, [class*="drawingToolbar" i]'
+          'button, [role="button"], [data-name*="legend" i], [class*="legend" i], [class*="sourcesWrapper" i], [class*="arrow" i], [class*="toggleButton" i], [data-name*="toggle-left" i], [aria-label*="drawing toolbar" i], [data-tooltip*="drawing toolbar" i], [data-name="left-toolbar"], .layout__area--left, [class*="drawingToolbar" i]'
         )) {
           return true;
         }
@@ -12792,10 +12791,8 @@
             mode: "boxHandle",
             shape,
             key: bh.key,
-            origMinX: Math.min(a.x, b.x),
-            origMaxX: Math.max(a.x, b.x),
-            origMinY: Math.min(a.y, b.y),
-            origMaxY: Math.max(a.y, b.y),
+            origChartMin: toChartPt(Math.min(a.x, b.x), Math.min(a.y, b.y)),
+            origChartMax: toChartPt(Math.max(a.x, b.x), Math.max(a.y, b.y)),
             preDragSnap: JSON.stringify(shapes)
           };
         }
@@ -12821,7 +12818,7 @@
           mode: "channelHandle",
           shape,
           key: ptIdx,
-          origPts: shape.pts.map(toScreenPt),
+          origChartPts: shape.pts.map((p) => ({ ...p })),
           preDragSnap: JSON.stringify(shapes)
         };
         setChartCursor(ptIdx === "m1" || ptIdx === "m2" ? "ns-resize" : "grabbing");
@@ -12857,7 +12854,8 @@
       if (e.button !== 0) return;
       closePopover();
       const { x: rawX, y: rawY } = localXY(e);
-      const { x, y } = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+      const mag = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+      const { x, y } = mag;
       const shapes = getShapes();
       if (state.tool === "eraser") {
         for (let i = shapes.length - 1; i >= 0; i--) {
@@ -13097,9 +13095,9 @@
         if (state.nativeTvMode || state.tool !== "cursor" || !state.visible || state.drawingsHidden) return;
         if (!isChartAreaTarget(e.target) || !isInsideChart(e.clientX, e.clientY)) return;
         const { x: rawX, y: rawY } = localXY(e);
-        const mag2 = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
-        const x = mag2.x;
-        const y = mag2.y;
+        const mag = applyMagnet(rawX, rawY, e.ctrlKey || e.metaKey);
+        const x = mag.x;
+        const y = mag.y;
         const shapes = getShapes();
         for (let i = shapes.length - 1; i >= 0; i--) {
           const sh = shapes[i];
@@ -13198,9 +13196,9 @@
           }
           return;
         }
-        const mag2 = applyMagnet(clamped.x, clamped.y, e.ctrlKey || e.metaKey);
-        const x = mag2.x;
-        const y = mag2.y;
+        const mag = applyMagnet(clamped.x, clamped.y, e.ctrlKey || e.metaKey);
+        const x = mag.x;
+        const y = mag.y;
         if (state.selectBox) {
           state.magnetSnap = null;
           state.selectBox.curX = rawX;
@@ -13218,14 +13216,14 @@
           return;
         }
         if (state.pathDraft) {
-          state.magnetSnap = mag2.snapped ? { x, y } : null;
+          state.magnetSnap = mag.snapped ? { x, y } : null;
           const pts = state.pathDraft.pts;
           pts[pts.length - 1] = toChartPt(e.shiftKey ? snapXToCandle(x) : x, y);
           return;
         }
         if (state.draft) {
           const s = state.draft.shape;
-          state.magnetSnap = mag2.snapped ? { x, y } : null;
+          state.magnetSnap = mag.snapped ? { x, y } : null;
           const draftDist = Math.hypot(e.clientX - state.draft.startX, e.clientY - state.draft.startY);
           const draftElapsed = Date.now() - (state.draft.startTime || 0);
           if (draftElapsed > 150 && draftDist > 14 || draftDist > 48) {
@@ -13236,7 +13234,7 @@
             s.pts[state.draft.step] = toChartPt(e.shiftKey ? snapXToCandle(x) : x, y);
           } else {
             const anchor = toScreenPt(s.pts[0]);
-            const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag2, e.shiftKey, s.tool);
+            const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
             state.magnetSnap = snapped.snapPt;
             s.pts[1] = toChartPt(snapped.x, snapped.y);
           }
@@ -13259,19 +13257,19 @@
               }
             } else {
               const anchor = toScreenPt(s.pts[0]);
-              const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag2, e.shiftKey, s.tool);
+              const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
               state.magnetSnap = snapped.snapPt;
               s.pts[1] = toChartPt(snapped.x, snapped.y);
             }
           } else if (state.drag.mode === "tp") {
-            state.magnetSnap = mag2.snapped ? { x, y } : null;
+            state.magnetSnap = mag.snapped ? { x, y } : null;
             const a = toScreenPt(s.pts[0]);
             const b = toScreenPt(s.pts[1] || s.pts[0]);
             const riskPx = Math.max(Math.abs(b.y - a.y), 1);
             const tpPx = s.tool === "long" ? Math.max(2, a.y - y) : Math.max(2, y - a.y);
             s.rrRatio = Math.max(0.01, tpPx / riskPx);
           } else if (state.drag.mode === "sl") {
-            state.magnetSnap = mag2.snapped ? { x, y } : null;
+            state.magnetSnap = mag.snapped ? { x, y } : null;
             const a = toScreenPt(s.pts[0]);
             const b = toScreenPt(s.pts[1] || s.pts[0]);
             const entryP = s.pts[0]?.price;
@@ -13318,11 +13316,13 @@
             s.rowHeights = state.drag.origRowHeights.map((h) => Math.max(24, Math.round(h * scaleY)));
             s.pts[0] = toChartPt(nx, ny);
           } else if (state.drag.mode === "boxHandle") {
-            state.magnetSnap = mag2.snapped ? { x, y } : null;
-            let x1 = state.drag.origMinX;
-            let x2 = state.drag.origMaxX;
-            let y1 = state.drag.origMinY;
-            let y2 = state.drag.origMaxY;
+            state.magnetSnap = mag.snapped ? { x, y } : null;
+            const cMin = toScreenPt(state.drag.origChartMin);
+            const cMax = toScreenPt(state.drag.origChartMax);
+            let x1 = cMin.x;
+            let x2 = cMax.x;
+            let y1 = cMin.y;
+            let y2 = cMax.y;
             const k = state.drag.key;
             if (k.includes("w")) x1 = e.shiftKey ? snapXToCandle(x) : x;
             if (k.includes("e")) x2 = e.shiftKey ? snapXToCandle(x) : x;
@@ -13331,9 +13331,9 @@
             s.pts[0] = toChartPt(x1, y1);
             s.pts[1] = toChartPt(x2, y2);
           } else if (state.drag.mode === "channelHandle") {
-            const [oa, ob, oc] = state.drag.origPts;
+            const [oa, ob, oc] = state.drag.origChartPts.map(toScreenPt);
             const key = state.drag.key;
-            state.magnetSnap = mag2.snapped ? { x, y } : null;
+            state.magnetSnap = mag.snapped ? { x, y } : null;
             if (s.tool === "channel" || s.tool === "fibchannel") {
               if (key === "m1") {
                 const deltaY = y - (oa.y + ob.y) / 2;
@@ -13371,7 +13371,7 @@
           } else if (state.drag.mode === "pt") {
             let nx = x, ny = y;
             if ((s.tool === "long" || s.tool === "short") && state.drag.ptIdx === 0 && s.pts.length >= 2) {
-              state.magnetSnap = mag2.snapped ? { x, y } : null;
+              state.magnetSnap = mag.snapped ? { x, y } : null;
               const isLong = s.tool === "long";
               const aOld = toScreenPt(s.pts[0]);
               const bOld = toScreenPt(s.pts[1]);
@@ -13396,12 +13396,12 @@
             } else {
               if (s.pts.length >= 2 && (state.drag.ptIdx === 0 || state.drag.ptIdx === 1)) {
                 const anchor = toScreenPt(s.pts[state.drag.ptIdx === 0 ? 1 : 0]);
-                const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag2, e.shiftKey, s.tool);
+                const snapped = applyShiftSnap(anchor, clamped.x, clamped.y, mag, e.shiftKey, s.tool);
                 state.magnetSnap = snapped.snapPt;
                 nx = snapped.x;
                 ny = snapped.y;
               } else {
-                state.magnetSnap = mag2.snapped ? { x, y } : null;
+                state.magnetSnap = mag.snapped ? { x, y } : null;
                 if (e.shiftKey) nx = snapXToCandle(x);
               }
               s.pts[state.drag.ptIdx] = toChartPt(nx, ny);
@@ -13453,7 +13453,7 @@
             const sp = snapSignpostToCandle(rawX, rawY);
             state.magnetSnap = sp.snapped ? { x: sp.x, y: sp.y } : null;
           } else {
-            state.magnetSnap = mag2.snapped ? { x, y } : null;
+            state.magnetSnap = mag.snapped ? { x, y } : null;
           }
         } else {
           state.magnetSnap = null;
@@ -13924,15 +13924,18 @@
     }
     function hideTvAdElement(el) {
       if (!el || el.closest("#tvd-root, [class*='tvd-'], [id^='tvd-']") || el.id && el.id.startsWith("tvd-")) return;
+      if (el.id === "overlap-manager-root" || el.getAttribute("data-name") === "overlap-manager-root") return;
       const closeBtn = el.querySelector('button[data-name="close"], button[aria-label="Close" i], [data-role="close-button"], [class*="close" i]');
       if (closeBtn && typeof closeBtn.click === "function") closeBtn.click();
       let target = el;
       for (let depth = 0; depth < 6; depth++) {
         const p = target.parentElement;
         if (!p || p === document.body || p === document.documentElement) break;
+        if (p.id === "overlap-manager-root" || p.getAttribute("data-name") === "overlap-manager-root") break;
+        if (p.childElementCount > 1) break;
         if (p.querySelector(".layout__area--center, .chart-container, canvas")) break;
         const r = p.getBoundingClientRect();
-        if (r.width > 720 || r.height > 420) break;
+        if (r.width === 0 || r.height === 0 || r.width > 720 || r.height > 420) break;
         target = p;
       }
       target.style.setProperty("display", "none", "important");
