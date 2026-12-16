@@ -584,6 +584,9 @@ pub fn open_tradingview_web(url: &str, web_port: u16) -> Result<String, String> 
             cmd.arg(format!("--remote-debugging-port={web_port}"));
             cmd.arg(format!("--user-data-dir={}", profile.display()));
             cmd.arg("--no-first-run");
+            cmd.arg("--disable-background-timer-throttling");
+            cmd.arg("--disable-backgrounding-occluded-windows");
+            cmd.arg("--disable-renderer-backgrounding");
         }
         cmd.arg(url);
         if cmd.spawn().is_ok() {

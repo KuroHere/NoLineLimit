@@ -1695,8 +1695,13 @@ function hideTvAdElement(el) {
   el.style.setProperty("display", "none", "important");
 }
 
-function dismissTvPopupsAndAds() {
-  if (state.config.blockTvAds === false) return;
+let lastAdScanAt = 0;
+
+function dismissTvPopupsAndAds(force) {
+  if (state.config.blockTvAds === false || document.hidden) return;
+  const now = performance.now();
+  if (!force && now - lastAdScanAt < 1500) return;
+  lastAdScanAt = now;
   syncTvPaywallFlag(true);
   const nodes = document.querySelectorAll('[role="dialog"], [data-dialog-name], [data-name*="dialog" i], [data-role="toast-container"] > *, [class*="toast" i], [class*="promo" i], [class*="banner" i], [class*="adBadge" i], [class*="ad-badge" i]');
   for (const el of nodes) {
@@ -1783,7 +1788,7 @@ function applyTvAdBlocker() {
     ].join(",") + "{display:none!important;}";
     (document.head || document.documentElement).appendChild(st);
   }
-  dismissTvPopupsAndAds();
+  dismissTvPopupsAndAds(true);
 }
 
 loadDb();
@@ -1797,17 +1802,18 @@ refreshStatus();
 if (typeof MutationObserver !== "undefined" && document.body) {
   let adCheckQueued = false;
   const adObs = new MutationObserver(() => {
-    if (state.config.blockTvAds === false || adCheckQueued) return;
+    if (state.config.blockTvAds === false || document.hidden || adCheckQueued) return;
     adCheckQueued = true;
     setTimeout(() => {
       adCheckQueued = false;
       dismissTvPopupsAndAds();
-    }, 150);
+    }, 500);
   });
   adObs.observe(document.body, { childList: true, subtree: true });
 }
 
 setInterval(() => {
+  if (document.hidden) return;
   if (!legacyMigrated) legacyMigrated = migrateLegacyShapes();
   dismissTvPopupsAndAds();
   const t = detectTicker();
@@ -1967,7 +1973,7 @@ function renderOverlayNow() {
 }
 
 function frame() {
-  renderOverlayNow();
+  if (!document.hidden) renderOverlayNow();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
