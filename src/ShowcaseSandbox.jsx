@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { GlobalSettingsModal, ShapeSettingsModal } from "./ShowcaseModals.jsx";
+import { GlobalSettingsModal, INDICATOR_CATALOG, IndicatorModal, ShapeSettingsModal } from "./ShowcaseModals.jsx";
 import { AppIcon, ToolSvg } from "./AppIcons.jsx";
 
 const DATASETS = {
@@ -187,6 +187,172 @@ function matchesShortcut(e, combo) {
   );
 }
 
+function computeIndicatorSeries(type, candles) {
+  const n = candles.length;
+  if (!n) return { lines: [], bands: [], swings: [], latest: [] };
+
+  if (type === "ema20" || type === "ema50") {
+    const period = type === "ema50" ? 50 : 20;
+    const color = type === "ema50" ? "#f59e0b" : "#2962ff";
+    const k = 2 / (period + 1);
+    const pts = [];
+    let ema = candles[0].c;
+    for (let i = 0; i < n; i++) {
+      ema = i === 0 ? candles[i].c : candles[i].c * k + ema * (1 - k);
+      pts.push(ema);
+    }
+    return {
+      lines: [{ color, width: 1.6, pts }],
+      bands: [],
+      swings: [],
+      latest: [{ color, val: pts[n - 1] }]
+    };
+  }
+
+  if (type === "sma20") {
+    const period = 20;
+    const color = "#26a69a";
+    const pts = [];
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      sum += candles[i].c;
+      if (i >= period) sum -= candles[i - period].c;
+      pts.push(i >= period - 1 ? sum / period : sum / (i + 1));
+    }
+    return {
+      lines: [{ color, width: 1.6, pts }],
+      bands: [],
+      swings: [],
+      latest: [{ color, val: pts[n - 1] }]
+    };
+  }
+
+  if (type === "bb") {
+    const period = 20;
+    const mult = 2;
+    const upper = [];
+    const basis = [];
+    const lower = [];
+    for (let i = 0; i < n; i++) {
+      const start = Math.max(0, i - period + 1);
+      const len = i - start + 1;
+      let mean = 0;
+      for (let j = start; j <= i; j++) mean += candles[j].c;
+      mean /= len;
+      let variance = 0;
+      for (let j = start; j <= i; j++) {
+        const diff = candles[j].c - mean;
+        variance += diff * diff;
+      }
+      const std = Math.sqrt(variance / len);
+      basis.push(mean);
+      upper.push(mean + mult * std);
+      lower.push(mean - mult * std);
+    }
+    return {
+      lines: [
+        { color: "#f59e0b", width: 1.3, pts: basis },
+        { color: "#2962ff", width: 1.3, pts: upper },
+        { color: "#2962ff", width: 1.3, pts: lower }
+      ],
+      bands: [{ upper, lower, fill: "rgba(41, 98, 255, 0.08)" }],
+      swings: [],
+      latest: [
+        { color: "#f59e0b", val: basis[n - 1] },
+        { color: "#2962ff", val: upper[n - 1] },
+        { color: "#2962ff", val: lower[n - 1] }
+      ]
+    };
+  }
+
+  if (type === "donchian") {
+    const period = 20;
+    const upper = [];
+    const lower = [];
+    for (let i = 0; i < n; i++) {
+      const start = Math.max(0, i - period + 1);
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let j = start; j <= i; j++) {
+        if (candles[j].h > hi) hi = candles[j].h;
+        if (candles[j].l < lo) lo = candles[j].l;
+      }
+      upper.push(hi);
+      lower.push(lo);
+    }
+    return {
+      lines: [
+        { color: "#089981", width: 1.3, pts: upper },
+        { color: "#ef5350", width: 1.3, pts: lower }
+      ],
+      bands: [{ upper, lower, fill: "rgba(8, 153, 129, 0.07)" }],
+      swings: [],
+      latest: [
+        { color: "#089981", val: upper[n - 1] },
+        { color: "#ef5350", val: lower[n - 1] }
+      ]
+    };
+  }
+
+  if (type === "vwap") {
+    const color = "#ab47bc";
+    const pts = [];
+    let cumPv = 0;
+    let cumV = 0;
+    for (let i = 0; i < n; i++) {
+      const c = candles[i];
+      const typical = (c.h + c.l + c.c) / 3;
+      const vol = Math.max(1, Math.abs(c.h - c.l) * 10);
+      cumPv += typical * vol;
+      cumV += vol;
+      pts.push(cumPv / cumV);
+    }
+    return {
+      lines: [{ color, width: 1.7, pts }],
+      bands: [],
+      swings: [],
+      latest: [{ color, val: pts[n - 1] }]
+    };
+  }
+
+  if (type === "smc_swings") {
+    const swings = [];
+    let lastHigh = null;
+    let lastLow = null;
+    const lb = 3;
+    for (let i = lb; i < n - lb; i++) {
+      let isHigh = true;
+      let isLow = true;
+      for (let j = i - lb; j <= i + lb; j++) {
+        if (j === i) continue;
+        if (candles[j].h >= candles[i].h) isHigh = false;
+        if (candles[j].l <= candles[i].l) isLow = false;
+      }
+      if (isHigh) {
+        const label = lastHigh === null ? "SH" : candles[i].h >= lastHigh ? "HH" : "LH";
+        lastHigh = candles[i].h;
+        swings.push({ idx: i, price: candles[i].h, label, dir: "high", color: "#089981" });
+      }
+      if (isLow) {
+        const label = lastLow === null ? "SL" : candles[i].l <= lastLow ? "LL" : "HL";
+        lastLow = candles[i].l;
+        swings.push({ idx: i, price: candles[i].l, label, dir: "low", color: "#ef5350" });
+      }
+    }
+    return {
+      lines: [],
+      bands: [],
+      swings,
+      latest: [
+        ...(lastHigh !== null ? [{ color: "#089981", val: lastHigh }] : []),
+        ...(lastLow !== null ? [{ color: "#ef5350", val: lastLow }] : [])
+      ]
+    };
+  }
+
+  return { lines: [], bands: [], swings: [], latest: [] };
+}
+
 export default function ShowcaseSandbox({ t, lang }) {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [tf, setTf] = useState("4h");
@@ -207,6 +373,10 @@ export default function ShowcaseSandbox({ t, lang }) {
   const [limitModalOpen, setLimitModalOpen] = useState(false);
 
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
+  const [indicatorModalOpen, setIndicatorModalOpen] = useState(false);
+  const [indicators, setIndicators] = useState(() => [
+    { id: "ind-ema20-init", type: "ema20", visible: true }
+  ]);
   const [shapeSettingsTarget, setShapeSettingsTarget] = useState(null);
   const [favPickerOpen, setFavPickerOpen] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
@@ -399,6 +569,31 @@ export default function ShowcaseSandbox({ t, lang }) {
     () => (hideAll ? [] : allDrawings.filter((d) => !d.vis || d.vis[tfBucket] !== false)),
     [allDrawings, hideAll, tfBucket]
   );
+
+  const indicatorResults = useMemo(
+    () =>
+      indicators.map((inst) => ({
+        ...inst,
+        meta: INDICATOR_CATALOG.find((c) => c.type === inst.type),
+        data: computeIndicatorSeries(inst.type, ohlc)
+      })),
+    [indicators, ohlc]
+  );
+
+  const handleAddIndicator = useCallback((type) => {
+    setIndicators((prev) => [
+      ...prev,
+      { id: `ind-${type}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, type, visible: true }
+    ]);
+  }, []);
+
+  const handleToggleIndicator = useCallback((id) => {
+    setIndicators((prev) => prev.map((x) => (x.id === id ? { ...x, visible: !x.visible } : x)));
+  }, []);
+
+  const handleRemoveIndicator = useCallback((id) => {
+    setIndicators((prev) => prev.filter((x) => x.id !== id));
+  }, []);
   const primarySelectedId = selectedIds[selectedIds.length - 1] || null;
   const selectedShape = useMemo(
     () => allDrawings.find((d) => d.id === primarySelectedId) || null,
@@ -673,6 +868,59 @@ export default function ShowcaseSandbox({ t, lang }) {
       }
     });
 
+    indicatorResults.forEach((ind) => {
+      if (!ind.visible) return;
+      const { lines, bands, swings } = ind.data;
+      bands.forEach((b) => {
+        if (!b.upper.length) return;
+        ctx.save();
+        ctx.fillStyle = b.fill;
+        ctx.beginPath();
+        b.upper.forEach((val, idx) => {
+          const { sx } = worldToScreen((idx + 0.5) / fullOhlc.length, 0.5, plotW, plotH);
+          const sy = priceToY(val);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        for (let idx = b.lower.length - 1; idx >= 0; idx--) {
+          const { sx } = worldToScreen((idx + 0.5) / fullOhlc.length, 0.5, plotW, plotH);
+          const sy = priceToY(b.lower[idx]);
+          ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+      lines.forEach((ln) => {
+        if (!ln.pts.length) return;
+        ctx.save();
+        ctx.strokeStyle = ln.color;
+        ctx.lineWidth = ln.width || 1.5;
+        ctx.beginPath();
+        ln.pts.forEach((val, idx) => {
+          const { sx } = worldToScreen((idx + 0.5) / fullOhlc.length, 0.5, plotW, plotH);
+          const sy = priceToY(val);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+        ctx.restore();
+      });
+      if (swings.length) {
+        ctx.save();
+        ctx.font = "700 9px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        swings.forEach((sw) => {
+          const { sx } = worldToScreen((sw.idx + 0.5) / fullOhlc.length, 0.5, plotW, plotH);
+          if (sx < -20 || sx > plotW + 20) return;
+          const sy = priceToY(sw.price);
+          ctx.fillStyle = sw.color;
+          ctx.fillText(sw.label, sx, sw.dir === "high" ? sy - 7 : sy + 13);
+        });
+        ctx.restore();
+      }
+    });
+
     function renderShape(d, isDraft) {
       const p1 = worldToScreen(d.x1, d.y1, plotW, plotH);
       const p2 = worldToScreen(d.x2, d.y2, plotW, plotH);
@@ -940,7 +1188,7 @@ export default function ShowcaseSandbox({ t, lang }) {
       ctx.fill();
       ctx.restore();
     }
-  }, [chartTheme, config.fillOpacity, config.rrRatio, config.showPriceLabels, draft, fullOhlc.length, getPlotMetrics, hoverPt, lastCandle.c, magnetMode, ohlc, panY, priceBounds, selectedIds, snapIndicator, visibleDrawings, worldToScreen, zoomX, zoomY]);
+  }, [chartTheme, config.fillOpacity, config.rrRatio, config.showPriceLabels, draft, fullOhlc.length, getPlotMetrics, hoverPt, indicatorResults, lastCandle.c, magnetMode, ohlc, panY, priceBounds, selectedIds, snapIndicator, visibleDrawings, worldToScreen, zoomX, zoomY]);
 
   useEffect(() => {
     drawCanvas();
@@ -1477,7 +1725,18 @@ export default function ShowcaseSandbox({ t, lang }) {
             ))}
           </div>
           <span className="tv-vsep hide-sm" />
-          <span className="tv-top-label hide-sm">Indicators</span>
+          <button
+            type="button"
+            className={`tv-top-btn tv-ind-trigger${indicatorModalOpen ? " active" : ""}`}
+            onClick={() => setIndicatorModalOpen(true)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 17 9 11 13 15 21 7" />
+              <polyline points="16 7 21 7 21 12" />
+            </svg>
+            <span>{lang === "vi" ? "Chỉ báo" : "Indicators"}</span>
+            {indicators.length > 0 && <span className="tv-ind-count-pill">{indicators.length}</span>}
+          </button>
           <span className="tv-top-label hide-sm">Alert</span>
           <button
             type="button"
@@ -1568,6 +1827,43 @@ export default function ShowcaseSandbox({ t, lang }) {
             </span>
           </div>
 
+          {indicatorResults.length > 0 && (
+            <div className={`tvd-ind-legend${chartTheme === "gray" ? " gray" : ""}`}>
+              {indicatorResults.map((ind) => (
+                <div key={ind.id} className={`tvd-ind-legend-row${ind.visible ? "" : " hidden"}`}>
+                  <span className="tvd-ind-legend-title">
+                    {ind.meta ? ind.meta.shortName : ind.type}
+                  </span>
+                  <span className="tvd-ind-legend-vals">
+                    {ind.data.latest.map((v, i) => (
+                      <span key={i} style={{ color: v.color }}>
+                        {Number.isFinite(v.val) ? v.val.toFixed(2) : "∅"}
+                      </span>
+                    ))}
+                  </span>
+                  <span className="tvd-ind-legend-actions">
+                    <button
+                      type="button"
+                      className="tvd-ind-legend-btn"
+                      title={ind.visible ? (lang === "vi" ? "Ẩn" : "Hide") : (lang === "vi" ? "Hiện" : "Show")}
+                      onClick={() => handleToggleIndicator(ind.id)}
+                    >
+                      <AppIcon name={ind.visible ? "eyeOpen" : "eyeOff"} size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tvd-ind-legend-btn"
+                      title={lang === "vi" ? "Xóa" : "Remove"}
+                      onClick={() => handleRemoveIndicator(ind.id)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <canvas
             ref={canvasRef}
             className={`tv-canvas${tool === "cursor" ? " pan" : tool === "eraser" ? " eraser" : " draw"}`}
@@ -1581,6 +1877,19 @@ export default function ShowcaseSandbox({ t, lang }) {
               if (draft || dragOpRef.current) handlePointerUp();
             }}
           />
+
+          <AnimatePresence>
+            {indicatorModalOpen && (
+              <IndicatorModal
+                lang={lang}
+                indicators={indicators}
+                onAddIndicator={handleAddIndicator}
+                onToggleIndicator={handleToggleIndicator}
+                onRemoveIndicator={handleRemoveIndicator}
+                onClose={() => setIndicatorModalOpen(false)}
+              />
+            )}
+          </AnimatePresence>
 
           <div
             className="tvd-floating-cluster"
@@ -1772,11 +2081,22 @@ export default function ShowcaseSandbox({ t, lang }) {
                   </button>
                   <button
                     type="button"
-                    title="Stay in drawing mode"
-                    className={`tvd-stay-btn${config.stayInDrawingMode ? " active" : ""}`}
+                    title={lang === "vi" ? "Giữ chế độ vẽ" : "Stay in drawing mode"}
+                    className={`tvd-btn${config.stayInDrawingMode ? " active" : ""}`}
                     onClick={() => setConfig((p) => ({ ...p, stayInDrawingMode: !p.stayInDrawingMode }))}
                   >
-                    {lang === "vi" ? "Giữ" : "Stay"}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 17v5" />
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    title={lang === "vi" ? "Ẩn/Hiện hình vẽ" : "Hide/Show drawings"}
+                    className={`tvd-btn${hideAll ? " active" : ""}`}
+                    onClick={() => setHideAll((p) => !p)}
+                  >
+                    <AppIcon name={hideAll ? "eyeOff" : "eyeOpen"} size={15} />
                   </button>
                   <span className="tvd-sep" />
                   <button type="button" title="Undo (Ctrl+Z)" className="tvd-btn" onClick={handleUndo} disabled={undoStack.length === 0}>
@@ -1784,9 +2104,6 @@ export default function ShowcaseSandbox({ t, lang }) {
                   </button>
                   <button type="button" title="Redo (Ctrl+Y)" className="tvd-btn" onClick={handleRedo} disabled={redoStack.length === 0}>
                     <AppIcon name="redo" />
-                  </button>
-                  <button type="button" title="Clear drawings" className="tvd-btn danger" onClick={handleClear}>
-                    <AppIcon name="trash" />
                   </button>
                   <span className="tvd-sep" />
                   <button type="button" title="Favorites Bar" className={`tvd-btn${showFavBar ? " star-on" : ""}`} onClick={() => setShowFavBar((p) => !p)}>
@@ -1804,8 +2121,40 @@ export default function ShowcaseSandbox({ t, lang }) {
                   >
                     <AppIcon name="replay" />
                   </button>
+                  <button
+                    type="button"
+                    title={lang === "vi" ? "Chỉ báo (PineTS)" : "Indicators (PineTS)"}
+                    className={`tvd-btn${indicatorModalOpen ? " active" : ""}`}
+                    onClick={() => setIndicatorModalOpen(true)}
+                  >
+                    <span style={{ fontSize: "12px", fontWeight: 700, fontStyle: "italic", letterSpacing: "-0.4px", fontFamily: "Georgia, serif" }}>fx</span>
+                  </button>
                   <button type="button" title="Snapshot" className="tvd-btn" onClick={handleSnapshot}>
                     <AppIcon name="camera" />
+                  </button>
+                  <button
+                    type="button"
+                    title={lang === "vi" ? "Chia sẻ QR & Đồng bộ 2 chiều" : "QR Share & 2-Way Sync"}
+                    className="tvd-btn"
+                    onClick={() => {
+                      setStatusFlash(lang === "vi" ? "QR Sync có trên bản Desktop" : "QR Sync in Desktop App");
+                      setTimeout(() => setStatusFlash(""), 1800);
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                      <rect width="5" height="5" x="3" y="3" rx="1" />
+                      <rect width="5" height="5" x="16" y="3" rx="1" />
+                      <rect width="5" height="5" x="3" y="16" rx="1" />
+                      <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+                      <path d="M21 21v.01" />
+                      <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+                      <path d="M16 12h1" />
+                      <path d="M12 21v-1" />
+                    </svg>
+                  </button>
+                  <span className="tvd-sep" />
+                  <button type="button" title="Clear drawings" className="tvd-btn danger" onClick={handleClear}>
+                    <AppIcon name="trash" />
                   </button>
                   <button
                     type="button"

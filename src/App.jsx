@@ -268,6 +268,16 @@ const CHART_ADS_POOL = [
     ctaVi: "Nâng cấp ngay"
   },
   {
+    kind: "limit",
+    badge: "2 / 2",
+    titleEn: "2 Indicators Limit Reached",
+    titleVi: "Đã đạt giới hạn 2 chỉ báo",
+    descEn: "Free plan allows only 2 indicators per chart. Upgrade to add more.",
+    descVi: "Bản Free chỉ cho phép 2 chỉ báo mỗi chart. Nâng cấp để thêm.",
+    ctaEn: "Upgrade Now",
+    ctaVi: "Nâng cấp ngay"
+  },
+  {
     kind: "banner",
     badge: "AD",
     titleEn: "70% OFF Black Friday Sale",
@@ -315,7 +325,7 @@ export default function App() {
   const [activeNav, setActiveNav] = useState(() => (window.location.hash === "#download" ? "download" : "home"));
   const [openFaq, setOpenFaq] = useState(0);
   const [panelEnabled, setPanelEnabled] = useState(true);
-  const [panelChecks, setPanelChecks] = useState([true, true, true, true]);
+  const [panelChecks, setPanelChecks] = useState([true, true, true, true, true]);
   const [chartPopups, setChartPopups] = useState([]);
   const [disable3dTilt, setDisable3dTilt] = useState(() =>
     typeof window !== "undefined" &&
@@ -567,6 +577,7 @@ export default function App() {
     if (!panelEnabled || !panelChecks[1]) offKinds.push(1);
     if (!panelEnabled || !panelChecks[2]) offKinds.push(2);
     if (!panelEnabled || !panelChecks[3]) offKinds.push(3);
+    if (!panelEnabled || !panelChecks[4]) offKinds.push(4);
 
     if (offKinds.length === 0) {
       setChartPopups([]);
@@ -659,15 +670,60 @@ export default function App() {
           <path d="M21 3v5h-5" />
         </svg>
       )
+    },
+    {
+      title: t.f7Title,
+      desc: t.f7Desc,
+      isNew: true,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+          <line x1="14" y1="4" x2="10" y2="20" />
+        </svg>
+      )
+    },
+    {
+      title: t.f8Title,
+      desc: t.f8Desc,
+      isNew: true,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect width="5" height="5" x="3" y="3" rx="1" />
+          <rect width="5" height="5" x="16" y="3" rx="1" />
+          <rect width="5" height="5" x="3" y="16" rx="1" />
+          <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+          <path d="M21 21v.01" />
+          <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+          <path d="M3 12h.01" />
+          <path d="M12 3h.01" />
+          <path d="M12 16v.01" />
+          <path d="M16 12h1" />
+          <path d="M21 12v.01" />
+          <path d="M12 21v-1" />
+        </svg>
+      )
+    },
+    {
+      title: t.f9Title,
+      desc: t.f9Desc,
+      isNew: true,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <circle cx="12" cy="13" r="3" />
+        </svg>
+      )
     }
   ];
 
-  const expList = [t.w1, t.w2, t.w3, t.w4];
-  const panelLabels = [t.panel1, t.panel2, t.panel3, t.panel4];
+  const expList = [t.w1, t.w2, t.w3, t.w4, t.w5, t.w6];
+  const panelLabels = [t.panel1, t.panel2, t.panel3, t.panel4, t.panel5];
   const faqItems = [
     { q: t.q1, a: t.a1 },
     { q: t.q2, a: t.a2 },
-    { q: t.q3, a: t.a3 }
+    { q: t.q3, a: t.a3 },
+    { q: t.q4, a: t.a4 }
   ];
 
   return (
@@ -877,6 +933,14 @@ export default function App() {
                   </svg>
                   {t.trust3}
                 </span>
+                <span className="trust-sep" aria-hidden="true" />
+                <span className="trust-item">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="3 17 9 11 13 15 21 7" />
+                    <polyline points="16 7 21 7 21 12" />
+                  </svg>
+                  {t.trust4}
+                </span>
               </div>
             </div>
 
@@ -1030,7 +1094,10 @@ export default function App() {
                 >
                   <div className="feature-icon">{item.icon}</div>
                   <div className="feature-body">
-                    <h3>{item.title}</h3>
+                    <div className="feature-title-row">
+                      <h3>{item.title}</h3>
+                      {item.isNew && <span className="feature-new-badge">{t.featNewBadge}</span>}
+                    </div>
                     <p>{item.desc}</p>
                   </div>
                 </motion.div>
@@ -1123,6 +1190,17 @@ export default function App() {
                     </div>
                   </motion.div>
                 </div>
+
+                <motion.div className="glass exp-card" whileHover={{ y: -2 }} transition={{ duration: 0.2 }} style={{ borderRadius: "14px", padding: "14px 16px" }}>
+                  <div className="mock-top">
+                    <span>PineTS Engine &amp; QR Sync</span>
+                    <span className="mock-badge badge-blue">v0.1.4</span>
+                  </div>
+                  <div className="mock-rows">
+                    <div className="mock-row"><strong>Local Indicators</strong><span>SMC · Trend · Volume</span></div>
+                    <div className="mock-row"><strong>2-Way Sync</strong><span>QR · D1/KV</span></div>
+                  </div>
+                </motion.div>
               </div>
             </div>
           </motion.section>

@@ -818,3 +818,262 @@ export function ShapeSettingsModal({
     </div>
   );
 }
+
+export const INDICATOR_CATALOG = [
+  {
+    type: "ema20",
+    name: "Moving Average Exponential (20)",
+    shortName: "EMA 20",
+    category: "trend",
+    color: "#2962ff",
+    descEn: "20-period Exponential Moving Average",
+    descVi: "Đường trung bình lũy thừa chu kỳ 20"
+  },
+  {
+    type: "ema50",
+    name: "Moving Average Exponential (50)",
+    shortName: "EMA 50",
+    category: "trend",
+    color: "#f59e0b",
+    descEn: "50-period Exponential Moving Average",
+    descVi: "Đường trung bình lũy thừa chu kỳ 50"
+  },
+  {
+    type: "sma20",
+    name: "Moving Average Simple (20)",
+    shortName: "SMA 20",
+    category: "trend",
+    color: "#26a69a",
+    descEn: "20-period Simple Moving Average",
+    descVi: "Đường trung bình giản đơn chu kỳ 20"
+  },
+  {
+    type: "bb",
+    name: "Bollinger Bands (20, 2)",
+    shortName: "BB 20 2",
+    category: "volatility",
+    color: "#2962ff",
+    descEn: "Upper, basis, and lower volatility bands",
+    descVi: "Dải biến động trên, giữa và dưới"
+  },
+  {
+    type: "donchian",
+    name: "Donchian Channels (20)",
+    shortName: "DC 20",
+    category: "volatility",
+    color: "#089981",
+    descEn: "20-bar highest high and lowest low channel",
+    descVi: "Kênh đỉnh cao nhất và đáy thấp nhất 20 nến"
+  },
+  {
+    type: "vwap",
+    name: "Session VWAP",
+    shortName: "VWAP",
+    category: "volume",
+    color: "#ab47bc",
+    descEn: "Volume Weighted Average Price",
+    descVi: "Giá trung bình gia quyền theo khối lượng"
+  },
+  {
+    type: "smc_swings",
+    name: "Smart Money Concepts — Swings",
+    shortName: "SMC Swings",
+    category: "community",
+    color: "#7c5cff",
+    descEn: "Community PineTS swing highs & lows",
+    descVi: "Đỉnh đáy cấu trúc thị trường PineTS"
+  }
+];
+
+export function IndicatorModal({
+  lang,
+  indicators,
+  onAddIndicator,
+  onToggleIndicator,
+  onRemoveIndicator,
+  onClose
+}) {
+  const [section, setSection] = useState("all");
+  const [query, setQuery] = useState("");
+  const [favs, setFavs] = useState(() => new Set(["ema20", "bb", "smc_swings"]));
+
+  const toggleFav = (type, e) => {
+    e.stopPropagation();
+    setFavs((prev) => {
+      const next = new Set(prev);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  };
+
+  const builtInCount = INDICATOR_CATALOG.filter((d) => d.category !== "community").length;
+  const communityCount = INDICATOR_CATALOG.filter((d) => d.category === "community").length;
+
+  const navGroups = [
+    {
+      label: lang === "vi" ? "Cá nhân" : "Personal",
+      items: [
+        { id: "fav", label: lang === "vi" ? "Yêu thích" : "Favorites", badge: favs.size || null },
+        { id: "active", label: lang === "vi" ? "Đang bật" : "Active", badge: indicators.length }
+      ]
+    },
+    {
+      label: lang === "vi" ? "Tích hợp" : "Built-in",
+      items: [
+        { id: "all", label: lang === "vi" ? "Kỹ thuật" : "Technicals", badge: builtInCount },
+        { id: "trend", label: lang === "vi" ? "Xu hướng" : "Trend" },
+        { id: "volatility", label: lang === "vi" ? "Biến động" : "Volatility" },
+        { id: "volume", label: lang === "vi" ? "Khối lượng" : "Volume" }
+      ]
+    },
+    {
+      label: lang === "vi" ? "Cộng đồng" : "Community",
+      items: [
+        { id: "community", label: lang === "vi" ? "Kịch bản cộng đồng" : "Community Scripts", badge: communityCount }
+      ]
+    }
+  ];
+
+  const q = query.trim().toLowerCase();
+  const filteredCatalog = INDICATOR_CATALOG.filter((item) => {
+    if (section === "fav" && !favs.has(item.type)) return false;
+    if (section === "all" && item.category === "community") return false;
+    if (["trend", "volatility", "volume", "community"].includes(section) && item.category !== section) return false;
+    if (q) {
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.shortName.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <div className="tvd-modal-backdrop tvd-ind-backdrop" onMouseDown={onClose}>
+      <motion.div
+        className="tvd-modal tvd-ind-dialog"
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="tvd-ind-header">
+          <span className="tvd-ind-title">{lang === "vi" ? "Chỉ báo" : "Indicators"}</span>
+          <button type="button" className="tvd-ind-close" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+
+        <div className="tvd-ind-search-bar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            className="tvd-ind-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={lang === "vi" ? "Tìm chỉ báo..." : "Search indicators..."}
+          />
+        </div>
+
+        <div className="tvd-ind-body">
+          <aside className="tvd-ind-sidebar">
+            {navGroups.map((group) => (
+              <div key={group.label} className="tvd-ind-nav-group">
+                <div className="tvd-ind-nav-label">{group.label}</div>
+                {group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`tvd-ind-nav-item${section === item.id ? " active" : ""}`}
+                    onClick={() => setSection(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {item.badge != null && <span className="tvd-ind-nav-badge">{item.badge}</span>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </aside>
+
+          <div className="tvd-ind-main">
+            {section === "active" ? (
+              indicators.length === 0 ? (
+                <div className="tvd-ind-empty">
+                  {lang === "vi" ? "Chưa có chỉ báo nào đang bật." : "No active indicators on this chart."}
+                </div>
+              ) : (
+                indicators.map((inst) => {
+                  const meta = INDICATOR_CATALOG.find((c) => c.type === inst.type);
+                  return (
+                    <div key={inst.id} className="tvd-ind-row active-row">
+                      <span className="tvd-ind-dot" style={{ background: meta ? meta.color : "#2962ff" }} />
+                      <div className="tvd-ind-row-info">
+                        <span className="tvd-ind-row-name">{meta ? meta.name : inst.type}</span>
+                        <span className="tvd-ind-row-desc">{meta ? meta.shortName : ""}</span>
+                      </div>
+                      <div className="tvd-ind-row-actions">
+                        <button
+                          type="button"
+                          className="tvd-ind-icon-btn"
+                          title={inst.visible ? (lang === "vi" ? "Ẩn" : "Hide") : (lang === "vi" ? "Hiện" : "Show")}
+                          onClick={() => onToggleIndicator(inst.id)}
+                        >
+                          <AppIcon name={inst.visible ? "eyeOpen" : "eyeOff"} size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="tvd-ind-icon-btn danger"
+                          title={lang === "vi" ? "Xóa" : "Remove"}
+                          onClick={() => onRemoveIndicator(inst.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            ) : filteredCatalog.length === 0 ? (
+              <div className="tvd-ind-empty">
+                {lang === "vi" ? "Không tìm thấy chỉ báo phù hợp." : "No matching indicators found."}
+              </div>
+            ) : (
+              filteredCatalog.map((item) => {
+                const count = indicators.filter((x) => x.type === item.type).length;
+                const isFav = favs.has(item.type);
+                return (
+                  <div
+                    key={item.type}
+                    className="tvd-ind-row"
+                    onClick={() => onAddIndicator(item.type)}
+                  >
+                    <button
+                      type="button"
+                      className={`tvd-ind-star${isFav ? " active" : ""}`}
+                      onClick={(e) => toggleFav(item.type, e)}
+                      aria-label="Favorite"
+                    >
+                      ★
+                    </button>
+                    <span className="tvd-ind-dot" style={{ background: item.color }} />
+                    <div className="tvd-ind-row-info">
+                      <span className="tvd-ind-row-name">{item.name}</span>
+                      <span className="tvd-ind-row-desc">{lang === "vi" ? item.descVi : item.descEn}</span>
+                    </div>
+                    {count > 0 && <span className="tvd-ind-added-pill">×{count}</span>}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
