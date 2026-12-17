@@ -12,7 +12,7 @@
 ![Rust](https://img.shields.io/badge/Rust-Stable-CE422B?style=flat-square&logo=rust&logoColor=CE422B)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Overlay-F7DF1E?style=flat-square&logo=javascript&logoColor=F7DF1E)
 ![esbuild](https://img.shields.io/badge/esbuild-Bundler-FFCF00?style=flat-square&logo=esbuild&logoColor=FFCF00)
-![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20KV-F38020?style=flat-square&logo=cloudflareworkers&logoColor=F38020)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1%2FKV-F38020?style=flat-square&logo=cloudflareworkers&logoColor=F38020)
 ![CDP](https://img.shields.io/badge/CDP-Port%209222-2962FF?style=flat-square&logo=googlechrome&logoColor=60A5FA)
 ![Drawings](https://img.shields.io/badge/Drawings-%E2%88%9E%20Local%20JSON-089981?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTAgMy40NDlMOS43NSAyLjF2OS40NTFIMG0xMC45NDktOS42MDJMMjQgMHYxMS40SDEwLjk0OU0wIDEyLjZoOS43NXY5LjQ1MUwwIDIwLjY5OU0xMC45NDkgMTIuNkgyNFYyNGwtMTIuOS0xLjgwMSIvPjwvc3ZnPg==)
@@ -47,7 +47,10 @@ https://github.com/user-attachments/assets/0ef28c39-309e-409c-8c5a-af0e3975793a
   - **Shapes, Harmonic & Elliott Waves**: Geometric shapes, Sector, Path/Brush/Highlighter, XABCD/Cypher/ABCD/Head & Shoulders/Three Drives, and Elliott Wave impulse/correction/combo tools.
   - **Trading, Volume & Measurers**: Long/Short R:R, Position Forecast, Anchored VWAP (with standard deviation bands), Fixed Range & Anchored Volume Profile, Bars Pattern, Ghost Feed, and price/date range measurers.
 - **Precision & Desktop Integration**: Weak and Strong Magnet snapping, `Shift` angle and 1-candle horizontal snapping, real-time inline text editing, background tray mode with OS autostart, and an in-app GitHub Releases updater.
-- **Live Chart Sync**: Tracks TradingView's price scale and time axis smoothly across zoom, pan, resize, and timeframe changes.
+- **Local PineScript & Indicator Engine**: Run unlimited local indicators powered by `PineTS`, including built-in (**Trend**, **Volatility**, **Volume**) and community scripts (**Smart Money Concepts / SMC**, **Price Action**, **Community Trend**).
+- **QR Share & 2-Way Sync**: Share and synchronize drawings across devices using QR codes backed by Cloudflare Workers + D1/KV.
+- **Chart Screenshot Capture**: Export clean chart screenshots with header, watermark, and DOM overlays accurately aligned.
+- **Live Chart Sync**: Tracks TradingView's price scale and time axis smoothly across zoom, pan, resize, and timeframe changes (including HTF OHLC anchoring).
 
 ## Download & Run
 ### Option 1: Prebuilt Binary (Recommended)
