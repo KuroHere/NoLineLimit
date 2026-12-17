@@ -22,7 +22,6 @@ struct UiSnapshot {
     pub upd_info: Option<ReleaseInfo>,
     pub upd_err: Option<String>,
     pub cfg: LauncherConfig,
-    pub logs: Vec<LogEntry>,
 }
 
 pub struct NoLineLimitApp {
@@ -39,6 +38,8 @@ pub struct NoLineLimitApp {
     show_debug_logs: bool,
     log_only_issues: bool,
     log_search: String,
+    cached_logs: Vec<LogEntry>,
+    cached_log_version: u64,
 }
 
 impl NoLineLimitApp {
@@ -71,13 +72,20 @@ impl NoLineLimitApp {
             show_debug_logs: false,
             log_only_issues: false,
             log_search: String::new(),
+            cached_logs: Vec::new(),
+            cached_log_version: u64::MAX,
         }
     }
 }
 
 impl eframe::App for NoLineLimitApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.tray.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+        let allow_close = self
+            .tray
+            .as_ref()
+            .map(|t| t.quit_requested.load(std::sync::atomic::Ordering::SeqCst))
+            .unwrap_or(true);
+        if !allow_close && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             #[cfg(target_os = "windows")]
@@ -96,6 +104,10 @@ impl eframe::App for NoLineLimitApp {
         }
         let mut snap = {
             let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if st.log_version != self.cached_log_version {
+                self.cached_logs = st.logs.clone();
+                self.cached_log_version = st.log_version;
+            }
             UiSnapshot {
                 vi: st.config.language == "vi",
                 cdp_ok: st.cdp_reachable,
@@ -107,7 +119,6 @@ impl eframe::App for NoLineLimitApp {
                 upd_info: st.update_info.clone(),
                 upd_err: st.update_error.clone(),
                 cfg: st.config.clone(),
-                logs: st.logs.clone(),
             }
         };
 
@@ -123,31 +134,44 @@ impl eframe::App for NoLineLimitApp {
         let mut cfg = snap.cfg.clone();
         self.render_footer(ctx, snap.vi);
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(theme::BG_BASE).inner_margin(18.0))
+        egui::TopBottomPanel::top("header")
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::none()
+                    .fill(theme::BG_BASE)
+                    .stroke(egui::Stroke::new(1.0_f32, theme::BORDER_SUBTLE))
+                    .inner_margin(egui::Margin { left: 18.0, right: 18.0, top: 14.0, bottom: 14.0 }),
+            )
             .show(ctx, |ui| {
                 self.render_header(ui, &snap, &mut cfg, &mut cfg_changed);
-                ui.add_space(14.0);
+            });
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(theme::BG_BASE)
+                    .inner_margin(egui::Margin { left: 18.0, right: 18.0, top: 14.0, bottom: 14.0 }),
+            )
+            .show(ctx, |ui| {
                 self.render_update_banner(ui, &snap);
-                Self::render_notice_card(ui, snap.vi);
-                ui.add_space(12.0);
                 self.render_launch_button(ui, snap.vi, snap.cdp_ok, snap.is_launching, cfg.cdp_port);
                 ui.add_space(12.0);
+                Self::render_notice_card(ui, snap.vi);
+                ui.add_space(16.0);
                 self.render_settings_card(ctx, ui, snap.vi, &mut cfg, &mut cfg_changed);
-                ui.add_space(10.0);
-                self.render_activity_card(ctx, ui, snap.vi, &snap.logs);
+                ui.add_space(12.0);
+                self.render_activity_card(ctx, ui, snap.vi);
             });
 
         self.render_changelog_window(ctx, &snap);
 
         if cfg_changed {
-            save_launcher_config(&cfg);
             if let Some(tray) = &self.tray {
                 let (show_label, quit_label) = tray_labels(cfg.language == "vi");
                 tray.show_item.set_text(show_label);
                 tray.quit_item.set_text(quit_label);
             }
-            if let Ok(mut st) = self.shared.lock() {
+            let merged_cfg = if let Ok(mut st) = self.shared.lock() {
                 let old_port = st.config.cdp_port;
                 if old_port != cfg.cdp_port {
                     st.log(LogLevel::Info, "CFG", format!("CDP port changed: {} -> {}", old_port, cfg.cdp_port));
@@ -167,8 +191,18 @@ impl eframe::App for NoLineLimitApp {
                 if st.config.custom_tv_path != cfg.custom_tv_path {
                     st.log(LogLevel::Info, "CFG", format!("TradingView path updated: {}", if cfg.custom_tv_path.is_empty() { "auto" } else { &cfg.custom_tv_path }));
                 }
-                st.config = cfg;
-            }
+                st.config.cdp_port = cfg.cdp_port;
+                st.config.auto_inject = cfg.auto_inject;
+                st.config.auto_launch_tv = cfg.auto_launch_tv;
+                st.config.auto_launch_tv_on_os_boot = cfg.auto_launch_tv_on_os_boot;
+                st.config.auto_start_os = cfg.auto_start_os;
+                st.config.language = cfg.language;
+                st.config.custom_tv_path = cfg.custom_tv_path;
+                st.config.clone()
+            } else {
+                cfg
+            };
+            save_launcher_config(&merged_cfg);
         }
     }
 }

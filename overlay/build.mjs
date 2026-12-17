@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-let appVersion = "0.1.3";
+let appVersion = "1.0.4";
 try {
   const cargoToml = fs.readFileSync(path.join(rootDir, "..", "Cargo.toml"), "utf8");
   const m = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
@@ -18,6 +18,14 @@ const FILES = [
   "src/i18n/en.js",
   "src/i18n/vi.js",
   "src/core/anchor.js",
+  "src/core/indicators.js",
+  "src/indicators/builtin_trend.js",
+  "src/indicators/builtin_volatility.js",
+  "src/indicators/builtin_volume.js",
+  "src/indicators/community_smc.js",
+  "src/indicators/community_trend.js",
+  "src/indicators/community_price_action.js",
+  "src/core/pine_engine.js",
   "src/core/qr.js",
   "src/core/sync.js",
   "src/ui/styles.js",
@@ -31,8 +39,10 @@ const FILES = [
   "src/ui/shapes/fib.js",
   "src/ui/shapes/trading.js",
   "src/ui/modal.js",
+  "src/ui/components.js",
   "src/ui/sync_modal.js",
   "src/ui/tree_alert_modal.js",
+  "src/ui/indicator_modal.js",
   "src/draw/hit.js",
   "src/draw/render_helpers.js",
   "src/draw/render.js",
@@ -66,6 +76,7 @@ const result = transformSync(wrapped, {
   loader: "js",
   target: "es2020",
   charset: "utf8",
+  minify: true,
 });
 
 const outDir = path.join(rootDir, "dist");

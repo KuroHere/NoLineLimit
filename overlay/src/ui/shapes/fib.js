@@ -1,60 +1,65 @@
   function renderLevelGrid(ctx, s, opts) {
     const { levelsKey, colorsKey, poolKey, defaultPool, defaultActive, oneColorFlag, margin } = opts;
     const pool = (s[poolKey] ? s[poolKey].slice() : defaultPool.slice());
-    const active = s[levelsKey] || defaultActive || pool;
+    const active = (s[levelsKey] || defaultActive || pool).slice();
     for (const lv of active) {
       if (!pool.includes(lv)) pool.push(lv);
     }
+    const slots = pool.map((lvl) => ({ val: lvl, checked: active.includes(lvl) }));
     s[poolKey] = pool;
+    const syncLevels = () => {
+      s[poolKey] = slots.map((sl) => sl.val);
+      const activeSet = new Set();
+      for (const sl of slots) {
+        if (sl.checked && Number.isFinite(sl.val)) activeSet.add(sl.val);
+      }
+      s[levelsKey] = Array.from(activeSet).sort((x, y) => x - y);
+    };
     const grid = document.createElement("div");
     grid.style.cssText = `display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;margin:${margin};width:100%;`;
-    pool.forEach((lvl, idx) => {
-      let curLvl = lvl;
+    slots.forEach((slot) => {
       const cell = document.createElement("div");
-      const isChecked = active.includes(curLvl);
-      cell.style.cssText = `display:flex;align-items:center;gap:8px;font-size:12px;width:100%;min-width:0;opacity:${isChecked ? "1" : "0.45"};transition:opacity 0.12s;`;
+      cell.style.cssText = `display:flex;align-items:center;gap:8px;font-size:12px;width:100%;min-width:0;opacity:${slot.checked ? "1" : "0.45"};transition:opacity 0.12s;`;
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.className = "tvd-checkbox";
-      cb.checked = isChecked;
+      cb.checked = slot.checked;
       cb.onchange = () => {
-        cell.style.opacity = cb.checked ? "1" : "0.45";
-        const cur = new Set(s[levelsKey] || active);
-        if (cb.checked) cur.add(curLvl);
-        else cur.delete(curLvl);
-        s[levelsKey] = Array.from(cur).sort((x, y) => x - y);
+        slot.checked = cb.checked;
+        cell.style.opacity = slot.checked ? "1" : "0.45";
+        syncLevels();
       };
       const box = document.createElement("input");
       box.type = "number";
       box.step = "any";
       box.className = "tvd-input";
       box.style.cssText = "flex:1;min-width:0;width:0;padding:0 8px;";
-      box.value = String(curLvl);
-      box.onchange = () => {
-        const nv = parseFloat(box.value);
-        if (!Number.isFinite(nv) || nv === curLvl) {
-          box.value = String(curLvl);
+      box.value = String(slot.val);
+      const applyBoxValue = (restoreInvalid) => {
+        const raw = box.value.trim();
+        const nv = raw === "" ? NaN : parseFloat(raw);
+        if (!Number.isFinite(nv)) {
+          if (restoreInvalid) box.value = String(slot.val);
           return;
         }
-        pool[idx] = nv;
-        s[poolKey] = pool.slice();
-        const cur = new Set(s[levelsKey] || active);
-        const wasOn = cur.has(curLvl);
-        cur.delete(curLvl);
-        if (wasOn) cur.add(nv);
-        s[levelsKey] = Array.from(cur).sort((x, y) => x - y);
-        if (s[colorsKey] && s[colorsKey][String(curLvl)]) {
-          s[colorsKey][String(nv)] = s[colorsKey][String(curLvl)];
-          delete s[colorsKey][String(curLvl)];
+        if (nv === slot.val) return;
+        const prev = slot.val;
+        slot.val = nv;
+        if (s[colorsKey] && s[colorsKey][String(prev)]) {
+          if (!s[colorsKey][String(nv)]) s[colorsKey][String(nv)] = s[colorsKey][String(prev)];
+          const stillUsed = slots.some((sl) => sl.val === prev);
+          if (!stillUsed) delete s[colorsKey][String(prev)];
         }
-        curLvl = nv;
+        syncLevels();
       };
-      const lCol = (s[colorsKey] && s[colorsKey][String(curLvl)]) || s.color || state.config.color;
+      box.oninput = () => applyBoxValue(false);
+      box.onchange = () => applyBoxValue(true);
+      const lCol = (s[colorsKey] && s[colorsKey][String(slot.val)]) || s.color || state.config.color;
       cell.appendChild(cb);
       cell.appendChild(box);
       ctx.addColorInput(cell, lCol, undefined, (c) => {
         if (!s[colorsKey]) s[colorsKey] = {};
-        s[colorsKey][String(curLvl)] = c;
+        s[colorsKey][String(slot.val)] = c;
         s[oneColorFlag] = false;
       });
       grid.appendChild(cell);

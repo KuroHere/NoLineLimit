@@ -53,10 +53,16 @@ pub fn generate_install_id() -> String {
 }
 
 pub fn app_data_dir() -> PathBuf {
-    let base = dirs::data_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    let dir = base.join("NoLineLimit");
-    let _ = std::fs::create_dir_all(&dir);
-    dir
+    static APP_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    APP_DATA_DIR
+        .get_or_init(|| {
+            let base = dirs::data_dir()
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+            let dir = base.join("NoLineLimit");
+            let _ = std::fs::create_dir_all(&dir);
+            dir
+        })
+        .clone()
 }
 
 pub fn storage_path() -> PathBuf {
@@ -94,8 +100,16 @@ pub fn load_launcher_config() -> LauncherConfig {
     cfg
 }
 
+static CONFIG_SAVE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn save_launcher_config(cfg: &LauncherConfig) {
+    let _guard = CONFIG_SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Ok(txt) = serde_json::to_string_pretty(cfg) {
-        let _ = std::fs::write(config_path(), txt);
+        let path = config_path();
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, &txt).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::write(&path, &txt);
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 }

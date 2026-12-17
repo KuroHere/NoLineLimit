@@ -1,10 +1,13 @@
 use crate::i18n::tray_labels;
 use eframe::egui;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 pub struct TrayState {
     _tray: tray_icon::TrayIcon,
     pub show_item: tray_icon::menu::MenuItem,
     pub quit_item: tray_icon::menu::MenuItem,
+    pub quit_requested: Arc<AtomicBool>,
 }
 
 fn restore_main_window(ctx: &egui::Context) {
@@ -20,7 +23,8 @@ pub fn build_tray_icon(ctx: &egui::Context, vi: bool) -> Option<TrayState> {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
     use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    let png_icon = eframe::icon_data::from_png_bytes(&include_bytes!("../../assets/app.ico")[22..]).ok()?;
+    let png_bytes = include_bytes!("../../assets/app.ico").get(22..)?;
+    let png_icon = eframe::icon_data::from_png_bytes(png_bytes).ok()?;
     let icon = Icon::from_rgba(png_icon.rgba, png_icon.width, png_icon.height).ok()?;
     let menu = Menu::new();
     let (show_label, quit_label) = tray_labels(vi);
@@ -31,12 +35,17 @@ pub fn build_tray_icon(ctx: &egui::Context, vi: bool) -> Option<TrayState> {
     let _ = menu.append(&show_item);
     let _ = menu.append(&quit_item);
 
+    let quit_requested = Arc::new(AtomicBool::new(false));
+    let quit_flag = Arc::clone(&quit_requested);
     let ctx_menu = ctx.clone();
     MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
         if ev.id == show_id {
             restore_main_window(&ctx_menu);
         } else if ev.id == quit_id {
-            std::process::exit(0);
+            quit_flag.store(true, Ordering::SeqCst);
+            ctx_menu.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx_menu.send_viewport_cmd(egui::ViewportCommand::Close);
+            ctx_menu.request_repaint();
         }
     }));
 
@@ -67,5 +76,6 @@ pub fn build_tray_icon(ctx: &egui::Context, vi: bool) -> Option<TrayState> {
         _tray: tray,
         show_item,
         quit_item,
+        quit_requested,
     })
 }

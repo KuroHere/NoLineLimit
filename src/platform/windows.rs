@@ -86,22 +86,48 @@ pub fn hide_main_window() {
 pub fn set_dark_titlebar() -> bool {
     #[link(name = "user32")]
     extern "system" {
-        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> isize;
+        fn EnumWindows(lpEnumFunc: extern "system" fn(isize, isize) -> i32, lParam: isize) -> i32;
+        fn GetWindowThreadProcessId(hWnd: isize, lpdwProcessId: *mut u32) -> u32;
+        fn GetWindowTextW(hWnd: isize, lpString: *mut u16, nMaxCount: i32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
     }
     #[link(name = "dwmapi")]
     extern "system" {
         fn DwmSetWindowAttribute(hwnd: isize, dw_attribute: u32, pv_attribute: *const i32, cb_attribute: u32) -> i32;
     }
-    let title: Vec<u16> = "NoLineLimit\0".encode_utf16().collect();
-    unsafe {
-        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
-        if hwnd == 0 {
-            return false;
-        }
-        let dark: i32 = 1;
-        let _ = DwmSetWindowAttribute(hwnd, 20, &dark, std::mem::size_of::<i32>() as u32);
-        true
+    struct Ctx {
+        pid: u32,
+        applied: bool,
     }
+    extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
+        let ctx = unsafe { &mut *(lparam as *mut Ctx) };
+        let mut pid: u32 = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == ctx.pid {
+                let mut buf = [0u16; 64];
+                let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+                if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == "NoLineLimit" {
+                    let dark: i32 = 1;
+                    let _ = DwmSetWindowAttribute(hwnd, 20, &dark, std::mem::size_of::<i32>() as u32);
+                    ctx.applied = true;
+                    return 0;
+                }
+            }
+        }
+        1
+    }
+    let mut ctx = Ctx {
+        pid: unsafe { GetCurrentProcessId() },
+        applied: false,
+    };
+    unsafe {
+        EnumWindows(enum_cb, (&mut ctx as *mut Ctx) as isize);
+    }
+    ctx.applied
 }
 
 pub fn focus_existing_window() {
@@ -494,8 +520,10 @@ pub fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) 
     });
     if let Some(aumid) = aumid_opt {
         if let Some((pkg_family, app_id)) = aumid.split_once('!') {
+            let safe_pkg = pkg_family.replace('\'', "''");
+            let safe_app = app_id.replace('\'', "''");
             let invoke_cmd = format!(
-                "Invoke-CommandInDesktopPackage -PackageFamilyName '{pkg_family}' -AppId '{app_id}' -Command 'TradingView.exe' -Args '{flag}'"
+                "Invoke-CommandInDesktopPackage -PackageFamilyName '{safe_pkg}' -AppId '{safe_app}' -Command 'TradingView.exe' -Args '{flag}'"
             );
             if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &invoke_cmd]).output() {
                 if out.status.success() {

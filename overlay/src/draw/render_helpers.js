@@ -1,4 +1,4 @@
-﻿  const ANNOTATION_TEXT_FONT = UI_FONT_STACK;
+  const ANNOTATION_TEXT_FONT = UI_FONT_STACK;
 
   function formatAnnotationPrice(price) {
     if (price == null || !Number.isFinite(price)) return "0.00";
@@ -70,7 +70,7 @@
     ctx.fillStyle = info.textColor;
     ctx.globalAlpha = info.isPlaceholder ? 0.78 : 1;
     ctx.textBaseline = "top";
-    ctx.textAlign = align;
+    ctx.textAlign = /** @type {CanvasTextAlign} */ (align);
     const tx = align === "center" ? x + w / 2 : align === "right" ? x + w : x;
     for (let i = 0; i < info.lines.length; i++) {
       ctx.fillText(info.lines[i], tx, y + i * info.lh);

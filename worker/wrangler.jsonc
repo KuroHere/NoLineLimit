@@ -2,11 +2,24 @@
 	"name": "nolinelimit-downloads",
 	"main": "src/index.js",
 	"compatibility_date": "2026-01-01",
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "nolinelimit-db",
+			"database_id": "a2279cd4-bf0d-492c-aca1-e136903e898c"
+		}
+	],
 	"kv_namespaces": [
 		{
 			"binding": "DOWNLOADS_KV",
 			"id": "81c76eb7b7b140cf8891a28bede64040",
 			"remote": true
 		}
-	]
+	],
+	"observability": {
+		"enabled": true
+	},
+	"triggers": {
+		"crons": ["0 */6 * * *"]
+	}
 }

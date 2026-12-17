@@ -57,6 +57,91 @@ async fn write_drawings_atomic(payload: &str) -> Result<usize, String> {
     Ok(payload.len())
 }
 
+fn find_pine_runner() -> Option<std::path::PathBuf> {
+    let cwd = std::path::PathBuf::from("overlay").join("pine_runner.cjs");
+    if cwd.exists() {
+        return Some(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let p = d.join("overlay").join("pine_runner.cjs");
+                if p.exists() {
+                    return Some(p);
+                }
+                dir = d.parent();
+            }
+        }
+    }
+    None
+}
+
+fn run_pine_local(payload: &str) -> String {
+    let Some(script_path) = find_pine_runner() else {
+        return json!({ "ok": false, "error": "pine_runner.cjs not found" }).to_string();
+    };
+    let mut cmd = crate::platform::hidden_cmd("node");
+    cmd.arg(&script_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let Ok(mut child) = cmd.spawn() else {
+        return json!({ "ok": false, "error": "Failed to spawn node" }).to_string();
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        let _ = stdin.write_all(payload.as_bytes());
+    }
+    let stdout_handle = child.stdout.take().map(|mut r| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut r, &mut buf);
+            buf
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut r| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut r, &mut buf);
+            buf
+        })
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return json!({ "ok": false, "error": "PineTS execution timed out (15s)" }).to_string();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                return json!({ "ok": false, "error": format!("PineTS wait error: {e}") }).to_string();
+            }
+        }
+    }
+    let stdout_str = stdout_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let s = stdout_str.trim();
+    if s.is_empty() {
+        let err = stderr_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+        let err = err.trim();
+        json!({ "ok": false, "error": if err.is_empty() { "Empty PineTS output" } else { err } }).to_string()
+    } else if serde_json::from_str::<Value>(s).is_ok() {
+        s.to_string()
+    } else {
+        json!({ "ok": false, "error": "Invalid JSON output from PineTS" }).to_string()
+    }
+}
+
 async fn attach_and_inject(
     target: CdpTarget,
     shared: Arc<StdMutex<SharedState>>,
@@ -81,12 +166,15 @@ async fn attach_and_inject(
         }
     };
 
-    let (mut write, mut read) = ws_stream.split();
+    let (write, mut read) = ws_stream.split();
     let mut next_id: u64 = 1;
 
-    let saved_json = tokio::fs::read_to_string(storage_path())
-        .await
-        .unwrap_or_else(|_| "{}".to_string());
+    let saved_json = {
+        let _guard = DISK_WRITE_LOCK.get_or_init(|| Mutex::new(())).lock().await;
+        tokio::fs::read_to_string(storage_path())
+            .await
+            .unwrap_or_else(|_| "{}".to_string())
+    };
     let seed_json = {
         let trimmed = saved_json.trim();
         if trimmed.is_empty() {
@@ -115,21 +203,27 @@ async fn attach_and_inject(
         OVERLAY_JS
     );
 
+    let add_script_req_id = next_id + 5;
     let init_cmds = [
         json!({ "id": next_id, "method": "Page.enable" }),
         json!({ "id": next_id + 1, "method": "Runtime.enable" }),
         json!({ "id": next_id + 2, "method": "Runtime.addBinding", "params": { "name": "tvDrawBridge" } }),
         json!({ "id": next_id + 3, "method": "Runtime.addBinding", "params": { "name": "tvDrawLog" } }),
+        json!({ "id": next_id + 4, "method": "Runtime.addBinding", "params": { "name": "tvDrawRunPine" } }),
         json!({
-            "id": next_id + 4,
+            "id": add_script_req_id,
             "method": "Page.addScriptToEvaluateOnNewDocument",
             "params": { "source": bootstrap }
         }),
     ];
-    next_id += 5;
+    next_id += 6;
+    let mut pending_doc_script_req_id: Option<u64> = Some(add_script_req_id);
+    let mut doc_script_id: Option<String> = None;
+
+    let write = Arc::new(Mutex::new(write));
 
     for cmd in init_cmds {
-        if let Err(e) = write.send(Message::Text(cmd.to_string())).await {
+        if let Err(e) = write.lock().await.send(Message::Text(cmd.to_string())).await {
             if let Ok(mut st) = shared.lock() {
                 st.log(LogLevel::Error, "CDP", format!("Init command failed ({}): {e}", target.title));
             }
@@ -146,7 +240,7 @@ async fn attach_and_inject(
             "includeCommandLineAPI": false
         }
     });
-    if let Err(e) = write.send(Message::Text(eval_cmd.to_string())).await {
+    if let Err(e) = write.lock().await.send(Message::Text(eval_cmd.to_string())).await {
         if let Ok(mut st) = shared.lock() {
             st.log(LogLevel::Error, "CDP", format!("Runtime.evaluate failed ({}): {e}", target.title));
         }
@@ -173,6 +267,14 @@ async fn attach_and_inject(
         let Ok(val) = serde_json::from_str::<Value>(&txt) else {
             continue;
         };
+        if let Some(req_id) = pending_doc_script_req_id {
+            if val.get("id").and_then(|v| v.as_u64()) == Some(req_id) {
+                if let Some(id_str) = val.pointer("/result/identifier").and_then(|v| v.as_str()) {
+                    doc_script_id = Some(id_str.to_string());
+                }
+                pending_doc_script_req_id = None;
+            }
+        }
         if val.get("method").and_then(|m| m.as_str()) == Some("Runtime.bindingCalled") {
             let params = &val["params"];
             let bname = params.get("name").and_then(|n| n.as_str());
@@ -182,6 +284,32 @@ async fn attach_and_inject(
                         Ok(bytes) => {
                             if let Ok(mut st) = shared.lock() {
                                 st.log(LogLevel::Debug, "DISK", format!("Saved drawings.json ({bytes} bytes)"));
+                            }
+                            if serde_json::from_str::<Value>(payload).is_ok() {
+                                if let Some(old_id) = doc_script_id.take() {
+                                    next_id += 1;
+                                    let rm_cmd = json!({
+                                        "id": next_id,
+                                        "method": "Page.removeScriptToEvaluateOnNewDocument",
+                                        "params": { "identifier": old_id }
+                                    });
+                                    let _ = write.lock().await.send(Message::Text(rm_cmd.to_string())).await;
+                                }
+                                let updated_bootstrap = format!(
+                                    "window.__TV_DRAW_DISK_SEED__ = {};\nwindow.__TV_DRAW_CSS__ = {};\n{}",
+                                    payload,
+                                    css_json,
+                                    OVERLAY_JS
+                                );
+                                next_id += 1;
+                                let new_req_id = next_id;
+                                pending_doc_script_req_id = Some(new_req_id);
+                                let add_cmd = json!({
+                                    "id": new_req_id,
+                                    "method": "Page.addScriptToEvaluateOnNewDocument",
+                                    "params": { "source": updated_bootstrap }
+                                });
+                                let _ = write.lock().await.send(Message::Text(add_cmd.to_string())).await;
                             }
                         }
                         Err(e) => {
@@ -197,6 +325,28 @@ async fn attach_and_inject(
                         st.push_overlay_log(payload);
                     }
                 }
+            } else if bname == Some("tvDrawRunPine") {
+                if let Some(payload) = params.get("payload").and_then(|p| p.as_str()) {
+                    let payload_owned = payload.to_string();
+                    let w = Arc::clone(&write);
+                    next_id += 1;
+                    let eval_id = next_id;
+                    tokio::spawn(async move {
+                        let out_json = tokio::task::spawn_blocking(move || run_pine_local(&payload_owned))
+                            .await
+                            .unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
+                        let expr = format!(
+                            "window.__TV_DRAW_PINE_RESOLVE__ && window.__TV_DRAW_PINE_RESOLVE__({});",
+                            out_json
+                        );
+                        let resp_cmd = json!({
+                            "id": eval_id,
+                            "method": "Runtime.evaluate",
+                            "params": { "expression": expr, "includeCommandLineAPI": false }
+                        });
+                        let _ = w.lock().await.send(Message::Text(resp_cmd.to_string())).await;
+                    });
+                }
             }
         }
     }
@@ -205,6 +355,25 @@ async fn attach_and_inject(
     if let Ok(mut st) = shared.lock() {
         st.connected_count = st.connected_count.saturating_sub(1);
         st.log(LogLevel::Warn, "CDP", format!("Detached: {}", target.title));
+    }
+}
+
+async fn spawn_matching_targets(
+    targets: Vec<CdpTarget>,
+    shared: &Arc<StdMutex<SharedState>>,
+    active_ids: &Arc<Mutex<HashSet<String>>>,
+) {
+    for t in targets {
+        let mut guard = active_ids.lock().await;
+        if is_tradingview_target(&t) && !guard.contains(&t.id) {
+            guard.insert(t.id.clone());
+            drop(guard);
+            let sh = Arc::clone(shared);
+            let ids = Arc::clone(active_ids);
+            tokio::spawn(async move {
+                attach_and_inject(t, sh, ids).await;
+            });
+        }
     }
 }
 
@@ -228,16 +397,20 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
             let mut last_connected_at: Option<std::time::Instant> = None;
 
             let mut idle_ticks: u32 = 0;
+            let mut was_connected = false;
 
             loop {
                 let (port, auto_inject, auto_launch_tv, is_launching) = {
-                    let st = shared.lock().unwrap();
+                    let st = shared.lock().unwrap_or_else(|e| e.into_inner());
                     (st.config.cdp_port, st.config.auto_inject, st.config.auto_launch_tv, st.launching)
                 };
                 let endpoint = format!("http://127.0.0.1:{port}/json");
                 let mut connected_now = false;
-                let tv_running = is_tradingview_process_running();
-                let should_probe = tv_running || idle_ticks.is_multiple_of(2);
+                let mut tv_running = was_connected;
+                let should_probe = was_connected || {
+                    tv_running = is_tradingview_process_running();
+                    tv_running || idle_ticks.is_multiple_of(2)
+                };
                 idle_ticks = idle_ticks.wrapping_add(1);
 
                 if should_probe {
@@ -254,43 +427,31 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                         }
                         if auto_inject {
                             if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
-                                for t in targets {
-                                    let mut guard = active_ids.lock().await;
-                                    if is_tradingview_target(&t) && !guard.contains(&t.id) {
-                                        let id = t.id.clone();
-                                        guard.insert(id.clone());
-                                        drop(guard);
-                                        let sh = Arc::clone(&shared);
-                                        let ids = Arc::clone(&active_ids);
-                                        tokio::spawn(async move {
-                                            attach_and_inject(t, sh, ids).await;
-                                        });
-                                    }
-                                }
+                                spawn_matching_targets(targets, &shared, &active_ids).await;
                             }
                         }
                     }
                 }
-                if auto_inject {
+                if auto_inject && (was_connected || idle_ticks.is_multiple_of(2)) {
                     let web_endpoint = format!("http://127.0.0.1:{}/json", web_cdp_port(port));
                     if let Ok(resp) = client.get(&web_endpoint).send().await {
-                        if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
-                            for t in targets {
-                                let mut guard = active_ids.lock().await;
-                                if is_tradingview_target(&t) && !guard.contains(&t.id) {
-                                    guard.insert(t.id.clone());
-                                    drop(guard);
-                                    let sh = Arc::clone(&shared);
-                                    let ids = Arc::clone(&active_ids);
-                                    tokio::spawn(async move {
-                                        attach_and_inject(t, sh, ids).await;
-                                    });
-                                }
+                        connected_now = true;
+                        last_connected_at = Some(std::time::Instant::now());
+                        if let Ok(mut st) = shared.lock() {
+                            if !st.cdp_reachable {
+                                st.cdp_reachable = true;
+                                st.log(LogLevel::Success, "CDP", format!("Web CDP port {} connected", web_cdp_port(port)));
                             }
+                        }
+                        if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                            spawn_matching_targets(targets, &shared, &active_ids).await;
                         }
                     }
                 }
                 if !connected_now {
+                    if was_connected {
+                        tv_running = is_tradingview_process_running();
+                    }
                     if let Ok(mut st) = shared.lock() {
                         if st.cdp_reachable {
                             st.cdp_reachable = false;
@@ -316,6 +477,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                     }
                 }
 
+                was_connected = connected_now;
                 tokio::time::sleep(Duration::from_secs(if connected_now { 3 } else if tv_running { 4 } else { 8 })).await;
             }
         });

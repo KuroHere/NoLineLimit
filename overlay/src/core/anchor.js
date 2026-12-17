@@ -168,7 +168,7 @@
   }
 
   function resolveChildBarIndex(tv, pt, info) {
-    const cacheKey = `${info.sec}|${pt.time}|${pt.price}|${pt.tf}|${pt.anchor || ""}|${info.firstIdx}|${info.lastIdx}`;
+    const cacheKey = `${info.sec}|${pt.time}|${pt.price}|${pt.tf}|${pt.anchor || ""}|${info.idx}|${info.firstIdx}|${info.lastIdx}|${info.firstT ?? ""}|${info.lastT ?? ""}`;
     const cached = childBarCache.get(pt);
     if (cached && cached.key === cacheKey) return cached.idx;
 
@@ -238,7 +238,9 @@
       }
     }
 
-    childBarCache.set(pt, { key: cacheKey, idx: bestIdx });
+    if (endIdx >= startIdx) {
+      childBarCache.set(pt, { key: cacheKey, idx: bestIdx });
+    }
     return bestIdx;
   }
 
@@ -509,6 +511,19 @@
     return { imported, skipped };
   }
 
+  const indOverlay = document.createElement("canvas");
+  indOverlay.id = "tv-draw-ind-overlay";
+  Object.assign(indOverlay.style, {
+    position: "fixed",
+    zIndex: "4",
+    pointerEvents: "none",
+    background: "transparent",
+    left: "0px",
+    top: "0px",
+  });
+  document.body.appendChild(indOverlay);
+  const indCtx = indOverlay.getContext("2d");
+
   const overlay = document.createElement("canvas");
   overlay.id = "tv-draw-overlay";
   Object.assign(overlay.style, {
@@ -538,6 +553,7 @@
   let chartRect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   let axisRect = { left: 0, top: 0, width: 0, height: 0 };
   let lastOverlayBox = "";
+  let lastIndBox = "";
   let lastAxisBox = "";
   let lastPaneScanAt = 0;
 
@@ -567,7 +583,7 @@
     let bestRect = null;
     const rects = [];
     for (const c of canvases) {
-      if (c === overlay || c === axisOverlay) continue;
+      if (c === overlay || c === axisOverlay || c === indOverlay) continue;
       const r = c.getBoundingClientRect();
       rects.push([c, r]);
       if (!bestRect && w && h && Math.abs(r.width - w) < 2 && Math.abs(r.height - h) < 2) {
@@ -612,7 +628,33 @@
     return key;
   }
 
-  function syncOverlayBounds() {
+  let boundsDirty = true;
+  let observedChartPane = null;
+  let observedAxisPane = null;
+  const boundsObserver = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver(() => { boundsDirty = true; })
+    : null;
+  window.addEventListener("resize", () => { boundsDirty = true; }, { passive: true });
+
+  function observePaneBounds() {
+    if (!boundsObserver) return;
+    if (chartPane !== observedChartPane) {
+      if (observedChartPane) try { boundsObserver.unobserve(observedChartPane); } catch {}
+      observedChartPane = chartPane;
+      if (observedChartPane) try { boundsObserver.observe(observedChartPane); } catch {}
+    }
+    if (axisPane !== observedAxisPane) {
+      if (observedAxisPane) try { boundsObserver.unobserve(observedAxisPane); } catch {}
+      observedAxisPane = axisPane;
+      if (observedAxisPane) try { boundsObserver.observe(observedAxisPane); } catch {}
+    }
+  }
+
+  function syncOverlayBounds(force) {
+    if (!force && !boundsDirty && chartPane && chartPane.isConnected && (axisPane || performance.now() - lastPaneScanAt <= 1000)) {
+      return;
+    }
+    boundsDirty = false;
     let r = null;
     let ax = null;
     if (chartPane && chartPane.isConnected) {
@@ -634,9 +676,11 @@
       r = scanned.paneRect;
       ax = scanned.axRect;
     }
+    observePaneBounds();
     if (!r) return;
     chartRect = r;
     const dpr = window.devicePixelRatio || 1;
+    lastIndBox = applyCanvasBox(indOverlay, indCtx, r, lastIndBox, dpr);
     lastOverlayBox = applyCanvasBox(overlay, ctx, r, lastOverlayBox, dpr);
     if (ax) {
       axisRect = ax;

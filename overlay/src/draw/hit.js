@@ -145,6 +145,7 @@
         { key: "tp", hx: a.x, hy: tpY },
         { key: "lsWidth", hx: x + w, hy: a.y },
       ];
+      /** @type {number | string} */
       let bestKey = -1;
       let bestDist = ptR;
       for (const c of candidates) {
