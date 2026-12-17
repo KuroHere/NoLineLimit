@@ -491,9 +491,14 @@
 
   function getVisualOrderState(shapes, selectedSet) {
     if (!shapes.length || !selectedSet.size) return { canFront: false, canBack: false };
-    const n = selectedSet.size;
-    const atFront = shapes.slice(-n).every((s) => selectedSet.has(s.id));
-    const atBack = shapes.slice(0, n).every((s) => selectedSet.has(s.id));
+    const curRes = getCurrentResolution();
+    const visible = shapes.filter((s) => isShapeVisible(s, curRes));
+    const visSelCount = visible.reduce((acc, s) => acc + (selectedSet.has(s.id) ? 1 : 0), 0);
+    const list = visSelCount > 0 ? visible : shapes;
+    const n = visSelCount > 0 ? visSelCount : selectedSet.size;
+    if (list.length <= n) return { canFront: false, canBack: false };
+    const atFront = list.slice(-n).every((s) => selectedSet.has(s.id));
+    const atBack = list.slice(0, n).every((s) => selectedSet.has(s.id));
     return { canFront: !atFront, canBack: !atBack };
   }
 
@@ -505,6 +510,9 @@
     if ((direction === "front" || direction === "forward") && !ord.canFront) return false;
     if ((direction === "back" || direction === "backward") && !ord.canBack) return false;
     pushHistory();
+    const curRes = getCurrentResolution();
+    const useVisible = shapes.some((s) => selectedSet.has(s.id) && isShapeVisible(s, curRes));
+    const isPeer = (s) => !selectedSet.has(s.id) && (!useVisible || isShapeVisible(s, curRes));
     if (direction === "front") {
       state.db[state.ticker] = [
         ...shapes.filter((s) => !selectedSet.has(s.id)),
@@ -517,23 +525,41 @@
       ];
     } else if (direction === "forward") {
       for (let i = shapes.length - 2; i >= 0; i--) {
-        if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i + 1].id)) {
-          const tmp = shapes[i];
-          shapes[i] = shapes[i + 1];
-          shapes[i + 1] = tmp;
+        if (!selectedSet.has(shapes[i].id)) continue;
+        let target = -1;
+        for (let j = i + 1; j < shapes.length; j++) {
+          if (isPeer(shapes[j])) {
+            target = j;
+            break;
+          }
+          if (selectedSet.has(shapes[j].id)) break;
+        }
+        if (target !== -1) {
+          const [moved] = shapes.splice(i, 1);
+          shapes.splice(target, 0, moved);
         }
       }
     } else if (direction === "backward") {
       for (let i = 1; i < shapes.length; i++) {
-        if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i - 1].id)) {
-          const tmp = shapes[i];
-          shapes[i] = shapes[i - 1];
-          shapes[i - 1] = tmp;
+        if (!selectedSet.has(shapes[i].id)) continue;
+        let target = -1;
+        for (let j = i - 1; j >= 0; j--) {
+          if (isPeer(shapes[j])) {
+            target = j;
+            break;
+          }
+          if (selectedSet.has(shapes[j].id)) break;
+        }
+        if (target !== -1) {
+          const [moved] = shapes.splice(i, 1);
+          shapes.splice(target, 0, moved);
         }
       }
     }
     saveDb();
     refreshPropBar();
+    if (typeof renderObjectTreeModal === "function") renderObjectTreeModal();
+    if (typeof renderOverlayNow === "function") renderOverlayNow();
     return true;
   }
 

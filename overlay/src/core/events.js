@@ -618,11 +618,12 @@ overlay.addEventListener("mousedown", (e) => {
   }
 
   pushHistory();
-  const pt = toChartPt(x, y);
+  const isFreehand = state.tool === "brush" || state.tool === "highlighter";
+  const pt = toChartPt(x, y, { subBar: isFreehand });
   const s = buildShapeFromPreset(state.tool, [pt, { ...pt }]);
   shapes.push(s);
   setSingleSelection(s.id);
-  if (state.tool === "brush" || state.tool === "highlighter") {
+  if (isFreehand) {
     state.drag = { mode: "new", shape: s };
   } else {
     state.draft = { shape: s, step: 1, startX: e.clientX, startY: e.clientY, startTime: Date.now(), moved: false };
@@ -943,10 +944,10 @@ window.addEventListener(
             const lp = clampToChart(ce.clientX - chartRect.left, ce.clientY - chartRect.top);
             const lastPt = s.pts[s.pts.length - 1];
             if (lastPt) {
-              const lsp = toScreenPt(lastPt);
+              const lsp = toScreenPt(lastPt, { subBar: true });
               if (Math.hypot(lp.x - lsp.x, lp.y - lsp.y) < 2.5) continue;
             }
-            s.pts.push(toChartPt(lp.x, lp.y));
+            s.pts.push(toChartPt(lp.x, lp.y, { subBar: true }));
           }
         } else {
           const anchor = toScreenPt(s.pts[0]);
@@ -1130,13 +1131,14 @@ window.addEventListener(
           const tv = e.shiftKey ? tvChart() : null;
           const dBars = tv ? Math.round(tv.ts.coordinateToFloatIndex(rawX)) - Math.round(tv.ts.coordinateToFloatIndex(state.drag.startX)) : null;
           for (const item of moveItems) {
+            const isFreehand = item.shape.tool === "brush" || item.shape.tool === "highlighter";
             item.shape.pts = item.origScreenPts.map((p) => {
               let nx = p.x + dx;
               if (tv && dBars !== null) {
                 const bx = tv.ts.indexToCoordinate(Math.round(tv.ts.coordinateToFloatIndex(p.x)) + dBars);
                 if (Number.isFinite(bx)) nx = bx;
               }
-              return toChartPt(nx, p.y + dy);
+              return toChartPt(nx, p.y + dy, { subBar: isFreehand });
             });
           }
         }

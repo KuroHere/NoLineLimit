@@ -462,9 +462,14 @@
     }
     function getVisualOrderState(shapes, selectedSet) {
       if (!shapes.length || !selectedSet.size) return { canFront: false, canBack: false };
-      const n = selectedSet.size;
-      const atFront = shapes.slice(-n).every((s) => selectedSet.has(s.id));
-      const atBack = shapes.slice(0, n).every((s) => selectedSet.has(s.id));
+      const curRes = getCurrentResolution();
+      const visible = shapes.filter((s) => isShapeVisible(s, curRes));
+      const visSelCount = visible.reduce((acc, s) => acc + (selectedSet.has(s.id) ? 1 : 0), 0);
+      const list = visSelCount > 0 ? visible : shapes;
+      const n = visSelCount > 0 ? visSelCount : selectedSet.size;
+      if (list.length <= n) return { canFront: false, canBack: false };
+      const atFront = list.slice(-n).every((s) => selectedSet.has(s.id));
+      const atBack = list.slice(0, n).every((s) => selectedSet.has(s.id));
       return { canFront: !atFront, canBack: !atBack };
     }
     function reorderSelectedShapes(direction, targetIds) {
@@ -475,6 +480,9 @@
       if ((direction === "front" || direction === "forward") && !ord.canFront) return false;
       if ((direction === "back" || direction === "backward") && !ord.canBack) return false;
       pushHistory();
+      const curRes = getCurrentResolution();
+      const useVisible = shapes.some((s) => selectedSet.has(s.id) && isShapeVisible(s, curRes));
+      const isPeer = (s) => !selectedSet.has(s.id) && (!useVisible || isShapeVisible(s, curRes));
       if (direction === "front") {
         state.db[state.ticker] = [
           ...shapes.filter((s) => !selectedSet.has(s.id)),
@@ -487,23 +495,41 @@
         ];
       } else if (direction === "forward") {
         for (let i = shapes.length - 2; i >= 0; i--) {
-          if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i + 1].id)) {
-            const tmp = shapes[i];
-            shapes[i] = shapes[i + 1];
-            shapes[i + 1] = tmp;
+          if (!selectedSet.has(shapes[i].id)) continue;
+          let target = -1;
+          for (let j = i + 1; j < shapes.length; j++) {
+            if (isPeer(shapes[j])) {
+              target = j;
+              break;
+            }
+            if (selectedSet.has(shapes[j].id)) break;
+          }
+          if (target !== -1) {
+            const [moved] = shapes.splice(i, 1);
+            shapes.splice(target, 0, moved);
           }
         }
       } else if (direction === "backward") {
         for (let i = 1; i < shapes.length; i++) {
-          if (selectedSet.has(shapes[i].id) && !selectedSet.has(shapes[i - 1].id)) {
-            const tmp = shapes[i];
-            shapes[i] = shapes[i - 1];
-            shapes[i - 1] = tmp;
+          if (!selectedSet.has(shapes[i].id)) continue;
+          let target = -1;
+          for (let j = i - 1; j >= 0; j--) {
+            if (isPeer(shapes[j])) {
+              target = j;
+              break;
+            }
+            if (selectedSet.has(shapes[j].id)) break;
+          }
+          if (target !== -1) {
+            const [moved] = shapes.splice(i, 1);
+            shapes.splice(target, 0, moved);
           }
         }
       }
       saveDb();
       refreshPropBar();
+      if (typeof renderObjectTreeModal === "function") renderObjectTreeModal();
+      if (typeof renderOverlayNow === "function") renderOverlayNow();
       return true;
     }
     function mapTvLineStyle(v) {
@@ -2556,16 +2582,130 @@
     }
     let frameTv = null;
     let lastScreenCache = /* @__PURE__ */ new WeakMap();
-    function toChartPt(sx, sy) {
+    let childBarCache = /* @__PURE__ */ new WeakMap();
+    function detectBarAnchor(bar, price) {
+      if (!bar || !Number.isFinite(price)) return null;
+      const o = bar[1];
+      const h = bar[2];
+      const l = bar[3];
+      const c = bar[4];
+      if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) return null;
+      const range = Math.max(h - l, Math.abs(h) * 1e-6, 1e-9);
+      const eps = range * 0.01;
+      const dh = Math.abs(price - h);
+      const dl = Math.abs(price - l);
+      if (price >= h - eps && dh <= dl) return "h";
+      if (price <= l + eps && dl <= dh) return "l";
+      const dOpen = Math.abs(price - o);
+      const dClose = Math.abs(price - c);
+      if (dOpen <= eps && dOpen <= dClose) return "o";
+      if (dClose <= eps) return "c";
+      return null;
+    }
+    function resolveChildBarIndex(tv, pt, info) {
+      const cacheKey = `${info.sec}|${pt.time}|${pt.price}|${pt.tf}|${pt.anchor || ""}|${info.firstIdx}|${info.lastIdx}`;
+      const cached = childBarCache.get(pt);
+      if (cached && cached.key === cacheKey) return cached.idx;
+      let startIdx = info.idx;
+      const tStart = timeAtIndex(tv, startIdx);
+      if (tStart !== null && tStart < pt.time) startIdx += 1;
+      const endTime = pt.time + pt.tf;
+      let endIdx = startIdx - 1;
+      for (let i = startIdx; i <= info.lastIdx; i++) {
+        const t = timeAtIndex(tv, i);
+        if (t === null || t >= endTime) break;
+        endIdx = i;
+      }
+      let bestIdx = info.idx;
+      if (endIdx >= startIdx) {
+        const bars = tv.series.bars();
+        if (pt.anchor === "o") {
+          bestIdx = startIdx;
+        } else if (pt.anchor === "c") {
+          bestIdx = endIdx;
+        } else if (pt.anchor === "h") {
+          bestIdx = startIdx;
+          let maxH = -Infinity;
+          for (let i = startIdx; i <= endIdx; i++) {
+            const bar = bars.valueAt(i);
+            if (bar && Number.isFinite(bar[2]) && bar[2] > maxH) {
+              maxH = bar[2];
+              bestIdx = i;
+            }
+          }
+        } else if (pt.anchor === "l") {
+          bestIdx = startIdx;
+          let minL = Infinity;
+          for (let i = startIdx; i <= endIdx; i++) {
+            const bar = bars.valueAt(i);
+            if (bar && Number.isFinite(bar[3]) && bar[3] < minL) {
+              minL = bar[3];
+              bestIdx = i;
+            }
+          }
+        } else {
+          bestIdx = startIdx;
+          let bestRangeDist = Infinity;
+          let bestOhlcDist = Infinity;
+          for (let i = startIdx; i <= endIdx; i++) {
+            const bar = bars.valueAt(i);
+            if (!bar) continue;
+            const o = bar[1];
+            const h = bar[2];
+            const l = bar[3];
+            const c = bar[4];
+            if (!Number.isFinite(h) || !Number.isFinite(l)) continue;
+            const rangeDist = pt.price > h ? pt.price - h : pt.price < l ? l - pt.price : 0;
+            const ohlcDist = Math.min(
+              Math.abs(pt.price - o),
+              Math.abs(pt.price - h),
+              Math.abs(pt.price - l),
+              Math.abs(pt.price - c)
+            );
+            if (rangeDist < bestRangeDist || rangeDist === bestRangeDist && ohlcDist < bestOhlcDist) {
+              bestRangeDist = rangeDist;
+              bestOhlcDist = ohlcDist;
+              bestIdx = i;
+            }
+          }
+        }
+      }
+      childBarCache.set(pt, { key: cacheKey, idx: bestIdx });
+      return bestIdx;
+    }
+    function toChartPt(sx, sy, opts) {
       const tv = frameTv || tvChart();
       if (!tv) return { time: null, price: null };
-      return { time: xToTime(tv, sx), price: tv.ps.coordinateToPrice(sy, tv.fv) };
+      const price = tv.ps.coordinateToPrice(sy, tv.fv);
+      if (opts && opts.subBar) {
+        return { time: xToTime(tv, sx), price };
+      }
+      const idx = Math.round(tv.ts.coordinateToFloatIndex(sx));
+      const barTime = barIndexToTime(tv, idx);
+      const sec = resolutionSeconds(tv.c.resolution());
+      const pt = { time: barTime, price, tf: sec };
+      const bar = tv.series.bars().valueAt(idx);
+      if (bar) {
+        const anchor = detectBarAnchor(bar, price);
+        if (anchor) pt.anchor = anchor;
+      }
+      return pt;
     }
     function toScreenPt(pt, opts) {
       const tv = frameTv || tvChart();
       const subBar = Boolean(opts && typeof opts === "object" && opts.subBar);
       if (tv && pt.time != null && pt.price != null) {
-        const x = timeToX(tv, pt.time, subBar);
+        let x;
+        if (!subBar && pt.tf) {
+          const info = clampTimeToBarIndex(tv, pt.time);
+          if (info && !info.clamped && info.sec < pt.tf) {
+            x = tv.ts.indexToCoordinate(resolveChildBarIndex(tv, pt, info));
+          } else {
+            x = timeToX(tv, pt.time, false);
+          }
+        } else {
+          x = timeToX(tv, pt.time, subBar);
+        }
         const y = tv.ps.priceToCoordinate(pt.price, tv.fv);
         if (Number.isFinite(x) && Number.isFinite(y)) {
           const p = { x, y };
@@ -13156,11 +13296,12 @@
         return;
       }
       pushHistory();
-      const pt = toChartPt(x, y);
+      const isFreehand = state.tool === "brush" || state.tool === "highlighter";
+      const pt = toChartPt(x, y, { subBar: isFreehand });
       const s = buildShapeFromPreset(state.tool, [pt, { ...pt }]);
       shapes.push(s);
       setSingleSelection(s.id);
-      if (state.tool === "brush" || state.tool === "highlighter") {
+      if (isFreehand) {
         state.drag = { mode: "new", shape: s };
       } else {
         state.draft = { shape: s, step: 1, startX: e.clientX, startY: e.clientY, startTime: Date.now(), moved: false };
@@ -13458,10 +13599,10 @@
                 const lp = clampToChart(ce.clientX - chartRect.left, ce.clientY - chartRect.top);
                 const lastPt = s.pts[s.pts.length - 1];
                 if (lastPt) {
-                  const lsp = toScreenPt(lastPt);
+                  const lsp = toScreenPt(lastPt, { subBar: true });
                   if (Math.hypot(lp.x - lsp.x, lp.y - lsp.y) < 2.5) continue;
                 }
-                s.pts.push(toChartPt(lp.x, lp.y));
+                s.pts.push(toChartPt(lp.x, lp.y, { subBar: true }));
               }
             } else {
               const anchor = toScreenPt(s.pts[0]);
@@ -13641,13 +13782,14 @@
               const tv = e.shiftKey ? tvChart() : null;
               const dBars = tv ? Math.round(tv.ts.coordinateToFloatIndex(rawX)) - Math.round(tv.ts.coordinateToFloatIndex(state.drag.startX)) : null;
               for (const item of moveItems) {
+                const isFreehand = item.shape.tool === "brush" || item.shape.tool === "highlighter";
                 item.shape.pts = item.origScreenPts.map((p) => {
                   let nx = p.x + dx;
                   if (tv && dBars !== null) {
                     const bx = tv.ts.indexToCoordinate(Math.round(tv.ts.coordinateToFloatIndex(p.x)) + dBars);
                     if (Number.isFinite(bx)) nx = bx;
                   }
-                  return toChartPt(nx, p.y + dy);
+                  return toChartPt(nx, p.y + dy, { subBar: isFreehand });
                 });
               }
             }
