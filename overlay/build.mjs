@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-let appVersion = "1.0.4";
+let appVersion = "0.1.4";
 try {
   const cargoToml = fs.readFileSync(path.join(rootDir, "..", "Cargo.toml"), "utf8");
   const m = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
