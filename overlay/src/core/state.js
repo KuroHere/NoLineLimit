@@ -163,9 +163,20 @@
 
   function loadDb() {
     try {
-      const disk = window.__TV_DRAW_DISK_SEED__;
+      const disk = window.__TV_DRAW_DISK_SEED__ && typeof window.__TV_DRAW_DISK_SEED__ === "object"
+        ? window.__TV_DRAW_DISK_SEED__
+        : null;
       const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      state.db = Object.assign({}, disk || {}, local || {});
+      const diskTs = Number(disk && disk.__updatedAt) || 0;
+      const localTs = Number(local && local.__updatedAt) || 0;
+      const diskHasData = !!(disk && Object.keys(disk).length > 0);
+      const preferDisk = diskHasData && (diskTs >= localTs);
+      state.db = preferDisk
+        ? Object.assign({}, local || {}, disk)
+        : Object.assign({}, disk || {}, local || {});
+      if (preferDisk) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db)); } catch {}
+      }
     } catch {
       state.db = {};
     }
@@ -295,6 +306,7 @@
       clearTimeout(saveDbTimer);
       saveDbTimer = null;
     }
+    state.db.__updatedAt = Date.now();
     const raw = JSON.stringify(state.db);
     try {
       localStorage.setItem(STORAGE_KEY, raw);
@@ -325,6 +337,23 @@
 
   window.addEventListener("beforeunload", () => {
     if (saveDbTimer) saveDb();
+  });
+
+  window.addEventListener("storage", (e) => {
+    if (e.key !== STORAGE_KEY || !e.newValue) return;
+    try {
+      const next = JSON.parse(e.newValue);
+      if (!next || typeof next !== "object") return;
+      const nextTs = Number(next.__updatedAt) || 0;
+      const curTs = Number(state.db && state.db.__updatedAt) || 0;
+      if (nextTs && curTs && nextTs < curTs) return;
+      state.db = next;
+      const validIds = new Set(getShapes().map((s) => s.id));
+      if (state.selectedId && !validIds.has(state.selectedId)) state.selectedId = null;
+      state.selectedIds = new Set(Array.from(state.selectedIds).filter((id) => validIds.has(id)));
+      if (typeof refreshStatus === "function") refreshStatus();
+      if (typeof refreshPropBar === "function") refreshPropBar();
+    } catch {}
   });
 
   function getShapes() {

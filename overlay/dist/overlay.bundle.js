@@ -160,9 +160,19 @@
     }
     function loadDb() {
       try {
-        const disk = window.__TV_DRAW_DISK_SEED__;
+        const disk = window.__TV_DRAW_DISK_SEED__ && typeof window.__TV_DRAW_DISK_SEED__ === "object" ? window.__TV_DRAW_DISK_SEED__ : null;
         const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-        state.db = Object.assign({}, disk || {}, local || {});
+        const diskTs = Number(disk && disk.__updatedAt) || 0;
+        const localTs = Number(local && local.__updatedAt) || 0;
+        const diskHasData = !!(disk && Object.keys(disk).length > 0);
+        const preferDisk = diskHasData && diskTs >= localTs;
+        state.db = preferDisk ? Object.assign({}, local || {}, disk) : Object.assign({}, disk || {}, local || {});
+        if (preferDisk) {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
+          } catch {
+          }
+        }
       } catch {
         state.db = {};
       }
@@ -282,6 +292,7 @@
         clearTimeout(saveDbTimer);
         saveDbTimer = null;
       }
+      state.db.__updatedAt = Date.now();
       const raw = JSON.stringify(state.db);
       try {
         localStorage.setItem(STORAGE_KEY, raw);
@@ -311,6 +322,23 @@
     }
     window.addEventListener("beforeunload", () => {
       if (saveDbTimer) saveDb();
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const next = JSON.parse(e.newValue);
+        if (!next || typeof next !== "object") return;
+        const nextTs = Number(next.__updatedAt) || 0;
+        const curTs = Number(state.db && state.db.__updatedAt) || 0;
+        if (nextTs && curTs && nextTs < curTs) return;
+        state.db = next;
+        const validIds = new Set(getShapes().map((s) => s.id));
+        if (state.selectedId && !validIds.has(state.selectedId)) state.selectedId = null;
+        state.selectedIds = new Set(Array.from(state.selectedIds).filter((id) => validIds.has(id)));
+        if (typeof refreshStatus === "function") refreshStatus();
+        if (typeof refreshPropBar === "function") refreshPropBar();
+      } catch {
+      }
     });
     function getShapes() {
       if (!Array.isArray(state.db[state.ticker])) state.db[state.ticker] = [];
@@ -12971,6 +12999,8 @@
             key: bh.key,
             origChartMin: toChartPt(Math.min(a.x, b.x), Math.min(a.y, b.y)),
             origChartMax: toChartPt(Math.max(a.x, b.x), Math.max(a.y, b.y)),
+            flipX: a.x > b.x,
+            flipY: a.y > b.y,
             preDragSnap: JSON.stringify(shapes)
           };
         }
@@ -13506,8 +13536,12 @@
             if (k.includes("e")) x2 = e.shiftKey ? snapXToCandle(x) : x;
             if (k.includes("n")) y1 = y;
             if (k.includes("s")) y2 = y;
-            s.pts[0] = toChartPt(x1, y1);
-            s.pts[1] = toChartPt(x2, y2);
+            const ax = state.drag.flipX ? x2 : x1;
+            const bx = state.drag.flipX ? x1 : x2;
+            const ay = state.drag.flipY ? y2 : y1;
+            const by = state.drag.flipY ? y1 : y2;
+            s.pts[0] = toChartPt(ax, ay);
+            s.pts[1] = toChartPt(bx, by);
           } else if (state.drag.mode === "channelHandle") {
             const [oa, ob, oc] = state.drag.origChartPts.map(toScreenPt);
             const key = state.drag.key;
@@ -13925,12 +13959,11 @@
         const ratioX = dw / chartPane.width;
         const ratioY = dh / chartPane.height;
         if (Math.abs(ratioX - 1) > 0.08 || Math.abs(ratioY - 1) > 0.08) return { dx, dy };
-        const pw = 48;
-        const ph = 48;
-        let bestSrc = null;
-        let bestScore = -1;
-        for (const fx of [0.35, 0.5, 0.65, 0.78]) {
-          for (const fy of [0.35, 0.5, 0.65]) {
+        const pw = 40;
+        const ph = 40;
+        const candidates = [];
+        for (const fx of [0.28, 0.44, 0.6, 0.76]) {
+          for (const fy of [0.3, 0.5, 0.7]) {
             const sx = Math.floor(chartPane.width * fx - pw / 2);
             const sy = Math.floor(chartPane.height * fy - ph / 2);
             if (sx < 0 || sy < 0 || sx + pw > chartPane.width || sy + ph > chartPane.height) continue;
@@ -13941,78 +13974,95 @@
               for (let i = 0; i < data.length; i += 16) {
                 score += Math.abs(data[i] - r0) + Math.abs(data[i + 1] - g0) + Math.abs(data[i + 2] - b0);
               }
-              if (score > bestScore) {
-                bestScore = score;
-                bestSrc = { sx, sy, data };
-              }
+              if (score >= 400) candidates.push({ sx, sy, data, score });
             } catch {
               return { dx, dy };
             }
           }
         }
-        if (!bestSrc || bestScore < 400) return { dx, dy };
-        const estX = Math.round(dx + bestSrc.sx * ratioX);
-        const estY = Math.round(dy + bestSrc.sy * ratioY);
-        const searchR = 48;
-        const x0 = Math.max(0, estX - searchR);
-        const x1 = Math.min(targetCanvas.width - pw, estX + searchR);
-        const y0 = Math.max(0, estY - searchR);
-        const y1 = Math.min(targetCanvas.height - ph, estY + searchR);
-        if (x1 <= x0 || y1 <= y0) return { dx, dy };
-        let tData = null;
-        const tw = x1 - x0 + pw;
-        const th = y1 - y0 + ph;
-        try {
-          tData = tctx.getImageData(x0, y0, tw, th).data;
-        } catch {
-          return { dx, dy };
+        if (!candidates.length) return { dx, dy };
+        candidates.sort((a, b) => b.score - a.score);
+        const searchX = 16;
+        const searchY = 24;
+        const patches = [];
+        for (const c of candidates) {
+          if (patches.length >= 3) break;
+          const estX = Math.round(dx + c.sx * ratioX);
+          const estY = Math.round(dy + c.sy * ratioY);
+          const x0 = estX - searchX;
+          const y0 = estY - searchY;
+          const tw = pw + searchX * 2;
+          const th = ph + searchY * 2;
+          if (x0 < 0 || y0 < 0 || x0 + tw > targetCanvas.width || y0 + th > targetCanvas.height) continue;
+          try {
+            const tData = tctx.getImageData(x0, y0, tw, th).data;
+            patches.push({ sData: c.data, tData, tw });
+          } catch {
+            return { dx, dy };
+          }
         }
-        const sData = bestSrc.data;
-        const evalSad = (cx, cy, step, limit) => {
+        if (!patches.length) return { dx, dy };
+        const evalPatches = (ox, oy, step, limit) => {
           let sad = 0;
-          const ox = cx - x0;
-          const oy = cy - y0;
-          for (let py = 0; py < ph; py += step) {
-            const sRow = py * pw;
-            const tRow = (oy + py) * tw + ox;
-            for (let px = 0; px < pw; px += step) {
-              const si = (sRow + px) * 4;
-              const ti = (tRow + px) * 4;
-              sad += Math.abs(sData[si] - tData[ti]) + Math.abs(sData[si + 1] - tData[ti + 1]) + Math.abs(sData[si + 2] - tData[ti + 2]);
-              if (sad >= limit) return sad;
+          const txBase = ox + searchX;
+          const tyBase = oy + searchY;
+          for (let k = 0; k < patches.length; k++) {
+            const p = patches[k];
+            const sData = p.sData;
+            const tData = p.tData;
+            const tw = p.tw;
+            for (let py = 0; py < ph; py += step) {
+              const sRow = py * pw;
+              const tRow = (tyBase + py) * tw + txBase;
+              for (let px = 0; px < pw; px += step) {
+                const si = (sRow + px) * 4;
+                const ti = (tRow + px) * 4;
+                sad += Math.abs(sData[si] - tData[ti]) + Math.abs(sData[si + 1] - tData[ti + 1]) + Math.abs(sData[si + 2] - tData[ti + 2]);
+                if (sad >= limit) return sad;
+              }
             }
           }
           return sad;
         };
-        let bestSad = Infinity;
-        let bestCx = estX;
-        let bestCy = estY;
-        for (let cy = y0; cy <= y1; cy += 4) {
-          for (let cx = x0; cx <= x1; cx += 4) {
-            const sad = evalSad(cx, cy, 4, bestSad);
+        const coarseSamples = patches.length * Math.ceil(pw / 2) * Math.ceil(ph / 2);
+        const baseCoarseSad = evalPatches(0, 0, 2, Infinity);
+        if (baseCoarseSad <= coarseSamples * 3 * 1.5) return { dx, dy };
+        let bestSad = baseCoarseSad;
+        let bestOx = 0;
+        let bestOy = 0;
+        for (let oy = -searchY; oy <= searchY; oy++) {
+          for (let ox = -searchX; ox <= searchX; ox++) {
+            const sad = evalPatches(ox, oy, 2, bestSad);
             if (sad < bestSad) {
               bestSad = sad;
-              bestCx = cx;
-              bestCy = cy;
+              bestOx = ox;
+              bestOy = oy;
             }
           }
         }
-        const fx0 = Math.max(x0, bestCx - 4);
-        const fx1 = Math.min(x1, bestCx + 4);
-        const fy0 = Math.max(y0, bestCy - 4);
-        const fy1 = Math.min(y1, bestCy + 4);
-        bestSad = Infinity;
-        for (let cy = fy0; cy <= fy1; cy++) {
-          for (let cx = fx0; cx <= fx1; cx++) {
-            const sad = evalSad(cx, cy, 2, bestSad);
-            if (sad < bestSad) {
-              bestSad = sad;
-              bestCx = cx;
-              bestCy = cy;
+        const fx0 = Math.max(-searchX, bestOx - 1);
+        const fx1 = Math.min(searchX, bestOx + 1);
+        const fy0 = Math.max(-searchY, bestOy - 1);
+        const fy1 = Math.min(searchY, bestOy + 1);
+        const baseFineSad = evalPatches(0, 0, 1, Infinity);
+        let bestFineSad = baseFineSad;
+        let fineOx = 0;
+        let fineOy = 0;
+        for (let oy = fy0; oy <= fy1; oy++) {
+          for (let ox = fx0; ox <= fx1; ox++) {
+            const sad = evalPatches(ox, oy, 1, bestFineSad);
+            if (sad < bestFineSad) {
+              bestFineSad = sad;
+              fineOx = ox;
+              fineOy = oy;
             }
           }
         }
-        return { dx: dx + (bestCx - estX), dy: dy + (bestCy - estY) };
+        const fineSamples = patches.length * pw * ph;
+        if (bestFineSad >= fineSamples * 3 * 14 || bestFineSad >= baseFineSad * 0.85) {
+          return { dx, dy };
+        }
+        return { dx: dx + fineOx, dy: dy + fineOy };
       }
       function compositeOverlayOnto(targetCanvas) {
         if (!state.visible || state.drawingsHidden) return;
