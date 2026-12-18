@@ -384,7 +384,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
         };
         rt.block_on(async move {
             let client = reqwest::Client::builder()
-                .timeout(Duration::from_millis(900))
+                .timeout(Duration::from_millis(2500))
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
             let active_ids: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
@@ -394,6 +394,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                 .unwrap_or(false);
             let mut auto_launched = start_hidden && !boot_tv_allowed;
             let mut auto_restarted_for_session = false;
+            let mut had_cdp_session = false;
             let mut last_connected_at: Option<std::time::Instant> = None;
 
             let mut idle_ticks: u32 = 0;
@@ -418,6 +419,7 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                         connected_now = true;
                         auto_launched = true;
                         auto_restarted_for_session = false;
+                        had_cdp_session = true;
                         last_connected_at = Some(std::time::Instant::now());
                         if let Ok(mut st) = shared.lock() {
                             if !st.cdp_reachable {
@@ -460,11 +462,19 @@ pub fn start_cdp_watcher(shared: Arc<StdMutex<SharedState>>, start_hidden: bool)
                     }
                     if !tv_running {
                         auto_restarted_for_session = false;
+                        had_cdp_session = false;
                     }
+                    let has_active_ws = !active_ids.lock().await.is_empty();
                     let recently_disconnected = last_connected_at
-                        .map(|t| t.elapsed() < Duration::from_secs(12))
+                        .map(|t| t.elapsed() < Duration::from_secs(20))
                         .unwrap_or(false);
-                    if !is_launching && auto_inject && tv_running && !recently_disconnected {
+                    if !is_launching
+                        && auto_inject
+                        && tv_running
+                        && !had_cdp_session
+                        && !has_active_ws
+                        && !recently_disconnected
+                    {
                         if !auto_restarted_for_session {
                             auto_restarted_for_session = true;
                             auto_launched = true;

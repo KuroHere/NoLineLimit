@@ -519,11 +519,19 @@ pub fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) 
         }
     });
     if let Some(aumid) = aumid_opt {
+        match activate_msix_app(&aumid, &flag) {
+            Ok(()) => return Ok(()),
+            Err(e) => append_err(&mut last_err, e),
+        }
         if let Some((pkg_family, app_id)) = aumid.split_once('!') {
             let safe_pkg = pkg_family.replace('\'', "''");
             let safe_app = app_id.replace('\'', "''");
+            let cmd_target = exe_opt
+                .as_ref()
+                .map(|p| p.to_string_lossy().replace('\'', "''"))
+                .unwrap_or_else(|| "TradingView.exe".to_string());
             let invoke_cmd = format!(
-                "Invoke-CommandInDesktopPackage -PackageFamilyName '{safe_pkg}' -AppId '{safe_app}' -Command 'TradingView.exe' -Args '{flag}'"
+                "Invoke-CommandInDesktopPackage -PackageFamilyName '{safe_pkg}' -AppId '{safe_app}' -Command '{cmd_target}' -Args '{flag}'"
             );
             if let Ok(out) = hidden_cmd("powershell").args(["-NoProfile", "-Command", &invoke_cmd]).output() {
                 if out.status.success() {
@@ -534,10 +542,6 @@ pub fn launch_tradingview_debug(port: u16, restart: bool, custom_tv_path: &str) 
                     append_err(&mut last_err, format!("InvokePackage: {err}"));
                 }
             }
-        }
-        match activate_msix_app(&aumid, &flag) {
-            Ok(()) => return Ok(()),
-            Err(e) => append_err(&mut last_err, e),
         }
     }
 
